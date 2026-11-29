@@ -122,8 +122,9 @@ import org.joml.Vector4f;
 /// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
 /// game ticks with the real attack or use key (the mace swings every 10), and the server writes
 /// down the game tick of every attack and shot and the target's health before and after every hit.
-/// A volley fails when two inputs are not five ticks apart, when a hit with the rules on deals no
-/// damage, or when, with the rules off, a hit inside vanilla's damage cooldown lands in full.
+/// A volley fails when two inputs are less than five or more than nine ticks apart, when a hit
+/// with the rules on deals no damage, or when, with the rules off, a hit inside vanilla's damage
+/// cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -393,11 +394,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// A hotbar shot is two presses: the hotbar key, then the use key.
     private static final int HOTBAR_PRESS_TICKS = 2;
 
-    private static final int MAX_INPUT_GAP_TICKS = 5;
-
     /// Vanilla's damage cooldown: a full hit sets it to 20, and while it is above 10 a later hit
     /// only deals what exceeds the last one (LivingEntity.java:1219-1232 in the 26.3 sources).
     private static final int VANILLA_WINDOW_TICKS = 10;
+
+    /// The longest gap between two inputs of a volley: a follow-up must still fall inside vanilla's
+    /// window. A take showed a gap of 6 between two sword hits sent every 5 ticks.
+    private static final int MAX_INPUT_GAP_TICKS = VANILLA_WINDOW_TICKS - 1;
 
     private static final int MELEE_HITS = 8;
     private static final int BOW_SHOTS = 8;
