@@ -120,11 +120,11 @@ import org.joml.Vector4f;
 ///
 /// <p>Every scenario runs twice in the same scene with the same inputs: about two seconds with the
 /// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
-/// game ticks with the real attack or use key (the mace swings every 10), and the server writes
-/// down the game tick of every attack and shot and the target's health before and after every hit.
-/// A volley fails when two inputs reach the server less than four or more than nine ticks apart
-/// (the client sends them five apart), when a hit with the rules on deals no damage, or when, with
-/// the rules off, a hit inside vanilla's damage cooldown lands in full.
+/// game ticks with the real attack or use key, and the server writes down the game tick of every
+/// attack and shot and the target's health before and after every hit. A volley fails when two
+/// inputs reach the server less than four or more than nine ticks apart (the client sends them five
+/// apart), when a hit with the rules on deals no damage, or when, with the rules off, a hit inside
+/// vanilla's damage cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -270,6 +270,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final double RANGE_X = -6.5D;
     private static final Vec3 MELEE_STAND = new Vec3(0.5, ARENA_Y, 1.5);
     private static final Vec3 MELEE_TARGET = new Vec3(0.5, ARENA_Y, 4.5);
+
+    /// Blocks from the middle of the body to the neck, where the melee stages aim.
+    private static final double NECK_ABOVE_CHEST = 0.45;
+
     private static final Vec3 RANGE_STAND = new Vec3(RANGE_X, ARENA_Y, 0.5);
     private static final Vec3 RANGE_TARGET = new Vec3(RANGE_X, ARENA_Y, 4.5);
     private static final Vec3 FIREWORK_TARGET = new Vec3(RANGE_X, ARENA_Y, 8.5);
@@ -334,21 +338,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final int READING_TICKS = 14;
 
-    /// Ticks between the mace hit of a cooldown stage and the reading of the client's charge: the
-    /// mace's vanilla delay is 33.3 ticks, so the indicator is an eighth full, and a tenth of that
-    /// fills it.
-    private static final int COOLDOWN_TICKS = 4;
-
-    /// Ticks a cooldown stage holds its picture: two seconds at the game's 20 ticks a second, four
-    /// mace swings.
-    private static final int COOLDOWN_HOLD_TICKS = 40;
-
-    /// Ticks between the mace hits of a cooldown stage: half a second at 20 ticks a second, longer
-    /// than the accelerated 3.3-tick delay, so the indicator fills between hits with the rule on,
-    /// and far shorter than the vanilla 33.3-tick one, so it stays under a third full with the rule
-    /// off.
-    private static final int COOLDOWN_CADENCE_TICKS = 10;
-
     /// Ticks the title card is on screen. The film opens on it, so the first action follows within
     /// half a second of the start.
     private static final int TITLE_CARD_TICKS = 4;
@@ -408,6 +397,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int ARRIVAL_JITTER_TICKS = 1;
 
     private static final int MELEE_HITS = 8;
+
+    /// Mace swings in a cooldown stage: forty ticks, two seconds at the game's 20 ticks a second.
+    private static final int MACE_SWINGS = 8;
+
     private static final int BOW_SHOTS = 8;
     private static final int HOTBAR_SHOTS = 8;
 
@@ -2098,10 +2091,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             return placeTarget(
                                     current, "MeleeDummy", MELEE_TARGET, WEAPON_TARGET_HEALTH);
                         });
-        // Aim at the neck rather than the middle of the body: the name tag above the head then
-        // sits near the middle of the frame instead of under the caption panel.
-        Vec3 neck = chest(server, targetId).add(0.0, 0.45, 0.0);
-        enterScene(context, server, playerId, MELEE_STAND, neck);
+        enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
         openStage(
                 context,
                 "showcase.ready",
@@ -2139,9 +2129,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         recordMace(context, server, playerId);
     }
 
-    /// The mace stages: the same swing every {@link #COOLDOWN_CADENCE_TICKS} ticks with the effect
-    /// rule off, then on. The camera is already on the dummy's shins when the scene opens, so no
-    /// stage turns it.
+    /// The point the sword and mace stages aim at. The neck, not the middle of the body: the name
+    /// tag above the head then sits near the middle of the frame instead of under the caption
+    /// panel. Both weapons share it, so they share a camera pitch.
+    private static Vec3 neck(TestDedicatedServerContext server, int targetId) {
+        return chest(server, targetId).add(0.0, NECK_ABOVE_CHEST, 0.0);
+    }
+
+    /// The mace stages: the same swing every {@link #SAME_KEY_GAP_TICKS} ticks with the effect rule
+    /// off, then on. The camera is already on the dummy's neck, as in the sword stages, when the
+    /// scene opens, so the pitch is the same and no stage turns it.
     private static void recordMace(
             ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
         int targetId =
@@ -2155,13 +2152,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             return placeTarget(
                                     current, "MeleeDummy", MELEE_TARGET, WEAPON_TARGET_HEALTH);
                         });
-        // The indicator is drawn nine GUI pixels below the crosshair (Hud.java:448-465), so aiming
-        // at the neck puts it on the dummy's chest, where the red hurt flash hides it. Aiming at
-        // the shins keeps the crosshair inside the hitbox and puts the bar on the floor below it.
-        Vec3 shins =
-                server.computeOnServer(
-                        current -> entity(current, targetId).position().add(0.0, 0.2, 0.0));
-        enterScene(context, server, playerId, MELEE_STAND, shins);
+        enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
         // The client's own hand must hold the mace before the attack key sends anything.
         context.waitFor(client -> client.player.getMainHandItem().is(Items.MACE));
         cooldownHalf(context, server, targetId, false);
@@ -2175,20 +2166,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
     }
 
-    /// One mace hit, then the crosshair's attack indicator refilling: the client's own charge
-    /// scale, which the synced attack speed shortens tenfold. The cooldown rule is off in both
-    /// halves, because with it on the server's own {@code getAttackStrengthScale} returns 1.0
+    /// Eight mace swings, one every {@link #SAME_KEY_GAP_TICKS} ticks like every other weapon, with
+    /// the crosshair's attack indicator and the target's health on screen. The indicator is the
+    /// client's own charge scale, which {@code faster_effect_ticking} shortens tenfold through the
+    /// synced attack speed. The mace's vanilla delay is longer than the gap between swings, so with
+    /// the rule off the bar never refills and every swing is weak; with it on the delay is shorter
+    /// than the gap, the bar is full before the next swing and every swing hits in full.
+    /// Invincibility is off in both halves so that every swing counts. The cooldown rule is off in
+    /// both halves, because with it on the server's own {@code getAttackStrengthScale} returns 1.0
     /// ({@code PlayerMixin.acceleratedDamage$fullyChargeAttacks}) and the client, which never sees
-    /// that override, is left with its own scale. The `melee-on` stage has
-    /// `disable_attack_cooldown` on and the effect rule off: the client restarts its own attack
-    /// timer on every hit (`MultiPlayerGameMode.java:437` in the 26.3 sources), so the bar stays
-    /// low while every sword hit lands. A-1409 is shown by these two cooldown halves, where the
-    /// effect rule alone changes the synced attack speed.
-    ///
-    /// <p>The game runs at its normal 20 ticks a second. The accelerated refill is 3.3 ticks, five
-    /// frames of a 30 fps film, and the vanilla one 33.3 ticks, so a swing every {@link
-    /// #COOLDOWN_CADENCE_TICKS} ticks leaves the vanilla bar under a third full and the accelerated
-    /// one full again before the next swing.
+    /// that override, is left with its own scale.
     private static void cooldownHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
@@ -2200,78 +2187,92 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "Mace",
                         EFFECT_SPEED,
                         rulesOn,
-                        "Vanilla behaviour (the attack bar refills slowly)",
-                        "The attack bar refills almost at once");
-        openStage(context, stage, caption.counter("a swing every half second"), caption.words());
+                        "Vanilla behaviour (the attack bar refills slowly, so each swing is weak)",
+                        "The attack bar refills almost at once, so each swing hits in full");
+        openStage(
+                context,
+                stage,
+                caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
+                caption.words());
         server.runOnServer(
                 current -> {
-                    setDamageRules(current, false, false);
+                    setDamageRules(current, true, false);
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, rulesOn, current);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
                 });
-        // A hit every ten ticks: the client resets its own attack-strength ticker on the attack
-        // packet, so the indicator empties and refills between hits. With the effect rule off the
-        // mace's 33.3-tick delay leaves it crawling. With the rule on the synced 3.3-tick delay
-        // fills it before the next hit.
+        // The client resets its own attack-strength ticker on the attack packet, so the indicator
+        // empties on every swing and refills in the gap before the next one.
         float charge = -1.0F;
         float delay = -1.0F;
-        for (int tick = 1; tick <= COOLDOWN_HOLD_TICKS; tick++) {
-            if ((tick - 1) % COOLDOWN_CADENCE_TICKS == 0) {
-                ClientGameTestPlayerActions.attackEntity(context, targetId);
-            }
-            context.waitTick();
-            float[] reading =
-                    context.computeOnClient(
-                            client ->
-                                    client.player == null
-                                            ? new float[] {-1.0F, -1.0F}
-                                            : new float[] {
-                                                client.player.getAttackStrengthScale(0.0F),
-                                                client.player.getCurrentItemAttackStrengthDelay()
-                                            });
-            if ((tick - 1) % COOLDOWN_CADENCE_TICKS == COOLDOWN_TICKS) {
+        for (int swing = 1; swing <= MACE_SWINGS; swing++) {
+            ClientGameTestPlayerActions.attackEntity(context, targetId);
+            for (int tick = 1; tick < SAME_KEY_GAP_TICKS; tick++) {
+                context.waitTick();
+                float[] reading =
+                        context.computeOnClient(
+                                client ->
+                                        client.player == null
+                                                ? new float[] {-1.0F, -1.0F}
+                                                : new float[] {
+                                                    client.player.getAttackStrengthScale(0.0F),
+                                                    client.player
+                                                            .getCurrentItemAttackStrengthDelay()
+                                                });
                 charge = reading[0];
                 delay = reading[1];
+                System.out.println(
+                        "AD_COOLDOWN "
+                                + stage
+                                + " swing="
+                                + swing
+                                + " tick="
+                                + tick
+                                + " charge="
+                                + charge
+                                + " delay="
+                                + delay);
             }
-            System.out.println(
-                    "AD_COOLDOWN "
-                            + stage
-                            + " tick="
-                            + tick
-                            + " charge="
-                            + reading[0]
-                            + " delay="
-                            + reading[1]);
+            showHealth(context, server, targetId, stage, caption, "swing " + swing);
         }
-        // The mace's attack speed is 4.0 - 3.4 = 0.6 (MaceItem.java:42, 26.3), so its vanilla
-        // delay is 20 / 0.6 = 33.3 ticks and four ticks leave the indicator an eighth full; the
-        // synced attack speed makes the delay 3.3 ticks, so the same four ticks fill it.
+        // The delay is the player's own (Player.getCurrentItemAttackStrengthDelay, from the mace's
+        // attack speed in MaceItem.java:42 of the 26.3 sources), and the gap between swings
+        // decides whether the bar can refill.
+        if (!rulesOn && delay <= SAME_KEY_GAP_TICKS) {
+            throw new AssertionError(
+                    "Expected the mace's attack delay with the effect rule off to outlast the "
+                            + SAME_KEY_GAP_TICKS
+                            + " ticks between swings, it is "
+                            + delay);
+        }
+        if (rulesOn && delay >= SAME_KEY_GAP_TICKS) {
+            throw new AssertionError(
+                    "Expected the mace's attack delay with the effect rule on to be shorter than"
+                            + " the "
+                            + SAME_KEY_GAP_TICKS
+                            + " ticks between swings, it is "
+                            + delay);
+        }
         if (rulesOn && charge < 1.0F) {
             throw new AssertionError(
-                    "Expected the client's attack indicator to be full "
-                            + COOLDOWN_TICKS
-                            + " ticks after a hit with the effect rule on, its charge is "
+                    "Expected the client's attack indicator to be full before the next swing with"
+                            + " the effect rule on, its charge is "
                             + charge
                             + " and its delay "
                             + delay);
         }
         if (!rulesOn && charge >= 0.5F) {
             throw new AssertionError(
-                    "Expected the client's attack indicator to be under half full "
-                            + COOLDOWN_TICKS
-                            + " ticks after a hit with the effect rule off, its charge is "
+                    "Expected the client's attack indicator to be under half full before the next"
+                            + " swing with the effect rule off, its charge is "
                             + charge
                             + " and its delay "
                             + delay);
         }
-        if (rulesOn && delay > 4.0F) {
-            throw new AssertionError(
-                    "Expected the client's attack delay to be a tenth of the mace's vanilla 33.3"
-                            + " ticks with the effect rule on, it is "
-                            + delay);
-        }
+        // The cut keeps a stage up to its end marker, so the last caption needs a few ticks to be
+        // drawn.
+        context.waitTicks(MIN_LAST_CAPTION_TICKS);
         closeStage(context, stage, 4);
     }
 
@@ -2290,7 +2291,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         INVINCIBILITY_AND_COOLDOWN,
                         rulesOn,
                         "Vanilla behaviour (quick hits are weak or ignored)",
-                        "Every quick hit lands in full");
+                        "Every quick hit lands in full, whatever the attack bar shows");
         openStage(
                 context,
                 stage,
