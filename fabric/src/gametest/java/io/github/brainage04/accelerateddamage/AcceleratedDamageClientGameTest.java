@@ -122,8 +122,8 @@ import org.joml.Vector4f;
 /// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
 /// game ticks with the real attack or use key (the mace swings every 10), and the server writes
 /// down the game tick of every attack and shot and the target's health before and after every hit.
-/// A volley fails when two inputs are less than five or more than nine ticks apart, when a hit
-/// with the rules on deals no damage, or when, with the rules off, a hit inside vanilla's damage
+/// A volley fails when two inputs are less than five or more than nine ticks apart, when a hit with
+/// the rules on deals no damage, or when, with the rules off, a hit inside vanilla's damage
 /// cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
