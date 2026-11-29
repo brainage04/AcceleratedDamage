@@ -19,6 +19,9 @@ import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import it.unimi.dsi.fastutil.ints.IntList;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -48,6 +51,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.particle.ParticleDescription;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.renderer.entity.state.ArrowRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -58,17 +62,22 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffect;
@@ -108,11 +117,11 @@ import org.joml.Vector4f;
 /// target's health printed in the caption after every hit, so a hit landing is visible.
 ///
 /// <p>Every scenario runs twice in the same scene with the same inputs: about two seconds with the
-/// scenario's rules off, then about two seconds with them on. Weapons hit every 3 or 4 game ticks
-/// with the real attack or use key, and the server writes down the game tick of every attack and
-/// shot and the target's health before and after every hit. A half fails when two inputs are more
-/// than five ticks apart, when a hit with the rules on deals no damage, or when, with the rules
-/// off, a hit inside vanilla's damage cooldown lands in full.
+/// scenario's rules off, then about two seconds with them on. Weapons hit every 5 game ticks with
+/// the real attack or use key, and the server writes down the game tick of every attack and shot
+/// and the target's health before and after every hit. A half fails when two inputs are not five
+/// ticks apart, when a hit with the rules on deals no damage, or when, with the rules off, a hit
+/// inside vanilla's damage cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -278,7 +287,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// knockback stage: a rocket's burst pushes the target away from the burst point, not along the
     /// line of fire, so after the first rocket the target has left the line and the next rockets
     /// miss it.
-    private static final double SWORD_KNOCK_DISTANCE = 1.7;
+    private static final double SWORD_KNOCK_DISTANCE = 1.4;
 
     private static final double RANGE_KNOCK_DISTANCE = 4.0;
     private static final int SWORD_KNOCK_HITS = 2;
@@ -334,11 +343,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// off.
     private static final int COOLDOWN_CADENCE_TICKS = 10;
 
-    /// Ticks the title card is on screen: 0.8 s at the 20 ticks a second the test has set at that
-    /// point ({@code TickRateManager.java:9} is the default). A card is a still, and a still longer
-    /// than 1.3 s reads as a stall; the cut adds the stage's own hold to this, so the card is
-    /// shorter than the bound by that hold.
-    private static final int TITLE_CARD_TICKS = 16;
+    /// Ticks the title card is on screen. The film opens on it, so the first action follows within
+    /// half a second of the start.
+    private static final int TITLE_CARD_TICKS = 4;
 
     /// Ticks the client holds a spear before its own stab gate is read. The accelerated delay is
     /// 2.3 ticks, so the gate accepts the stab well inside this. The vanilla 23-tick delay would
@@ -365,10 +372,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// speed effect the client-duration check reads uses the same length.
     private static final int REGENERATION_TICKS = 1200;
 
-    /// Ticks between two presses of the same key: the overlay needs three ticks to draw the key
-    /// released, fully dark, between two presses ({@code
-    /// ClientGameTestPlayerActions.RELEASED_GAP_TICKS}).
-    private static final int INPUT_CADENCE_TICKS = 3;
+    /// Ticks between two presses of the same key. The overlay needs 3 ticks to draw a release,
+    /// fully dark ({@code ClientGameTestPlayerActions.RELEASED_GAP_TICKS}), and a press lasts a
+    /// tick, so five leaves a dark cap between presses with a tick to spare. It stays inside the
+    /// {@link #VANILLA_WINDOW_TICKS} ticks in which vanilla ignores a second hit, so the rule off
+    /// still shows that a quick follow-up does nothing.
+    private static final int SAME_KEY_GAP_TICKS = 5;
 
     /// A bow is drawn on one tick and released on the next. The server's synced "using an item"
     /// flag for that draw reaches the client a tick after the release and starts the use again on
@@ -376,12 +385,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// that tick. The next draw therefore starts a tick later.
     private static final int BOW_PRESS_TICKS = 1;
 
-    private static final int BOW_CADENCE_TICKS = 4;
-
     /// A hotbar shot is two presses: the hotbar key, then the use key.
     private static final int HOTBAR_PRESS_TICKS = 2;
-
-    private static final int HOTBAR_CADENCE_TICKS = 4;
 
     private static final int MAX_INPUT_GAP_TICKS = 5;
 
@@ -389,16 +394,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// only deals what exceeds the last one (LivingEntity.java:1219-1232 in the 26.3 sources).
     private static final int VANILLA_WINDOW_TICKS = 10;
 
-    private static final int MELEE_HITS = 13;
-    private static final int BOW_SHOTS = 10;
-    private static final int HOTBAR_SHOTS = 9;
+    private static final int MELEE_HITS = 8;
+    private static final int BOW_SHOTS = 8;
+    private static final int HOTBAR_SHOTS = 8;
 
     /// A filmed half lasts about two seconds.
     private static final int HALF_TICKS = 40;
 
     /// Ticks the last caption of a half stays on screen before its end marker. The cut keeps a
     /// stage up to its marker, so a caption pushed on the marker's own tick is never drawn: the bow
-    /// half fires 10 shots at 4 ticks, which already runs up to {@link #HALF_TICKS}.
+    /// half fires 8 shots at 5 ticks, which already runs up to {@link #HALF_TICKS}.
     private static final int MIN_LAST_CAPTION_TICKS = 4;
 
     /// Where an off-stage dummy waits: far outside the recording player's view distance, so a dummy
@@ -471,6 +476,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Whether the stage being filmed is a projectile stage seen from the player's own eyes: the
     /// projectile the player fires is then left out of the frame coverage.
     private static volatile boolean firstPersonProjectiles;
+
+    /// The sprites of the crit particle, which an arrow drawn in full trails behind it ({@code
+    /// AbstractArrow.java:226-238} in the 26.3 sources). In a projectile stage seen from the
+    /// player's eyes every quad on these sprites is the trail of the player's own arrow, and the
+    /// frame coverage leaves it out. Every other particle still counts.
+    private static volatile Set<Identifier> critSprites = Set.of();
 
     /// The motion each dummy's connection was sent by a hit, to apply at the start of its next
     /// tick. See {@link #createDummy}.
@@ -717,6 +728,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             throw new AssertionError(
                                     "Expected the sprite alpha path to count an opaque particle quad: "
                                             + spriteAlpha);
+                        }
+                        String critSprite =
+                                context.computeOnClient(
+                                        AcceleratedDamageClientGameTest::critSpriteFailure);
+                        if (critSprite != null) {
+                            throw new AssertionError(
+                                    "Expected the crit particle's sprites in the particle atlas: "
+                                            + critSprite);
                         }
                         // The film is cut to its stage markers, so the first marker has to be the
                         // first frame worth showing. The tour that loads every viewpoint runs
@@ -989,19 +1008,21 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Whether a render state is the projectile the player has just fired. In a stage filmed from
     /// the player's eyes ({@link #firstPersonProjectiles}) the arrow, trident or rocket leaves from
-    /// the camera and its model fills the lens until it has flown clear, and a crit arrow's trail
-    /// particles spawn along its path from the same point. Nothing else in these stages shoots, so
-    /// a projectile, or a particle quad, within {@link #OUTGOING_PROJECTILE_RANGE} of the camera is
-    /// the player's own. Every other entity and every farther particle still counts.
+    /// the camera and its model fills the lens until it has flown clear. Nothing else in these
+    /// stages shoots, so a projectile within {@link #OUTGOING_PROJECTILE_RANGE} of the camera is
+    /// the player's own. Every other entity still counts.
     private static boolean isOutgoingProjectile(EntityRenderState state, Vec3 eye) {
         boolean projectile =
                 state instanceof ArrowRenderState
                         || state instanceof ThrownTridentRenderState
                         || state.entityType == EntityTypes.FIREWORK_ROCKET;
-        return firstPersonProjectiles
-                && projectile
-                && new Vec3(state.x, state.y, state.z).distanceToSqr(eye)
-                        <= OUTGOING_PROJECTILE_RANGE * OUTGOING_PROJECTILE_RANGE;
+        if (!firstPersonProjectiles || !projectile) {
+            return false;
+        }
+        double dx = state.x - eye.x;
+        double dy = state.y - eye.y;
+        double dz = state.z - eye.z;
+        return dx * dx + dy * dy + dz * dz <= OUTGOING_PROJECTILE_RANGE * OUTGOING_PROJECTILE_RANGE;
     }
 
     /// Fails a stage whose frame an entity fills more than a quarter of.
@@ -1070,6 +1091,37 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     "Expected the recording's keys display to be on: the client's conventions jar has"
                             + " no InputOverlay, or the recording session is not enabled");
         }
+    }
+
+    /// Reads the sprites of the crit particle the way the particle engine does, from the particle's
+    /// own description ({@code ParticleResources.java:269-281} in the 26.3 sources), into {@link
+    /// #critSprites}. Returns a violation, or null when the particle atlas holds every one of them.
+    private static String critSpriteFailure(Minecraft client) {
+        Identifier crit = BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.CRIT);
+        Identifier file = FileToIdConverter.json("particles").idToFile(crit);
+        Set<Identifier> names;
+        try (Reader reader = client.getResourceManager().openAsReader(file)) {
+            names =
+                    Set.copyOf(
+                            ParticleDescription.fromJson(GsonHelper.parse(reader)).getTextures());
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        if (names.isEmpty()) {
+            return file + " names no sprite";
+        }
+        if (!(client.getTextureManager()
+                        .getTexture(SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation())
+                instanceof net.minecraft.client.renderer.texture.TextureAtlas atlas)) {
+            return "no particle texture atlas";
+        }
+        for (Identifier name : names) {
+            if (!atlas.getSprite(name).contents().name().equals(name)) {
+                return "the particle atlas has no sprite " + name;
+            }
+        }
+        critSprites = names;
+        return null;
     }
 
     /// Proves the alpha path counts an opaque textured particle quad. It rasterises one
@@ -1561,23 +1613,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             return this;
         }
 
-        /// Whether a quad's centre lies within {@link #OUTGOING_PROJECTILE_RANGE} of the camera.
-        /// The corners are camera-relative. In a stage filmed from the player's eyes the only
-        /// particles that close are the trail of the projectile the player has just fired.
-        private boolean isNearCamera(Vec3[] corners) {
-            Vec3 centre = corners[0].add(corners[1]).add(corners[2]).add(corners[3]).scale(0.25);
-            return centre.lengthSqr() <= OUTGOING_PROJECTILE_RANGE * OUTGOING_PROJECTILE_RANGE;
-        }
-
         private void rasterizeQuad() {
             Vec3[] corners = new Vec3[4];
             double[] paramA = new double[4];
             double[] paramB = new double[4];
             for (int index = 0; index < 4; index++) {
                 corners[index] = new Vec3(QX[index], QY[index], QZ[index]);
-            }
-            if (firstPersonProjectiles && isNearCamera(corners)) {
-                return;
             }
             paramA[0] = 1.0;
             paramA[1] = 1.0;
@@ -1605,6 +1646,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             QuadShape shape = projected ? QUAD_SHAPE : null;
             net.minecraft.client.renderer.texture.TextureAtlasSprite atlasSprite =
                     spriteFor(u0, u1, v0, v1);
+            if (firstPersonProjectiles
+                    && atlasSprite != null
+                    && critSprites.contains(atlasSprite.contents().name())) {
+                return;
+            }
             int cells = rasterize(clipped, shape, atlasSprite, shape == null ? null : UV_SPAN);
             if (cells > largest) {
                 largest = cells;
@@ -2014,7 +2060,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "Four rules, every hit and every effect");
         // The marker pair brackets the hold, so the title card is on screen for it.
         context.waitTicks(TITLE_CARD_TICKS);
-        closeStage(context, "showcase.ready", 4);
+        closeStage(context, "showcase.ready", 0);
         meleeHalf(context, server, playerId, targetId, false);
         meleeHalf(context, server, playerId, targetId, true);
         parkTargetAndWait(context, server, targetId);
@@ -2039,7 +2085,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                         .is(Items.WOODEN_SWORD)),
                         (input, id, _) -> {
                             ClientGameTestPlayerActions.attackEntity(input, id);
-                            input.waitTicks(INPUT_CADENCE_TICKS - 1);
+                            input.waitTicks(SAME_KEY_GAP_TICKS - 1);
                         }));
         recordMace(context, server, playerId);
     }
@@ -2103,6 +2149,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         Caption caption =
                 halfCaption(
                         "Mace",
+                        EFFECT_SPEED,
                         rulesOn,
                         "Vanilla behaviour (the attack bar refills slowly)",
                         "The attack bar refills almost at once");
@@ -2179,7 +2226,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         closeStage(context, stage, 4);
     }
 
-    /// Thirteen sword hits, one every three ticks, with the real attack key on a target pinned in
+    /// Eight sword hits, one every five ticks, with the real attack key on a target pinned in
     /// place, so the player never walks or turns between hits.
     private static void meleeHalf(
             ClientGameTestContext context,
@@ -2191,6 +2238,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         Caption caption =
                 halfCaption(
                         "Sword",
+                        INVINCIBILITY_AND_COOLDOWN,
                         rulesOn,
                         "Vanilla behaviour (quick hits are weak or ignored)",
                         "Every quick hit lands in full");
@@ -2210,7 +2258,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
         for (int hit = 1; hit <= MELEE_HITS; hit++) {
             ClientGameTestPlayerActions.attackEntity(context, targetId);
-            context.waitTicks(INPUT_CADENCE_TICKS - 1);
+            context.waitTicks(SAME_KEY_GAP_TICKS - 1);
             showHealth(context, server, targetId, stage, caption, "hit " + hit);
         }
         finishHalf(context, server, stage, caption, "hit " + MELEE_HITS, MELEE_HITS, rulesOn);
@@ -2227,7 +2275,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// One draw and release of the bow: a full-power arrow under instant_shoot.
     private static void shootBow(ClientGameTestContext context) {
         context.getInput().pressKey(options -> options.keyUse);
-        context.waitTicks(BOW_CADENCE_TICKS - BOW_PRESS_TICKS);
+        context.waitTicks(SAME_KEY_GAP_TICKS - BOW_PRESS_TICKS);
     }
 
     /// The hotbar key of {@code slot}, then the use key: a loaded crossbow fires and a splash
@@ -2235,7 +2283,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static void useHotbarSlot(ClientGameTestContext context, int slot) {
         context.getInput().pressKey(options -> options.keyHotbarSlots[slot]);
         context.getInput().pressKey(options -> options.keyUse);
-        context.waitTicks(HOTBAR_CADENCE_TICKS - HOTBAR_PRESS_TICKS);
+        context.waitTicks(SAME_KEY_GAP_TICKS - HOTBAR_PRESS_TICKS);
     }
 
     private static void recordBow(
@@ -2261,6 +2309,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             Caption caption =
                     halfCaption(
                             "Bow",
+                            INVINCIBILITY,
                             rulesOn,
                             "Vanilla behaviour (follow-up arrows do almost nothing)",
                             "Every arrow does its full damage");
@@ -2305,7 +2354,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         firstPersonProjectiles = false;
     }
 
-    /// Nine weapons in the hotbar, one per slot, fired one after another from {@code stand} at the
+    /// Eight weapons in the hotbar, one per slot, fired one after another from {@code stand} at the
     /// point {@code aim} picks on the target: the hotbar key and then the use key. Nothing of the
     /// half may hurt the recording player. A projectile weapon ({@code firstPerson}) is filmed from
     /// the player's own eyes, and {@code knock}, when given, adds its knockback stages.
@@ -2340,7 +2389,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         firstPersonProjectiles = firstPerson;
         for (boolean rulesOn : new boolean[] {false, true}) {
             String stage = "showcase." + name + "-" + (rulesOn ? "on" : "off");
-            Caption caption = halfCaption(subject, rulesOn, offWords, onWords);
+            Caption caption = halfCaption(subject, INVINCIBILITY, rulesOn, offWords, onWords);
             server.runOnServer(current -> fillHotbar(player(current, playerId), weapon));
             waitForClientHotbar(context, weapon);
             openStage(
@@ -2441,6 +2490,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             Caption caption =
                     halfCaption(
                             knock.subject(),
+                            knock.cooldownRuleToo() ? INVINCIBILITY_AND_COOLDOWN : INVINCIBILITY,
                             rulesOn,
                             "Vanilla behaviour (only the first " + knock.noun() + " pushes back)",
                             "Every " + knock.noun() + " pushes the target back");
@@ -2697,18 +2747,24 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
     }
 
-    /// The two caption lines of a filmed half: the first names the scene, the rule state and the
-    /// live counter, the second says in plain words what the game does.
     private record Caption(String scene, String words) {
         String counter(String counter) {
             return scene + ": " + counter;
         }
     }
 
+    /// A rule a half compares, named for the viewer, with the word each half shows for it.
+    private record Rule(String name, String off, String on) {}
+
+    private static final Rule INVINCIBILITY = new Rule("invincibility", "kept", "removed");
+    private static final Rule INVINCIBILITY_AND_COOLDOWN =
+            new Rule("invincibility and attack cooldown", "kept", "removed");
+    private static final Rule EFFECT_SPEED = new Rule("effect speed", "vanilla", "faster");
+
     private static Caption halfCaption(
-            String subject, boolean rulesOn, String offWords, String onWords) {
+            String subject, Rule rule, boolean rulesOn, String offWords, String onWords) {
         return new Caption(
-                subject + ", Accelerated Damage " + (rulesOn ? "on" : "off"),
+                subject + ", " + rule.name() + " " + (rulesOn ? rule.on() : rule.off()),
                 rulesOn ? onWords : offWords);
     }
 
@@ -2732,7 +2788,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Fails unless the half's last caption shows the last hit's health. The cut keeps a stage up
     /// to its end marker, so a caption pushed on the marker's own tick never reaches the film: the
-    /// bow half's 10 shots at 4 ticks run up to {@link #HALF_TICKS}, and its last caption was cut
+    /// bow half's 8 shots at 5 ticks run up to {@link #HALF_TICKS}, and its last caption was cut
     /// from the take.
     private static void requireLastCaptionShown(String stage, HitLog log) {
         Float caption = LAST_CAPTION_HEALTH;
@@ -2828,7 +2884,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// Every attack or shot reached the server, and no two of them are more than five ticks apart.
+    /// Every attack or shot reached the server, and no two of them are less than {@link
+    /// #SAME_KEY_GAP_TICKS} or more than {@link #MAX_INPUT_GAP_TICKS} ticks apart.
     private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
@@ -2849,6 +2906,17 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + log.stage
                             + ", the longest gap was "
                             + log.maxGap()
+                            + ": "
+                            + log.describe());
+        }
+        if (log.minGap() < SAME_KEY_GAP_TICKS) {
+            throw new AssertionError(
+                    "Expected presses of one key at least "
+                            + SAME_KEY_GAP_TICKS
+                            + " ticks apart in "
+                            + log.stage
+                            + ", the shortest gap was "
+                            + log.minGap()
                             + ": "
                             + log.describe());
         }
