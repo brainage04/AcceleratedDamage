@@ -122,9 +122,9 @@ import org.joml.Vector4f;
 /// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
 /// game ticks with the real attack or use key (the mace swings every 10), and the server writes
 /// down the game tick of every attack and shot and the target's health before and after every hit.
-/// A volley fails when two inputs are less than five or more than nine ticks apart, when a hit with
-/// the rules on deals no damage, or when, with the rules off, a hit inside vanilla's damage
-/// cooldown lands in full.
+/// A volley fails when two inputs reach the server less than four or more than nine ticks apart
+/// (the client sends them five apart), when a hit with the rules on deals no damage, or when, with
+/// the rules off, a hit inside vanilla's damage cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -401,6 +401,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// The longest gap between two inputs of a volley: a follow-up must still fall inside vanilla's
     /// window. A take showed a gap of 6 between two sword hits sent every 5 ticks.
     private static final int MAX_INPUT_GAP_TICKS = VANILLA_WINDOW_TICKS - 1;
+
+    /// How far the tick a press reaches the server may sit from the {@link #SAME_KEY_GAP_TICKS} the
+    /// client sends it at: the client and server tick loops are not in step, so arrivals ten ticks
+    /// apart can be four and six apart. A take logged inputs at ticks 418, 423, 427 and 433.
+    private static final int ARRIVAL_JITTER_TICKS = 1;
 
     private static final int MELEE_HITS = 8;
     private static final int BOW_SHOTS = 8;
@@ -2927,8 +2932,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// Every attack or shot reached the server, and no two of them are less than {@link
-    /// #SAME_KEY_GAP_TICKS} or more than {@link #MAX_INPUT_GAP_TICKS} ticks apart.
+    /// Every attack or shot reached the server, and no two of them arrived less than {@code
+    /// SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS} or more than {@link #MAX_INPUT_GAP_TICKS} ticks
+    /// apart.
     private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
@@ -2952,10 +2958,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ": "
                             + log.describe());
         }
-        if (log.minGap() < SAME_KEY_GAP_TICKS) {
+        if (log.minGap() < SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS) {
             throw new AssertionError(
-                    "Expected presses of one key at least "
-                            + SAME_KEY_GAP_TICKS
+                    "Expected presses of one key to reach the server at least "
+                            + (SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS)
                             + " ticks apart in "
                             + log.stage
                             + ", the shortest gap was "
