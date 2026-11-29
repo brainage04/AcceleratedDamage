@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -76,6 +77,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
@@ -117,11 +119,11 @@ import org.joml.Vector4f;
 /// target's health printed in the caption after every hit, so a hit landing is visible.
 ///
 /// <p>Every scenario runs twice in the same scene with the same inputs: about two seconds with the
-/// scenario's rules off, then about two seconds with them on. Weapons hit every 5 game ticks with
-/// the real attack or use key, and the server writes down the game tick of every attack and shot
-/// and the target's health before and after every hit. A half fails when two inputs are not five
-/// ticks apart, when a hit with the rules on deals no damage, or when, with the rules off, a hit
-/// inside vanilla's damage cooldown lands in full.
+/// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
+/// game ticks with the real attack or use key (the mace swings every 10), and the server writes
+/// down the game tick of every attack and shot and the target's health before and after every hit.
+/// A volley fails when two inputs are not five ticks apart, when a hit with the rules on deals no
+/// damage, or when, with the rules off, a hit inside vanilla's damage cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -481,9 +483,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static volatile boolean firstPersonProjectiles;
 
     /// The sprites of the crit particle, which an arrow drawn in full trails behind it ({@code
-    /// AbstractArrow.java:226-238} in the 26.3 sources). In a projectile stage seen from the
-    /// player's eyes every quad on these sprites is the trail of the player's own arrow, and the
-    /// frame coverage leaves it out. Every other particle still counts.
+    /// AbstractArrow.java:226-238} in the 26.3 sources). A particle quad reaches the frame check
+    /// without its particle or its type ({@code QuadParticleRenderState.java:20-39} keeps only
+    /// position, rotation, size, UV and colour), so the check knows a quad by its sprite. That
+    /// names the crit particle only while no other particle type draws these sprites, which the
+    /// preflight proves from every particle description ({@link #critSpriteFailure}). In a
+    /// projectile stage seen from the player's eyes the quads on these sprites are the trail of the
+    /// player's own arrow, and the frame coverage leaves them out. Every other particle still
+    /// counts.
     private static volatile Set<Identifier> critSprites = Set.of();
 
     /// The motion each dummy's connection was sent by a hit, to apply at the start of its next
@@ -1096,22 +1103,36 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// Reads the sprites of the crit particle the way the particle engine does, from the particle's
-    /// own description ({@code ParticleResources.java:269-281} in the 26.3 sources), into {@link
-    /// #critSprites}. Returns a violation, or null when the particle atlas holds every one of them.
+    /// Reads every particle description the way the particle engine does ({@code
+    /// ParticleResources.java:269-281} in the 26.3 sources) and proves that only the crit particle
+    /// draws the sprites it names, then keeps those sprites in {@link #critSprites}. Returns a
+    /// violation, or null when the guard holds and the particle atlas has every sprite. The guard
+    /// is run once against a made-up second particle on a crit sprite, which it must reject.
     private static String critSpriteFailure(Minecraft client) {
         Identifier crit = BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.CRIT);
-        Identifier file = FileToIdConverter.json("particles").idToFile(crit);
-        Set<Identifier> names;
-        try (Reader reader = client.getResourceManager().openAsReader(file)) {
-            names =
-                    Set.copyOf(
-                            ParticleDescription.fromJson(GsonHelper.parse(reader)).getTextures());
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
+        FileToIdConverter files = FileToIdConverter.json("particles");
+        Map<Identifier, List<Identifier>> descriptions = new HashMap<>();
+        for (Map.Entry<Identifier, Resource> file :
+                files.listMatchingResources(client.getResourceManager()).entrySet()) {
+            try (Reader reader = file.getValue().openAsReader()) {
+                descriptions.put(
+                        files.fileToId(file.getKey()),
+                        ParticleDescription.fromJson(GsonHelper.parse(reader)).getTextures());
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
         }
-        if (names.isEmpty()) {
-            return file + " names no sprite";
+        String shared = critSpriteSharedBy(descriptions, crit);
+        if (shared != null) {
+            return shared;
+        }
+        Set<Identifier> names = Set.copyOf(descriptions.get(crit));
+        Map<Identifier, List<Identifier>> probe = new HashMap<>(descriptions);
+        probe.put(
+                BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.DAMAGE_INDICATOR),
+                List.copyOf(names));
+        if (critSpriteSharedBy(probe, crit) == null) {
+            return "the guard accepted a second particle type on a crit sprite";
         }
         if (!(client.getTextureManager()
                         .getTexture(SingleQuadParticle.Layer.TRANSLUCENT.textureAtlasLocation())
@@ -1124,6 +1145,23 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
         critSprites = names;
+        return null;
+    }
+
+    /// A violation when the crit particle names no sprite or another particle type names one of its
+    /// sprites, null otherwise. {@code descriptions} maps a particle type to the sprites its
+    /// description lists.
+    private static String critSpriteSharedBy(
+            Map<Identifier, List<Identifier>> descriptions, Identifier crit) {
+        List<Identifier> names = descriptions.get(crit);
+        if (names == null || names.isEmpty()) {
+            return crit + " names no sprite";
+        }
+        for (Map.Entry<Identifier, List<Identifier>> other : descriptions.entrySet()) {
+            if (!other.getKey().equals(crit) && !Collections.disjoint(other.getValue(), names)) {
+                return other.getKey() + " draws a sprite of " + crit;
+            }
+        }
         return null;
     }
 
@@ -2756,7 +2794,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// A rule a half compares, named for the viewer, with the word each half shows for it.
     private record Rule(String name, String off, String on) {}
 
     private static final Rule INVINCIBILITY = new Rule("invincibility", "kept", "removed");
