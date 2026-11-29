@@ -290,8 +290,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final double SWORD_KNOCK_DISTANCE = 1.4;
 
     private static final double RANGE_KNOCK_DISTANCE = 4.0;
-    private static final int SWORD_KNOCK_HITS = 2;
-    private static final int RANGE_KNOCK_SHOTS = 3;
+
+    /// Hits or shots of a knockback stage. A second one lands {@link #SAME_KEY_GAP_TICKS} ticks
+    /// after the first, inside vanilla's {@link #VANILLA_WINDOW_TICKS}, so with the rules off it
+    /// does not push. A third would land after the window and push again.
+    private static final int KNOCK_SHOTS = 2;
 
     /// Ticks a knockback stage waits after its last hit for the target to come to rest.
     private static final int KNOCK_SLIDE_TICKS = 80;
@@ -2074,7 +2077,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "hit",
                         "MeleeDummy",
                         SWORD_KNOCK_DISTANCE,
-                        SWORD_KNOCK_HITS,
+                        KNOCK_SHOTS,
                         true,
                         AcceleratedDamageClientGameTest::giveSword,
                         ready ->
@@ -2344,7 +2347,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "arrow",
                         "BowDummy",
                         RANGE_KNOCK_DISTANCE,
-                        RANGE_KNOCK_SHOTS,
+                        KNOCK_SHOTS,
                         false,
                         AcceleratedDamageClientGameTest::equipBow,
                         ready ->
@@ -2446,7 +2449,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 noun,
                 dummy,
                 distance,
-                RANGE_KNOCK_SHOTS,
+                KNOCK_SHOTS,
                 false,
                 player -> fillHotbar(player, weapon),
                 ready -> waitForClientHotbar(ready, weapon),
