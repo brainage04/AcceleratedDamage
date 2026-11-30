@@ -5,9 +5,13 @@ import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -15,6 +19,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.behavior.SpearAttack;
 import net.minecraft.world.entity.ai.goal.SpearUseGoal;
@@ -27,7 +32,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.item.component.KineticWeapon;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.LevelBasedValue;
+import net.minecraft.world.item.enchantment.effects.AddValue;
+import net.minecraft.world.item.enchantment.effects.AllOf;
+import net.minecraft.world.item.enchantment.effects.RemoveBinomial;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -46,6 +57,12 @@ public final class AcceleratedDamageUseSpeedScenarios {
 
     /// The goal ticks every other server tick ({@code Mob.java:717-731}).
     private static final int GOAL_TICK_INTERVAL = 2;
+
+    /// The use ticks the random spin strength is read over. All of them falling the same way by
+    /// chance has a probability of a half to this power.
+    private static final int RANDOM_SPIN_TICKS = 40;
+
+    private static final long RANDOM_SPIN_SEED = 20261201L;
 
     /// Where the attackers stand, facing south.
     private static final Vec3 ATTACKER_POSITION = new Vec3(3.5, 2.0, 3.5);
@@ -76,6 +93,8 @@ public final class AcceleratedDamageUseSpeedScenarios {
                 assertTicksUsed(
                         context, new ItemStack(Items.IRON_SPEAR), elapsed, "A spear charge");
                 assertTicksUsed(context, riptideTrident(level), 1, "A Riptide trident's charge");
+                assertTicksUsed(
+                        context, loyaltyTrident(level), elapsed, "A Loyalty trident's draw");
                 assertTicksUsed(context, new ItemStack(Items.SHIELD), 1, "A raised shield");
                 assertTicksUsed(
                         context,
@@ -90,6 +109,7 @@ public final class AcceleratedDamageUseSpeedScenarios {
             }
             level.getGameRules().set(ModGameRules.FASTER_EFFECT_TICKING, true, level.getServer());
             assertRiptideAddedMidUseKeepsVanillaSpeed(context, level);
+            assertRandomSpinStrengthIsDecidedEveryTick(context);
             assertNoAllocationPerUseTick(context);
         } finally {
             level.getGameRules()
@@ -389,6 +409,75 @@ public final class AcceleratedDamageUseSpeedScenarios {
                             + ", then "
                             + added);
         }
+    }
+
+    /// A trident whose enchantment adds one to the spin strength and then removes it with a chance
+    /// of a half ({@code AddValue}, {@code RemoveBinomial}) is read with the user's random on every
+    /// use tick, as vanilla reads it ({@code EnchantmentHelper.java:428-431}), so across many ticks
+    /// of one use of one stack it counts some ticks at the selected timeline's pace and others at
+    /// vanilla's. A decision frozen at the first read would give one pace for them all.
+    private static void assertRandomSpinStrengthIsDecidedEveryTick(GameTestHelper context) {
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        trident.enchant(Holder.direct(randomSpinEnchantment()), 1);
+        Zombie user = create(context, EntityTypes.ZOMBIE);
+        user.getRandom().setSeed(RANDOM_SPIN_SEED);
+        user.setItemInHand(InteractionHand.MAIN_HAND, trident);
+        user.startUsingItem(InteractionHand.MAIN_HAND);
+        int accelerated = 0;
+        int vanilla = 0;
+        for (int tick = 0; tick < RANDOM_SPIN_TICKS; tick++) {
+            int before = user.getTicksUsingItem();
+            user.tick();
+            int added = user.getTicksUsingItem() - before;
+            if (added == VirtualTime.ACCELERATION) {
+                accelerated++;
+            } else if (added == 1) {
+                vanilla++;
+            }
+        }
+        user.stopUsingItem();
+        if (accelerated == 0 || vanilla == 0) {
+            throw new AssertionError(
+                    "Expected a trident with a random spin strength to count some use ticks at"
+                            + " vanilla's pace and some at the selected timeline's over "
+                            + RANDOM_SPIN_TICKS
+                            + " ticks, "
+                            + vanilla
+                            + " ticks were vanilla and "
+                            + accelerated
+                            + " were accelerated");
+        }
+    }
+
+    private static Enchantment randomSpinEnchantment() {
+        return new Enchantment(
+                Component.literal("Random spin"),
+                Enchantment.definition(
+                        HolderSet.empty(),
+                        1,
+                        1,
+                        Enchantment.constantCost(1),
+                        Enchantment.constantCost(1),
+                        0,
+                        EquipmentSlotGroup.MAINHAND),
+                HolderSet.empty(),
+                DataComponentMap.builder()
+                        .set(
+                                EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH,
+                                AllOf.valueEffects(
+                                        new AddValue(LevelBasedValue.constant(1.0F)),
+                                        new RemoveBinomial(LevelBasedValue.constant(0.5F))))
+                        .build());
+    }
+
+    private static ItemStack loyaltyTrident(ServerLevel level) {
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        trident.enchant(
+                level.registryAccess()
+                        .lookupOrThrow(Registries.ENCHANTMENT)
+                        .getOrThrow(Enchantments.LOYALTY),
+                1);
+        return trident;
     }
 
     /// A trident's use at ten ticks per server tick allocates no more than a bow's, which takes the
