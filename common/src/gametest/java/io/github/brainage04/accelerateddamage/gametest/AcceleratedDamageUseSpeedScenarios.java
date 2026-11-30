@@ -64,6 +64,8 @@ public final class AcceleratedDamageUseSpeedScenarios {
         ServerPlayer player = MockPlayers.spawn(context);
         try {
             player.setGameMode(GameType.SURVIVAL);
+            // The mock player joins at the world origin, outside the test's area.
+            player.setPos(context.absoluteVec(new Vec3(3.5, 3.0, 3.5)));
             level.getGameRules().set(ModGameRules.INSTANT_SHOOT, false, level.getServer());
             for (boolean enabled : new boolean[] {false, true}) {
                 level.getGameRules()
