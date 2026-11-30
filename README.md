@@ -26,7 +26,7 @@ The damage invincibility window gets the same 10× compression and lasts one ser
 
 Makes server-authoritative attacks fully charged immediately, independently of server tick rate.
 
-The client keeps vanilla's cooldown for this rule, because the rule is applied on the server only. The attack indicator therefore still fills at vanilla speed after each attack, and a spear stab is still held back until the spear is fully charged.
+Vanilla clients compute the attack indicator and the hand animation from their own copy of the player's attack speed. While the rule is on, the server tells every client the attribute's maximum, so the indicator stays full and the hand stays raised after an attack. The server's own attribute keeps its real value. The indicator is empty for one tick after the held item changes, because the client resets it then.
 
 ### Instant shooting
 
@@ -54,7 +54,7 @@ Use vanilla's gamerule command to query or update a rule:
 | --- | --- |
 | `accelerateddamage:disable_i_frames` | Disables damage invincibility. |
 | `accelerateddamage:faster_effect_ticking` | Runs damage, healing and mob attack timers ten times faster, and gives players ten times their attack speed. |
-| `accelerateddamage:disable_attack_cooldown` | Makes attacks fully charged immediately on the server. |
+| `accelerateddamage:disable_attack_cooldown` | Makes attacks fully charged immediately. The server tells vanilla clients the maximum attack speed, so their attack indicator and hand stay full. |
 | `accelerateddamage:instant_shoot` | Removes bow, crossbow and trident charge time. |
 
 ## Compatibility

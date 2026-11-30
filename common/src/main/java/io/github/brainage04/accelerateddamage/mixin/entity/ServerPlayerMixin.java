@@ -1,17 +1,31 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
+import io.github.brainage04.accelerateddamage.util.AttackSpeedSpoofState;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodData;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(ServerPlayer.class)
-public abstract class ServerPlayerMixin {
+public abstract class ServerPlayerMixin implements AttackSpeedSpoofState {
+    @Unique private boolean attackSpeedSpoofed;
+
+    @Override
+    public boolean isAttackSpeedSpoofed() {
+        return attackSpeedSpoofed;
+    }
+
+    @Override
+    public void setAttackSpeedSpoofed(boolean spoofed) {
+        attackSpeedSpoofed = spoofed;
+    }
+
     @Redirect(
             method = "tick",
             at =

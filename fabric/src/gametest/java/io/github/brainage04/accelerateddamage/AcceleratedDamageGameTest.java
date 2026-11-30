@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage;
 
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageAllEntitiesScenarios;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageCooldownBarScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTestScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamagePlayerAttackSpeedScenarios;
@@ -132,5 +133,10 @@ public final class AcceleratedDamageGameTest {
     public void playerAttackSpeedSurvivesJoinRespawnAndDimensionChange(GameTestHelper context) {
         AcceleratedDamagePlayerAttackSpeedScenarios
                 .playerAttackSpeedSurvivesJoinRespawnAndDimensionChange(context);
+    }
+
+    @GameTest(environment = "accelerateddamage:all_entities", maxTicks = 200)
+    public void attackCooldownBarStaysFullOnTheClient(GameTestHelper context) {
+        AcceleratedDamageCooldownBarScenarios.attackCooldownBarStaysFullOnTheClient(context);
     }
 }
