@@ -395,6 +395,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int MACE_SWINGS = 8;
 
     private static final int BOW_SHOTS = 8;
+
+    /// Server ticks the trace of one half holds: the longest half sends {@link #MELEE_HITS} inputs
+    /// {@link #SAME_KEY_GAP_TICKS} ticks apart and then waits at most {@link #INPUT_WAIT_TICKS} for
+    /// the last one to land. A half that outlasts it fails when its trace is printed.
+    private static final int TRACE_TICK_CAPACITY =
+            MELEE_HITS * SAME_KEY_GAP_TICKS + INPUT_WAIT_TICKS;
+
     private static final int HOTBAR_SHOTS = 8;
 
     /// A filmed half lasts about two seconds.
@@ -618,7 +625,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final int openTick;
         private final List<Integer> inputTicks = new ArrayList<>();
         private final List<Long> inputNanos = new ArrayList<>();
-        private final List<long[]> tickStarts = new ArrayList<>();
+        private final int[] tickStartTicks = new int[TRACE_TICK_CAPACITY];
+        private final long[] tickStartNanos = new long[TRACE_TICK_CAPACITY];
+        private int tickStartCount;
+        private boolean tickStartOverflow;
         private final List<Hit> hits = new ArrayList<>();
         private int closeTick;
         private float finalHealth;
@@ -677,6 +687,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         /// "server tick@ms" for every attack or projectile the server saw, and the start of every
         /// server tick, so a stall in either loop shows next to the press it moved.
         private String trace() {
+            if (tickStartOverflow) {
+                throw new IllegalStateException(
+                        "The tick trace of "
+                                + stage
+                                + " filled at "
+                                + TRACE_TICK_CAPACITY
+                                + " server ticks");
+            }
             long origin;
             synchronized (CLIENT_PRESSES) {
                 origin = CLIENT_PRESSES.isEmpty() ? 0L : CLIENT_PRESSES.getFirst()[1];
@@ -700,18 +718,29 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         .append(millis(inputNanos.get(index) - origin));
             }
             line.append("] tickStarts=[");
-            for (int index = 0; index < tickStarts.size(); index++) {
-                long[] start = tickStarts.get(index);
+            for (int index = 0; index < tickStartCount; index++) {
                 line.append(index > 0 ? ", " : "")
-                        .append(start[0])
+                        .append(tickStartTicks[index])
                         .append('@')
-                        .append(millis(start[1] - origin));
+                        .append(millis(tickStartNanos[index] - origin));
             }
             return line.append(']').toString();
         }
 
         private static String millis(long nanos) {
             return String.format(Locale.ROOT, "%.1f", nanos / 1.0e6);
+        }
+
+        /// Writes one server tick start in place; a full trace sets a flag that {@link #trace}
+        /// turns into a failure, so no start is dropped unseen.
+        private void tickStarted(int tick, long nanos) {
+            if (tickStartCount == tickStartTicks.length) {
+                tickStartOverflow = true;
+                return;
+            }
+            tickStartTicks[tickStartCount] = tick;
+            tickStartNanos[tickStartCount] = nanos;
+            tickStartCount++;
         }
 
         /// One line the take's log keeps, for the cadence table of the report.
@@ -1937,7 +1966,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         serverTick = server.getTickCount();
         HitLog openLog = hitLog;
         if (openLog != null) {
-            openLog.tickStarts.add(new long[] {serverTick, System.nanoTime()});
+            openLog.tickStarted(serverTick, System.nanoTime());
         }
         if (TRACKED.isEmpty()) {
             return;
@@ -2254,8 +2283,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
         // The client's own hand must hold the mace before the attack key sends anything.
         context.waitFor(client -> client.player.getMainHandItem().is(Items.MACE));
-        cooldownHalf(context, server, targetId, false);
-        cooldownHalf(context, server, targetId, true);
+        cooldownHalf(context, server, playerId, targetId, false);
+        cooldownHalf(context, server, playerId, targetId, true);
         server.runOnServer(
                 current -> {
                     current.overworld()
@@ -2278,6 +2307,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static void cooldownHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
+            int playerId,
             int targetId,
             boolean rulesOn) {
         String stage = "showcase.cooldown-" + (rulesOn ? "on" : "off");
@@ -2293,7 +2323,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 stage,
                 caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
                 caption.words());
-        server.runOnServer(
+        openHitLog(
+                server,
+                stage,
+                playerId,
+                targetId,
                 current -> {
                     setDamageRules(current, true, false);
                     current.overworld()
@@ -2335,6 +2369,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
             showHealth(context, server, targetId, stage, caption, "swing " + swing);
         }
+        HitLog log = closeHitLog(server);
         // The delay is the player's own (Player.getCurrentItemAttackStrengthDelay, from the mace's
         // attack speed in MaceItem.java:42 of the 26.3 sources), and the gap between swings
         // decides whether the bar can refill.
@@ -2373,6 +2408,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         // drawn.
         context.waitTicks(MIN_LAST_CAPTION_TICKS);
         closeStage(context, stage, 4);
+        assertCadence(log, MACE_SWINGS);
     }
 
     /// Eight sword hits, one every five ticks, with the real attack key on a target pinned in
@@ -2899,6 +2935,22 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
     }
 
+    /// Closes the open half, prints its tick log and press trace, and returns it.
+    private static HitLog closeHitLog(TestDedicatedServerContext server) {
+        HitLog log =
+                server.computeOnServer(
+                        current -> {
+                            HitLog closing = hitLog;
+                            hitLog = null;
+                            closing.close(
+                                    serverTick, living(current, closing.targetId).getHealth());
+                            return closing;
+                        });
+        System.out.println(log.describe());
+        System.out.println(log.trace());
+        return log;
+    }
+
     private record Caption(String scene, String words) {
         String counter(String counter) {
             return scene + ": " + counter;
@@ -3010,17 +3062,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         // The loop breaks on the tick the last hit landed, before pushing that tick's caption, so
         // the health the last hit left is pushed here.
         showHealth(context, server, targetId, stage, caption, lastLabel);
-        HitLog log =
-                server.computeOnServer(
-                        current -> {
-                            HitLog closing = hitLog;
-                            hitLog = null;
-                            closing.close(
-                                    serverTick, living(current, closing.targetId).getHealth());
-                            return closing;
-                        });
-        System.out.println(log.describe());
-        System.out.println(log.trace());
+        HitLog log = closeHitLog(server);
         // The cut keeps a stage up to its end marker, so the half holds its last picture before
         // the marker until it has run about two seconds, and never less than the last caption
         // needs to be drawn.
@@ -3037,7 +3079,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     /// Every attack or shot reached the server, exactly {@link #SAME_KEY_GAP_TICKS} ticks after the
-    /// one before: {@link #startClientTick} keeps the server's count equal to the client's.
+    /// one before. Only the gaps are checked: a bow or trident arrow loads at the release, so its
+    /// arrival tick sits at a fixed offset from the press that began the draw.
     private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
