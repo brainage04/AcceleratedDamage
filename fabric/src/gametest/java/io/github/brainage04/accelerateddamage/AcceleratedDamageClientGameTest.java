@@ -202,6 +202,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// null when no frame's entities and particles covered more than that.
     private static volatile String LAST_FRAME_VIOLATION;
 
+    /// The first frame since the skeleton was spawned that cut off its bounding box, or null.
+    private static volatile String SKELETON_FRAME_VIOLATION;
+
     /// The models {@link #modelFaces} measures. They are baked once per model set rather than per
     /// frame, and re-baked when the client swaps its model set at a resource reload ({@code
     /// ModelManager}).
@@ -231,6 +234,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Scratch matrix, projection and bilinear result, reused every frame and every cell.
     private static final Matrix4f VIEW_PROJECTION = new Matrix4f();
+
+    /// Scratch for projecting a skeleton's corners, render thread only.
+    private static final Vector4f SKELETON_CORNER = new Vector4f();
 
     private static final Vector4f PROJECTED = new Vector4f();
     private static final double[] UV_RESULT = new double[2];
@@ -431,6 +437,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Blocks between the dummy and the skeleton that shoots it.
     private static final double SKELETON_DISTANCE = 3.0;
+
+    /// How far behind the dummy, from the camera, the skeleton stands. The backdrop wall is a block
+    /// thick from z 5 and the dummy stands at z 4.5, so a 0.6 block wide skeleton can stand no
+    /// further back than 0.2 blocks behind it without being in the wall. This puts it as far from
+    /// the camera, and so as near the middle of the frame, as the arena allows.
+    private static final double SKELETON_BEHIND_DUMMY_BLOCKS = 0.19;
+
+    /// How far inside the frame's edge a skeleton's whole bounding box must stay, as a share of the
+    /// half-frame (the frame spans -1 to 1 after the projection's divide).
+    private static final float SKELETON_FRAME_MARGIN = 0.05F;
 
     private static final int SKELETON_HALF_TICKS = 60;
 
@@ -1122,6 +1138,47 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
+    /// Fails if a frame since the skeleton was spawned drew any corner of its bounding box outside
+    /// the picture or within {@link #SKELETON_FRAME_MARGIN} of its edge.
+    private static void requireSkeletonInFrame(String stage) {
+        String violation = SKELETON_FRAME_VIOLATION;
+        SKELETON_FRAME_VIOLATION = null;
+        if (violation != null) {
+            throw new AssertionError(
+                    "Expected the skeleton of " + stage + " to stay fully in frame: " + violation);
+        }
+    }
+
+    /// The first corner of the skeleton's bounding box that the frame cuts off, or null. The view
+    /// projection takes positions relative to the camera, and the frame spans -1 to 1 in each axis
+    /// after dividing by w.
+    private static String skeletonOutsideFrame(
+            EntityRenderState state, Vec3 eye, Matrix4f viewProjection) {
+        double halfWidth = state.boundingBoxWidth / 2.0;
+        for (int corner = 0; corner < 8; corner++) {
+            double x = state.x - eye.x + ((corner & 1) == 0 ? -halfWidth : halfWidth);
+            double y = state.y - eye.y + ((corner & 2) == 0 ? 0.0 : state.boundingBoxHeight);
+            double z = state.z - eye.z + ((corner & 4) == 0 ? -halfWidth : halfWidth);
+            viewProjection.transform((float) x, (float) y, (float) z, 1.0F, SKELETON_CORNER);
+            float limit = (1.0F - SKELETON_FRAME_MARGIN) * SKELETON_CORNER.w;
+            if (SKELETON_CORNER.w <= 0.0F
+                    || Math.abs(SKELETON_CORNER.x) > limit
+                    || Math.abs(SKELETON_CORNER.y) > limit) {
+                return String.format(
+                        Locale.ROOT,
+                        "a corner at %.2f,%.2f,%.2f from the camera is at %.2f,%.2f of the frame"
+                                + " (w %.2f)",
+                        x,
+                        y,
+                        z,
+                        SKELETON_CORNER.x / SKELETON_CORNER.w,
+                        SKELETON_CORNER.y / SKELETON_CORNER.w,
+                        SKELETON_CORNER.w);
+            }
+        }
+        return null;
+    }
+
     /// Fails unless the recording's keys display is on: the film is watched to see what the player
     /// did, and a take whose client loaded a conventions jar without the overlay has no caps in any
     /// frame. The overlay draws only while a recording session is enabled, so this also proves the
@@ -1361,6 +1418,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         for (EntityRenderState state : context.levelState().entityRenderStates) {
             if (state.isInvisible || isOutgoingProjectile(state, eye)) {
                 continue;
+            }
+            if (state.entityType == EntityTypes.SKELETON) {
+                String outside = skeletonOutsideFrame(state, eye, viewProjection);
+                if (outside != null) {
+                    SKELETON_FRAME_VIOLATION = outside;
+                }
             }
             int cells = 0;
             for (Vec3[] face : drawnFaces(client, state, eye)) {
@@ -2434,6 +2497,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             reassessWeaponGoal();
             goalSelector.removeAllGoals(goal -> !(goal instanceof RangedBowAttackGoal<?>));
             targetSelector.removeAllGoals(goal -> true);
+            // Its bow goal strafes and backs off while it shoots, which carried it out of the
+            // frame; with no movement speed it stays on its spot and keeps shooting.
+            getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
             setPermanentlyInvulnerable(true);
             setPersistenceRequired();
             setNoAi(true);
@@ -2444,7 +2510,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// unless it is in its starting state: nothing in use, no target and where it was placed.
     private static int spawnSkeleton(
             ClientGameTestContext context, TestDedicatedServerContext server, int targetId) {
-        Vec3 spot = MELEE_TARGET.add(SKELETON_DISTANCE, 0.0, 0.0);
+        Vec3 spot =
+                MELEE_TARGET.add(
+                        Math.sqrt(
+                                SKELETON_DISTANCE * SKELETON_DISTANCE
+                                        - SKELETON_BEHIND_DUMMY_BLOCKS
+                                                * SKELETON_BEHIND_DUMMY_BLOCKS),
+                        0.0,
+                        SKELETON_BEHIND_DUMMY_BLOCKS);
+        SKELETON_FRAME_VIOLATION = null;
         int skeletonId =
                 server.computeOnServer(
                         current -> {
@@ -2565,6 +2639,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + standing);
         }
         closeStage(context, stage, 4);
+        requireSkeletonInFrame(stage);
         server.runOnServer(current -> entity(current, skeletonId).discard());
         System.out.println(
                 "AD_SKELETON "
