@@ -24,7 +24,7 @@ GTR_RECORDING_PROFILE=showcase heavy --mem 6G --label accelerateddamage-recordin
 
 Recordings and their JSON metadata are written to `build/recordings`. The showcase films each rule against player-shaped targets and prints the target's health in the caption after every hit. Every scenario runs twice in the same scene with the same inputs, first about two seconds with its rules off, then about two seconds with them on:
 
-- a wooden sword, eight hits one every five ticks, with `disable_attack_cooldown` and `disable_i_frames` off, then on;
+- a wooden sword, eight hits one every five ticks, with `disable_attack_cooldown` and `disable_i_frames` off, then on. With the rule on the server sends a spoofed attack speed, so the vanilla client's attack bar stays full: the caption says so, and the run fails unless the client's charge stays at 1 through every swing in the mod half and falls below 1 in the vanilla half (`AD_BAR` lines);
 - a bow (eight arrows, one every five ticks), eight loaded crossbows and eight crossbows of firework rockets and eight tridents (one shot every five ticks each), under `instant_shoot`, with `disable_i_frames` off, then on;
 - one effects stage with eight targets, one per family, with `faster_effect_ticking` and `disable_i_frames` off, then on: fire, lava, poison and wither in front; freezing, cactus and a fish drying out on land behind them; a player drowning in a water tank at the back, whose air shows on its below-name line;
 - eight splash potions of harming thrown from a pillar three blocks up, one every five ticks, with `disable_i_frames` off, then on; the thrower must end each half unhurt;

@@ -103,6 +103,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
@@ -122,6 +123,7 @@ import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
+import org.apache.commons.lang3.function.FailableFunction;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -430,7 +432,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Blocks between the dummy and the skeleton that shoots it.
     private static final double SKELETON_DISTANCE = 3.0;
 
-    /// A skeleton half runs long enough for vanilla's pace to show more than one arrow.
     private static final int SKELETON_HALF_TICKS = 60;
 
     private static final StageOptions SKELETON_STAGE =
@@ -439,8 +440,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// The skeleton must shoot at least this many times as many arrows with the rules on.
     private static final int SKELETON_MIN_SPEEDUP = 3;
 
-    /// How far the recording player may end a skeleton half from its stand. An earlier rehearsal
-    /// ended one 2.3 blocks off it, at the dummy's feet, and failed the frame check.
     private static final double STAND_DRIFT_BLOCKS = 0.25;
 
     /// How long the last stage holds the final numbers on screen: one second.
@@ -636,6 +635,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final boolean thorns;
         private int thornsHits;
         private float thornsDamage;
+        private int misdirectedShots;
 
         private HitLog(String stage, int playerId, int targetId, int openTick, boolean thorns) {
             this.stage = stage;
@@ -981,6 +981,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             && projectile.getOwner() != null
                             && projectile.getOwner().getId() == log.playerId) {
                         log.inputTicks.add(serverTick);
+                        if (projectile.getOwner() instanceof Mob shooter
+                                && (shooter.getTarget() == null
+                                        || shooter.getTarget().getId() != log.targetId)) {
+                            log.misdirectedShots++;
+                        }
                     }
                 });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
@@ -2383,59 +2388,24 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     /// A skeleton three blocks from the dummy shoots it, in the sword's scene: with the rules off
-    /// at vanilla's pace, then with them on. Its bow draw and the pause between shots count on the
-    /// compressed timeline (RangedBowAttackGoalMixin), so the caption's arrow count is what
-    /// differs.
+    /// at vanilla's pace, then with them on, each half with a fresh skeleton at the same spot. Its
+    /// bow draw and the pause between shots count on the compressed timeline
+    /// (RangedBowAttackGoalMixin), so the caption's arrow count is what differs.
     private static void recordSkeleton(
             ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
-        int[] ids =
+        int targetId =
                 server.computeOnServer(
                         current -> {
                             player(current, playerId).getInventory().clearContent();
-                            int dummy =
-                                    placeTarget(
-                                            current,
-                                            "MeleeDummy",
-                                            MELEE_TARGET,
-                                            WEAPON_TARGET_HEALTH);
-                            Skeleton skeleton =
-                                    EntityTypes.SKELETON.create(
-                                            current.overworld(), EntitySpawnReason.COMMAND);
-                            if (skeleton == null) {
-                                throw new AssertionError("Could not create a skeleton");
-                            }
-                            skeleton.setPos(MELEE_TARGET.add(SKELETON_DISTANCE, 0.0, 0.0));
-                            skeleton.lookAt(
-                                    EntityAnchorArgument.Anchor.EYES,
-                                    living(current, dummy).getEyePosition());
-                            skeleton.setItemInHand(
-                                    InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
-                            // A skeleton with an empty head slot burns in daylight.
-                            skeleton.setItemSlot(
-                                    EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-                            skeleton.reassessWeaponGoal();
-                            skeleton.setPermanentlyInvulnerable(true);
-                            skeleton.setPersistenceRequired();
-                            skeleton.setNoAi(true);
-                            current.overworld().addFreshEntity(skeleton);
-                            player(current, playerId)
-                                    .getAttribute(Attributes.KNOCKBACK_RESISTANCE)
-                                    .setBaseValue(1.0);
-                            return new int[] {dummy, skeleton.getId()};
+                            return placeTarget(
+                                    current, "MeleeDummy", MELEE_TARGET, WEAPON_TARGET_HEALTH);
                         });
-        int targetId = ids[0];
-        int skeletonId = ids[1];
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
-        context.waitFor(client -> client.level.getEntity(skeletonId) != null, INPUT_WAIT_TICKS);
-        int off = skeletonHalf(context, server, playerId, skeletonId, targetId, false);
-        int on = skeletonHalf(context, server, playerId, skeletonId, targetId, true);
+        int off = skeletonHalf(context, server, playerId, targetId, false);
+        int on = skeletonHalf(context, server, playerId, targetId, true);
         server.runOnServer(
                 current -> {
-                    entity(current, skeletonId).discard();
                     setEffectRules(current, false);
-                    AttributeInstance resistance =
-                            player(current, playerId).getAttribute(Attributes.KNOCKBACK_RESISTANCE);
-                    resistance.setBaseValue(resistance.getAttribute().value().getDefaultValue());
                     parkTarget(current, targetId);
                 });
         if (off < 1 || on < SKELETON_MIN_SPEEDUP * off) {
@@ -2450,13 +2420,63 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
+    /// A skeleton that can only shoot the dummy: its goals are cut down to the bow goal and it has
+    /// no target goal, so nothing retargets it from the dummy to the recording player (vanilla's
+    /// {@code NearestAttackableTargetGoal<Player>} would, {@code AbstractSkeleton.java:84}). It
+    /// wears an iron helmet because a skeleton with an empty head slot burns in daylight.
+    private static final class FilmSkeleton extends Skeleton {
+        private FilmSkeleton(ServerLevel level) {
+            super(EntityTypes.SKELETON, level);
+            setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+            setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            reassessWeaponGoal();
+            goalSelector.removeAllGoals(goal -> !(goal instanceof RangedBowAttackGoal<?>));
+            targetSelector.removeAllGoals(goal -> true);
+            setPermanentlyInvulnerable(true);
+            setPersistenceRequired();
+            setNoAi(true);
+        }
+    }
+
+    /// Spawns a fresh skeleton at the skeleton spot, facing the dummy, with its AI off, and fails
+    /// unless it is in its starting state: nothing in use, no target and where it was placed.
+    private static int spawnSkeleton(
+            ClientGameTestContext context, TestDedicatedServerContext server, int targetId) {
+        Vec3 spot = MELEE_TARGET.add(SKELETON_DISTANCE, 0.0, 0.0);
+        int skeletonId =
+                server.computeOnServer(
+                        current -> {
+                            FilmSkeleton skeleton = new FilmSkeleton(current.overworld());
+                            skeleton.setPos(spot);
+                            skeleton.lookAt(
+                                    EntityAnchorArgument.Anchor.EYES,
+                                    living(current, targetId).getEyePosition());
+                            current.overworld().addFreshEntity(skeleton);
+                            return skeleton.getId();
+                        });
+        context.waitFor(client -> client.level.getEntity(skeletonId) != null, INPUT_WAIT_TICKS);
+        boolean fresh =
+                server.computeOnServer(
+                        current -> {
+                            Skeleton skeleton = (Skeleton) entity(current, skeletonId);
+                            return !skeleton.isUsingItem()
+                                    && skeleton.getTarget() == null
+                                    && skeleton.position().equals(spot);
+                        });
+        if (!fresh) {
+            throw new AssertionError("Expected a fresh skeleton at " + spot + " before its half");
+        }
+        return skeletonId;
+    }
+
     /// One half of the skeleton volley, with the arrows the skeleton has shot and the dummy's
-    /// health in the caption on every tick. The skeleton's AI starts with the half.
+    /// health in the caption on every tick. The skeleton's AI starts with the half. The half fails
+    /// if a counted arrow was shot at anything but the dummy, if the recording player was hurt, or
+    /// if it ended off its stand.
     private static int skeletonHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
             int playerId,
-            int skeletonId,
             int targetId,
             boolean rulesOn) {
         String stage = "showcase.skeleton-" + (rulesOn ? "on" : "off");
@@ -2467,6 +2487,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         rulesOn,
                         "Vanilla behaviour (the skeleton shoots at its usual pace)",
                         "The skeleton draws and shoots about ten times as often");
+        int skeletonId = spawnSkeleton(context, server, targetId);
         openStage(
                 context,
                 stage,
@@ -2481,19 +2502,21 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 current -> {
                     setEffectRules(current, rulesOn);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    healPlayer(current, playerId);
                     Skeleton skeleton = (Skeleton) entity(current, skeletonId);
                     skeleton.setNoAi(false);
                     skeleton.setTarget(living(current, targetId));
                 });
+        float[] reading = new float[2];
+        FailableFunction<MinecraftServer, float[], RuntimeException> read =
+                current -> {
+                    reading[0] = hitLog.inputTicks.size();
+                    reading[1] = living(current, targetId).getHealth();
+                    return reading;
+                };
         for (int tick = 0; tick < SKELETON_HALF_TICKS; tick++) {
             context.waitTick();
-            float[] reading =
-                    server.computeOnServer(
-                            current ->
-                                    new float[] {
-                                        hitLog.inputTicks.size(),
-                                        living(current, targetId).getHealth()
-                                    });
+            server.computeOnServer(read);
             context.runOnClient(
                     _ ->
                             ClientGameTestRecordingHud.showStep(
@@ -2507,16 +2530,29 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
         context.waitTicks(MIN_LAST_CAPTION_TICKS);
         HitLog log = closeHitLog(server);
-        boolean burning =
-                server.computeOnServer(
-                        current -> {
-                            Skeleton skeleton = (Skeleton) entity(current, skeletonId);
-                            skeleton.setNoAi(true);
-                            skeleton.setTarget(null);
-                            return skeleton.isOnFire();
-                        });
+        boolean burning = server.computeOnServer(current -> entity(current, skeletonId).isOnFire());
         if (burning) {
             throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
+        }
+        if (log.misdirectedShots > 0) {
+            throw new AssertionError(
+                    "Expected every arrow of "
+                            + stage
+                            + " to be shot at the dummy, "
+                            + log.misdirectedShots
+                            + " of "
+                            + log.inputTicks.size()
+                            + " were not");
+        }
+        float playerHealth = healthOf(server, playerId);
+        float playerFull =
+                server.computeOnServer(current -> living(current, playerId).getMaxHealth());
+        if (playerHealth < playerFull) {
+            throw new AssertionError(
+                    "Expected the skeleton of "
+                            + stage
+                            + " not to hurt the recording player, its health is "
+                            + playerHealth);
         }
         Vec3 standing = server.computeOnServer(current -> player(current, playerId).position());
         if (standing.subtract(MELEE_STAND).horizontalDistance() > STAND_DRIFT_BLOCKS) {
@@ -2527,6 +2563,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + standing);
         }
         closeStage(context, stage, 4);
+        server.runOnServer(current -> entity(current, skeletonId).discard());
         System.out.println(
                 "AD_SKELETON "
                         + stage
@@ -2672,7 +2709,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         INVINCIBILITY_AND_COOLDOWN,
                         rulesOn,
                         "Vanilla behaviour (quick hits are weak or ignored)",
-                        "Every quick hit lands in full, whatever the attack bar shows");
+                        "Every quick hit lands in full and the attack bar stays full");
         openStage(
                 context,
                 stage,
@@ -2690,12 +2727,35 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     setDamageRules(current, rulesOn, rulesOn);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
                 });
+        float lowestCharge = 1.0F;
         for (int hit = 1; hit <= MELEE_HITS; hit++) {
             ClientGameTestPlayerActions.attackEntity(context, targetId);
-            context.waitTicks(SAME_KEY_GAP_TICKS - 1);
+            for (int tick = 1; tick < SAME_KEY_GAP_TICKS; tick++) {
+                context.waitTick();
+                lowestCharge =
+                        Math.min(
+                                lowestCharge,
+                                context.computeOnClient(
+                                        client -> client.player.getAttackStrengthScale(0.0F)));
+            }
             showHealth(context, server, targetId, stage, caption, "hit " + hit);
         }
+        System.out.println("AD_BAR " + stage + " lowestCharge=" + lowestCharge);
         finishHalf(context, server, stage, caption, "hit " + MELEE_HITS, MELEE_HITS, rulesOn);
+        if (rulesOn && lowestCharge < 1.0F) {
+            throw new AssertionError(
+                    "Expected the attack bar to stay full in "
+                            + stage
+                            + ", the client's charge fell to "
+                            + lowestCharge);
+        }
+        if (!rulesOn && lowestCharge >= 1.0F) {
+            throw new AssertionError(
+                    "Expected the attack bar to empty after a swing in "
+                            + stage
+                            + ", the client's charge stayed at "
+                            + lowestCharge);
+        }
     }
 
     private static void equipBow(ServerPlayer player) {
