@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -40,6 +41,12 @@ public abstract class LivingEntityItemUseMixin {
 
     @Shadow protected int useItemRemaining;
 
+    @Unique private ItemStack acceleratedDamage$decidedStack;
+
+    @Unique private ItemEnchantments acceleratedDamage$decidedEnchantments;
+
+    @Unique private boolean acceleratedDamage$decidedTimer;
+
     /**
      * Item-use countdown {@code useItemRemaining} ({@code --useItemRemaining == 0}): the read
      * feeding the decrement is lowered by a further 9. From a positive value it stops at 1, so the
@@ -70,13 +77,31 @@ public abstract class LivingEntityItemUseMixin {
      * blocking at vanilla speed.
      */
     @Unique
-    private static boolean acceleratedDamage$isWeaponTimer(ItemStack stack, LivingEntity user) {
+    private boolean acceleratedDamage$isWeaponTimer(ItemStack stack, LivingEntity user) {
         if (stack.getItem() instanceof TridentItem) {
-            return EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
+            return acceleratedDamage$tridentIsWeaponTimer(stack, user);
         }
         return stack.getItem() instanceof ProjectileWeaponItem
                 || stack.has(DataComponents.KINETIC_WEAPON)
                         && !stack.has(DataComponents.CONSUMABLE)
                         && !stack.has(DataComponents.BLOCKS_ATTACKS);
+    }
+
+    /**
+     * Whether a trident's use is a weapon's timer, which it is unless the trident has Riptide.
+     * Reading the spin strength allocates ({@code EnchantmentHelper.java:428-431}), so it is read
+     * once for a stack and its enchantments, and again only when either changes.
+     */
+    @Unique
+    private boolean acceleratedDamage$tridentIsWeaponTimer(ItemStack stack, LivingEntity user) {
+        ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
+        if (stack != this.acceleratedDamage$decidedStack
+                || enchantments != this.acceleratedDamage$decidedEnchantments) {
+            this.acceleratedDamage$decidedTimer =
+                    EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
+            this.acceleratedDamage$decidedStack = stack;
+            this.acceleratedDamage$decidedEnchantments = enchantments;
+        }
+        return this.acceleratedDamage$decidedTimer;
     }
 }

@@ -2,6 +2,7 @@ package io.github.brainage04.accelerateddamage.gametest;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.component.DataComponents;
@@ -54,6 +55,15 @@ public final class AcceleratedDamageUseSpeedScenarios {
 
     private AcceleratedDamageUseSpeedScenarios() {}
 
+    /// The bytes per tick an accelerated trident use may allocate beyond a bow's.
+    private static final long ALLOCATION_SLACK_BYTES_PER_TICK = 0L;
+
+    /// Ticks the allocation of a trident's use is measured over.
+    private static final int ALLOCATION_MEASURED_TICKS = 2000;
+
+    /// How many times the allocation of each item's use is measured, the lowest taken.
+    private static final int ALLOCATION_ROUNDS = 3;
+
     public static void tridentsAndSpearsCountUseOnTheSelectedTimeline(GameTestHelper context) {
         ServerLevel level = context.getLevel();
         boolean previous = level.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
@@ -78,6 +88,9 @@ public final class AcceleratedDamageUseSpeedScenarios {
                         1,
                         "A blocking item that also carries a kinetic component");
             }
+            level.getGameRules().set(ModGameRules.FASTER_EFFECT_TICKING, true, level.getServer());
+            assertRiptideAddedMidUseKeepsVanillaSpeed(context, level);
+            assertNoAllocationPerUseTick(context);
         } finally {
             level.getGameRules()
                     .set(ModGameRules.FASTER_EFFECT_TICKING, previous, level.getServer());
@@ -265,7 +278,7 @@ public final class AcceleratedDamageUseSpeedScenarios {
                 if (tick > 0) {
                     attacker.tick();
                 }
-                if (tick % 2 == 0) {
+                if (tick % GOAL_TICK_INTERVAL == 0) {
                     goal.tick();
                 }
                 mostTicksUsed = Math.max(mostTicksUsed, attacker.getTicksUsingItem());
@@ -340,12 +353,86 @@ public final class AcceleratedDamageUseSpeedScenarios {
 
     private static ItemStack riptideTrident(ServerLevel level) {
         ItemStack trident = new ItemStack(Items.TRIDENT);
+        enchantRiptide(trident, level);
+        return trident;
+    }
+
+    private static void enchantRiptide(ItemStack trident, ServerLevel level) {
         trident.enchant(
                 level.registryAccess()
                         .lookupOrThrow(Registries.ENCHANTMENT)
                         .getOrThrow(Enchantments.RIPTIDE),
                 1);
-        return trident;
+    }
+
+    /// A trident that gets Riptide while it is being used goes back to vanilla speed on the next
+    /// tick: the decision whether its use is a weapon's timer must not outlive the enchantments it
+    /// was made from.
+    private static void assertRiptideAddedMidUseKeepsVanillaSpeed(
+            GameTestHelper context, ServerLevel level) {
+        Zombie user = create(context, EntityTypes.ZOMBIE);
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        user.setItemInHand(InteractionHand.MAIN_HAND, trident);
+        user.startUsingItem(InteractionHand.MAIN_HAND);
+        user.tick();
+        int accelerated = user.getTicksUsingItem();
+        enchantRiptide(trident, level);
+        user.tick();
+        int added = user.getTicksUsingItem() - accelerated;
+        user.stopUsingItem();
+        if (accelerated != VirtualTime.ACCELERATION || added != 1) {
+            throw new AssertionError(
+                    "Expected a trident to advance "
+                            + VirtualTime.ACCELERATION
+                            + " use ticks, then 1 once it has Riptide, it advanced "
+                            + accelerated
+                            + ", then "
+                            + added);
+        }
+    }
+
+    /// A trident's use at ten ticks per server tick allocates no more than a bow's, which takes the
+    /// same path without the trident's enchantment lookup. Each is the lowest of {@link
+    /// #ALLOCATION_ROUNDS} measurements on the server thread, each over {@link
+    /// #ALLOCATION_MEASURED_TICKS} ticks of a mob with no AI.
+    private static void assertNoAllocationPerUseTick(GameTestHelper context) {
+        com.sun.management.ThreadMXBean threads =
+                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long bow = Long.MAX_VALUE;
+        long trident = Long.MAX_VALUE;
+        for (int round = 0; round < ALLOCATION_ROUNDS; round++) {
+            long bowRound = allocatedPerUseTick(context, threads, new ItemStack(Items.BOW));
+            long tridentRound = allocatedPerUseTick(context, threads, new ItemStack(Items.TRIDENT));
+            bow = Math.min(bow, bowRound);
+            trident = Math.min(trident, tridentRound);
+        }
+        if (trident - bow > ALLOCATION_SLACK_BYTES_PER_TICK) {
+            throw new AssertionError(
+                    "Expected an accelerated trident use to allocate no more per tick than a"
+                            + " bow's, a bow "
+                            + bow
+                            + " bytes, a trident "
+                            + trident
+                            + " bytes");
+        }
+    }
+
+    private static long allocatedPerUseTick(
+            GameTestHelper context, com.sun.management.ThreadMXBean threads, ItemStack weapon) {
+        Zombie user = create(context, EntityTypes.ZOMBIE);
+        user.setNoAi(true);
+        user.setItemInHand(InteractionHand.MAIN_HAND, weapon);
+        user.startUsingItem(InteractionHand.MAIN_HAND);
+        for (int tick = 0; tick < ALLOCATION_MEASURED_TICKS; tick++) {
+            user.tick();
+        }
+        long before = threads.getCurrentThreadAllocatedBytes();
+        for (int tick = 0; tick < ALLOCATION_MEASURED_TICKS; tick++) {
+            user.tick();
+        }
+        long bytes = threads.getCurrentThreadAllocatedBytes() - before;
+        user.stopUsingItem();
+        return bytes / ALLOCATION_MEASURED_TICKS;
     }
 
     /// The item with the kinetic component of an iron spear added, as a data pack could make it.
