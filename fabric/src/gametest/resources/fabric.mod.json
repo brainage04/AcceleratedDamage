@@ -10,7 +10,8 @@
 			"io.github.brainage04.accelerateddamage.AcceleratedDamageGameTest"
 		],
 		"fabric-client-gametest": [
-			"io.github.brainage04.accelerateddamage.AcceleratedDamageClientGameTest"
+			"io.github.brainage04.accelerateddamage.AcceleratedDamageClientGameTest",
+			"io.github.brainage04.accelerateddamage.AcceleratedDamageCooldownBarClientGameTest"
 		]
 	}
 }

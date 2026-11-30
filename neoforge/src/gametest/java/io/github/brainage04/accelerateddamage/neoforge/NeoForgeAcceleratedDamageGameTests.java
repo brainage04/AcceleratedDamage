@@ -2,6 +2,7 @@ package io.github.brainage04.accelerateddamage.neoforge;
 
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageAllEntitiesScenarios;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageCooldownBarScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTestScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamagePlayerAttackSpeedScenarios;
@@ -116,6 +117,10 @@ public final class NeoForgeAcceleratedDamageGameTests {
                 () ->
                         AcceleratedDamagePlayerAttackSpeedScenarios
                                 ::playerAttackSpeedSurvivesJoinRespawnAndDimensionChange);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
+                id("attack_cooldown_bar_stays_full_on_the_client"),
+                () -> AcceleratedDamageCooldownBarScenarios::attackCooldownBarStaysFullOnTheClient);
     }
 
     private static Identifier id(String path) {

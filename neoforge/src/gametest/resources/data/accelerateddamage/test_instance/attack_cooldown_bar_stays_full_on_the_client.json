@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:all_entities",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 200,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:attack_cooldown_bar_stays_full_on_the_client"
+}
