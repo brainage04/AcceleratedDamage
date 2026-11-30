@@ -1,11 +1,14 @@
 package io.github.brainage04.accelerateddamage.mixin.entity.attack.goal;
 
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import org.objectweb.asm.Opcodes;
@@ -41,11 +44,11 @@ public abstract class LivingEntityItemUseMixin {
 
     @Shadow protected int useItemRemaining;
 
-    @Unique private ItemStack acceleratedDamage$decidedStack;
+    @Unique private ItemStack acceleratedDamage$classifiedStack;
 
-    @Unique private ItemEnchantments acceleratedDamage$decidedEnchantments;
+    @Unique private ItemEnchantments acceleratedDamage$classifiedEnchantments;
 
-    @Unique private boolean acceleratedDamage$decidedTimer;
+    @Unique private boolean acceleratedDamage$hasSpinEffect;
 
     /**
      * Item-use countdown {@code useItemRemaining} ({@code --useItemRemaining == 0}): the read
@@ -88,20 +91,43 @@ public abstract class LivingEntityItemUseMixin {
     }
 
     /**
-     * Whether a trident's use is a weapon's timer, which it is unless the trident has Riptide.
-     * Reading the spin strength allocates ({@code EnchantmentHelper.java:428-431}), so it is read
-     * once for a stack and its enchantments, and again only when either changes.
+     * Whether a trident's use is a weapon's timer, which it is unless its spin strength is above
+     * zero (Riptide). A stack with no enchantment that has a {@code TRIDENT_SPIN_ATTACK_STRENGTH}
+     * effect is a plain trident and needs no read. For a stack that has one, the strength is read
+     * on every decision as vanilla reads it ({@code TridentItem.java:69}), with the user's random,
+     * because a data-driven effect can draw from it ({@code EnchantmentHelper.java:428-431}, {@code
+     * RemoveBinomial}).
      */
     @Unique
     private boolean acceleratedDamage$tridentIsWeaponTimer(ItemStack stack, LivingEntity user) {
-        ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
-        if (stack != this.acceleratedDamage$decidedStack
-                || enchantments != this.acceleratedDamage$decidedEnchantments) {
-            this.acceleratedDamage$decidedTimer =
-                    EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
-            this.acceleratedDamage$decidedStack = stack;
-            this.acceleratedDamage$decidedEnchantments = enchantments;
+        ItemEnchantments enchantments =
+                stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        if (stack != this.acceleratedDamage$classifiedStack
+                || enchantments != this.acceleratedDamage$classifiedEnchantments) {
+            this.acceleratedDamage$hasSpinEffect =
+                    acceleratedDamage$anyEnchantmentSpins(enchantments);
+            this.acceleratedDamage$classifiedStack = stack;
+            this.acceleratedDamage$classifiedEnchantments = enchantments;
         }
-        return this.acceleratedDamage$decidedTimer;
+        return !this.acceleratedDamage$hasSpinEffect
+                || EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
+    }
+
+    /**
+     * Whether any enchantment in {@code enchantments} has a spin strength effect. The answer
+     * depends only on the enchantments' data, so it is kept for a stack and its enchantments
+     * component; walking the component allocates an iterator, which the per-tick path avoids.
+     */
+    @Unique
+    private static boolean acceleratedDamage$anyEnchantmentSpins(ItemEnchantments enchantments) {
+        for (Holder<Enchantment> enchantment : enchantments.keySet()) {
+            if (enchantment
+                    .value()
+                    .effects()
+                    .has(EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
