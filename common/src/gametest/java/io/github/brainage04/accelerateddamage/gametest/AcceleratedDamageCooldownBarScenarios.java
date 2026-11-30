@@ -4,14 +4,14 @@ import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeMap;
@@ -117,6 +117,9 @@ public final class AcceleratedDamageCooldownBarScenarios {
             assertAttackSpeedSent(respawned, "on the first tick after a respawn");
             assertCooldownHidden(respawned, "after a respawn");
 
+            // faster_effect_ticking drops its modifier on the next player tick. Letting that tick
+            // pass first leaves the gap below to this rule alone.
+            changeRules(rules, server, respawned, true, false);
             hold(respawned, SWORD_SLOT);
             setRules(rules, server, false, false);
             assertEquals(
@@ -157,7 +160,9 @@ public final class AcceleratedDamageCooldownBarScenarios {
         }
     }
 
-    /** The server keeps its own delay: vanilla's, divided by {@code speedUp} for the tenfold rule. */
+    /**
+     * The server keeps its own delay: vanilla's, divided by {@code speedUp} for the tenfold rule.
+     */
     private static void assertServerDelays(
             ServerPlayer player, float[] vanillaDelays, float speedUp, String message) {
         for (int slot = 0; slot < HELD_ITEMS.size(); slot++) {

@@ -2,7 +2,10 @@ package io.github.brainage04.accelerateddamage.util;
 
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import java.util.List;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket.AttributeSnapshot;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -12,7 +15,7 @@ import net.minecraft.world.level.gamerules.GameRules;
 
 /**
  * Gives a player ten times its vanilla {@code ATTACK_SPEED} while {@code faster_effect_ticking} is
- * on.
+ * on, and tells every client the attribute's maximum while {@code disable_attack_cooldown} is on.
  *
  * <p>The attack cooldown is {@code 20 / ATTACK_SPEED} ticks ({@code Player.java:1816-1818}, 26.2),
  * and {@code ATTACK_SPEED} is client-syncable ({@code Attributes.java:19-21}), so the modifier
@@ -26,12 +29,12 @@ import net.minecraft.world.level.gamerules.GameRules;
  * does not copy it onto a respawned player ({@code ServerPlayer.java:1606-1608}); that player's
  * first tick adds it again.
  *
- * <p>While {@code disable_attack_cooldown} is on, a second modifier raises it to the attribute's
- * maximum. The server never reads the value for a rule-on attack: its only readers are {@code
- * Player#getCurrentItemAttackStrengthDelay} through {@code getAttackStrengthScale} and {@code
- * cannotAttackWithItem} ({@code Player.java:1799-1814}, 26.3), and {@code PlayerMixin} answers both
- * before they read it. A vanilla client has no such override, so it computes a delay of a fraction
- * of a tick and keeps its attack indicator full and its hand raised.
+ * <p>With {@code disable_attack_cooldown} on, the server answers {@code getAttackStrengthScale} and
+ * {@code cannotAttackWithItem} itself ({@code PlayerMixin}), but a vanilla client computes both
+ * from its own copy of the attribute and would show a cooldown the server does not enforce. The
+ * snapshot the server sends for the attribute therefore carries the attribute's maximum and no
+ * modifiers, so the client's delay is a fraction of a tick whatever the player holds or is affected
+ * by, while the server's own attribute stays what it would be without the rule.
  */
 public final class AttackSpeedSync {
     private static final Identifier MODIFIER_ID =
@@ -51,25 +54,6 @@ public final class AttackSpeedSync {
                     VirtualTime.ACCELERATION - 1.0,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
-    private static final Identifier NO_COOLDOWN_MODIFIER_ID =
-            Identifier.fromNamespaceAndPath(
-                    AcceleratedDamage.MOD_ID, "disable_attack_cooldown_attack_speed");
-
-    // The client's charge is (ticks since the swing + partial tick) / delay, clamped to 1
-    // (Player.java:1810, 26.3), and the crosshair and hotbar indicators read it at partial tick 0
-    // (Hud.java:449, :610). A swing resets the ticker to 0 in the key handler, which runs before
-    // the player's tick adds 1 (Minecraft.java:1789, :1800), so a delay of at most one tick draws
-    // a full bar on every frame. The formula adds every ADD_VALUE modifier first and clamps only
-    // the final result (AttributeInstance.java:148-165, 26.3), so the attribute's own maximum
-    // outweighs a weapon's negative modifier (the mace's -3.4, MaceItem.java:42) and the result is
-    // that maximum, 20 / 1024 ticks of delay. The shared instance keeps the attribute from being
-    // marked dirty every tick, as for MODIFIER.
-    private static final AttributeModifier NO_COOLDOWN_MODIFIER =
-            new AttributeModifier(
-                    NO_COOLDOWN_MODIFIER_ID,
-                    ((RangedAttribute) Attributes.ATTACK_SPEED.value()).getMaxValue(),
-                    AttributeModifier.Operation.ADD_VALUE);
-
     private AttackSpeedSync() {}
 
     public static void sync(ServerPlayer player) {
@@ -80,10 +64,44 @@ public final class AttackSpeedSync {
         } else {
             attackSpeed.removeModifier(MODIFIER_ID);
         }
-        if (rules.get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
-            attackSpeed.addOrUpdateTransientModifier(NO_COOLDOWN_MODIFIER);
-        } else {
-            attackSpeed.removeModifier(NO_COOLDOWN_MODIFIER_ID);
+
+        // The server sends a snapshot only for a dirty attribute (ServerEntity.java:379-381,
+        // 26.3), and nothing about the server's attribute changes when the rule does, so the
+        // player's own copy of the rule says when the client's snapshot is out of date.
+        boolean spoofed = rules.get(ModGameRules.DISABLE_ATTACK_COOLDOWN);
+        AttackSpeedSpoofState state = (AttackSpeedSpoofState) player;
+        if (state.isAttackSpeedSpoofed() != spoofed) {
+            state.setAttackSpeedSpoofed(spoofed);
+            player.getAttributes().getAttributesToSync().add(attackSpeed);
         }
+    }
+
+    /**
+     * What a client is told about the attack speed: the attribute's maximum with no modifiers while
+     * {@code disable_attack_cooldown} is on, and the real snapshot otherwise.
+     *
+     * <p>The client's charge is (ticks since the swing + partial tick) / delay, clamped to 1
+     * ({@code Player.java:1810}, 26.3), and the crosshair and hotbar indicators read it at partial
+     * tick 0 ({@code Hud.java:449}, {@code :610}). A swing resets the ticker to 0 in the key
+     * handler, which runs before the player's tick adds 1 ({@code Minecraft.java:1789}, {@code
+     * :1800}), so a delay of at most one tick draws a full bar on every frame except the one after
+     * the held item changes, when {@code Player.tick} resets the ticker after it has advanced it
+     * ({@code Player.java:270-275}) and no delay can lift 0 over it. Without modifiers, a weapon's
+     * negative one (the mace's -3.4, {@code MaceItem.java:42}) or a multiplier of zero (Mining
+     * Fatigue X, {@code MobEffects.java:34-39}) cannot pull the client's value down.
+     */
+    public static AttributeSnapshot clientSnapshot(AttributeSnapshot snapshot) {
+        if (snapshot.attribute().value() != Attributes.ATTACK_SPEED.value() || !spoofsClients()) {
+            return snapshot;
+        }
+        return new AttributeSnapshot(
+                snapshot.attribute(),
+                ((RangedAttribute) snapshot.attribute().value()).getMaxValue(),
+                List.of());
+    }
+
+    private static boolean spoofsClients() {
+        MinecraftServer server = ServerContext.get();
+        return server != null && server.getGameRules().get(ModGameRules.DISABLE_ATTACK_COOLDOWN);
     }
 }

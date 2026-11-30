@@ -251,7 +251,9 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
                                 + charges);
         require(
                 swapScales.stream().allMatch(scale -> scale >= 1.0F),
-                () -> "Expected the hand to stay raised after a switch, its swap scale read " + swapScales);
+                () ->
+                        "Expected the hand to stay raised after a switch, its swap scale read "
+                                + swapScales);
     }
 
     /// The client learns the selected slot only from this packet, so a slot chosen on the server
