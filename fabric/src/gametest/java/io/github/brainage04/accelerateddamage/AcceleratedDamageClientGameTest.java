@@ -219,8 +219,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int SKELETON_FAULT_NUMBER_COUNT = 6;
 
     /// How much view bob the camera may have before the framing check stops vouching for its
-    /// projection. The bob scales a shift and tilt of a few hundredths of a block and a degree at
-    /// most, of which this leaves a thousandth.
+    /// projection. With bob b the view shifts at most b blocks (x by half of it, y by all of it)
+    /// and tilts at most 5 b degrees ({@code GameRenderer.java:361-373}), so this leaves 0.001
+    /// blocks and 0.005 degrees.
     private static final float CAMERA_BOB_EPSILON = 0.001F;
 
     /// Ticks the framing negative cases wait for the client to draw a frame.
