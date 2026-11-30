@@ -142,10 +142,10 @@ public final class AcceleratedDamageUseSpeedScenarios {
                     chargeWithBehaviour(context, new ItemStack(Items.IRON_SPEAR));
             Charge shortGoal = chargeWithGoal(context, shortSpear());
             Charge shortBehaviour = chargeWithBehaviour(context, shortSpear());
-            assertCharge("The zombie's spear goal", vanillaGoal, acceleratedGoal);
-            assertCharge("The piglin's spear behaviour", vanillaBehaviour, acceleratedBehaviour);
             assertStabLands("The zombie's spear goal with a short spear", shortGoal);
             assertStabLands("The piglin's spear behaviour with a short spear", shortBehaviour);
+            assertCharge("The zombie's spear goal", vanillaGoal, acceleratedGoal);
+            assertCharge("The piglin's spear behaviour", vanillaBehaviour, acceleratedBehaviour);
         } finally {
             level.getGameRules()
                     .set(ModGameRules.FASTER_EFFECT_TICKING, previous, level.getServer());
