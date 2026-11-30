@@ -109,17 +109,15 @@ public final class AcceleratedDamageCooldownBarScenarios {
             player.removeAllEffects();
 
             // A respawned player is a new ServerPlayer (PlayerList.java:394-396, 26.3) whose
-            // first tick has to queue the attribute for its client.
-            changeRules(rules, server, player, true, true);
+            // first tick has to queue the attribute for its client. faster_effect_ticking stays
+            // off, because its own modifier would queue the attribute on that tick as well.
+            changeRules(rules, server, player, true, false);
             respawned = server.getPlayerList().respawn(player, false, RemovalReason.KILLED);
             respawned.getAttributes().getAttributesToSync().clear();
             respawned.doTick();
             assertAttackSpeedSent(respawned, "on the first tick after a respawn");
             assertCooldownHidden(respawned, "after a respawn");
 
-            // faster_effect_ticking drops its modifier on the next player tick. Letting that tick
-            // pass first leaves the gap below to this rule alone.
-            changeRules(rules, server, respawned, true, false);
             hold(respawned, SWORD_SLOT);
             setRules(rules, server, false, false);
             assertEquals(
