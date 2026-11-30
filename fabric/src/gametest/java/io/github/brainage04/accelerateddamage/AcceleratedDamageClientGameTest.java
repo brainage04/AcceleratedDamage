@@ -439,6 +439,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// The skeleton must shoot at least this many times as many arrows with the rules on.
     private static final int SKELETON_MIN_SPEEDUP = 3;
 
+    /// How far the recording player may end a skeleton half from its stand. An earlier rehearsal
+    /// ended one 2.3 blocks off it, at the dummy's feet, and failed the frame check.
+    private static final double STAND_DRIFT_BLOCKS = 0.25;
+
     /// How long the last stage holds the final numbers on screen: one second.
     private static final int FINAL_HOLD_TICKS = SharedConstants.TICKS_PER_SECOND;
 
@@ -2414,18 +2418,24 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             skeleton.setPersistenceRequired();
                             skeleton.setNoAi(true);
                             current.overworld().addFreshEntity(skeleton);
+                            player(current, playerId)
+                                    .getAttribute(Attributes.KNOCKBACK_RESISTANCE)
+                                    .setBaseValue(1.0);
                             return new int[] {dummy, skeleton.getId()};
                         });
         int targetId = ids[0];
         int skeletonId = ids[1];
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
         context.waitFor(client -> client.level.getEntity(skeletonId) != null, INPUT_WAIT_TICKS);
-        int off = skeletonHalf(context, server, skeletonId, targetId, false);
-        int on = skeletonHalf(context, server, skeletonId, targetId, true);
+        int off = skeletonHalf(context, server, playerId, skeletonId, targetId, false);
+        int on = skeletonHalf(context, server, playerId, skeletonId, targetId, true);
         server.runOnServer(
                 current -> {
                     entity(current, skeletonId).discard();
                     setEffectRules(current, false);
+                    AttributeInstance resistance =
+                            player(current, playerId).getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+                    resistance.setBaseValue(resistance.getAttribute().value().getDefaultValue());
                     parkTarget(current, targetId);
                 });
         if (off < 1 || on < SKELETON_MIN_SPEEDUP * off) {
@@ -2445,6 +2455,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static int skeletonHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
+            int playerId,
             int skeletonId,
             int targetId,
             boolean rulesOn) {
@@ -2506,6 +2517,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         });
         if (burning) {
             throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
+        }
+        Vec3 standing = server.computeOnServer(current -> player(current, playerId).position());
+        if (standing.subtract(MELEE_STAND).horizontalDistance() > STAND_DRIFT_BLOCKS) {
+            throw new AssertionError(
+                    "Expected the recording player to stay on its stand in "
+                            + stage
+                            + ", it is at "
+                            + standing);
         }
         closeStage(context, stage, 4);
         System.out.println(
