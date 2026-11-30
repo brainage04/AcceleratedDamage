@@ -5,18 +5,34 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Bow draw and crossbow charge for every entity, players included. Advancing the use countdown
- * makes {@code getTicksUsingItem()} count virtual ticks, so bow power ({@code
- * BowItem.getPowerForTime}) and crossbow charge ({@code CrossbowItem.getChargeDuration}) come out
- * right for goal and brain users alike. Limited to {@link ProjectileWeaponItem} users: drinking,
- * eating, shields, tridents and kinetic (spear) weapons keep vanilla item-use speed.
+ * Item use that is a weapon's own timer, for every entity, players included: bow draw, crossbow
+ * charge, a trident's hold and a kinetic (spear) weapon's charge. Advancing the use countdown makes
+ * {@code getTicksUsingItem()} count virtual ticks, so bow power ({@code BowItem.getPowerForTime}),
+ * crossbow charge ({@code CrossbowItem.getChargeDuration}), a trident's 10-tick minimum ({@code
+ * TridentItem.java:65}) and a spear's delay and damage windows ({@code
+ * KineticWeapon.damageEntities}) come out right for goal, brain and player users alike. Drinking,
+ * eating and shields keep vanilla item-use speed, and so does a Riptide trident: the client
+ * releases and launches it with its own use count (the server only starts the spin, {@code
+ * MultiPlayerGameMode.java:524-527}), so a release the server accepted early would spin the player
+ * in place.
+ *
+ * <p>The mod is server-side, so the client keeps counting vanilla ticks: the first-person trident
+ * pull-back ({@code FirstPersonHandsAndItemsRenderer.java:504-515}) and the spear's arm animation
+ * ({@code SpearAnimations.java:34-36}) play at vanilla speed. The server throws the trident when it
+ * receives the release. A spear's damage window ends a tenth as late, but a player's use of the
+ * spear goes on until release, as in vanilla ({@code Item.java:325-330}: 72000 ticks); only a mob
+ * stops its charge, through the engagement count of its goal or behaviour ({@link
+ * SpearUseGoalMixin}, {@code SpearAttackMixin}).
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityItemUseMixin {
@@ -37,14 +53,30 @@ public abstract class LivingEntityItemUseMixin {
                             value = "FIELD",
                             target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I",
                             opcode = Opcodes.GETFIELD))
-    private int acceleratedDamage$drawWeaponFaster(LivingEntity self) {
-        if (!(this.useItem.getItem() instanceof ProjectileWeaponItem)
-                || this.useItem.has(DataComponents.KINETIC_WEAPON)
-                || !VirtualTime.isEnabled(self.level())) {
+    private int acceleratedDamage$useWeaponFaster(LivingEntity self) {
+        if (!VirtualTime.isEnabled(self.level())
+                || !acceleratedDamage$isWeaponTimer(this.useItem, self)) {
             return this.useItemRemaining;
         }
         return this.useItemRemaining > 0
                 ? Math.max(1, this.useItemRemaining - VirtualTime.LAST_OFFSET)
                 : this.useItemRemaining - VirtualTime.LAST_OFFSET;
+    }
+
+    /**
+     * A kinetic item is a weapon's timer only when its use is the spear's. Vanilla gives a
+     * consumable's use and a blocking item's use precedence over the kinetic one ({@code
+     * Item.java:204-220}, {@code :325-330}), so an item that carries both keeps eating, drinking or
+     * blocking at vanilla speed.
+     */
+    @Unique
+    private static boolean acceleratedDamage$isWeaponTimer(ItemStack stack, LivingEntity user) {
+        if (stack.getItem() instanceof TridentItem) {
+            return EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
+        }
+        return stack.getItem() instanceof ProjectileWeaponItem
+                || stack.has(DataComponents.KINETIC_WEAPON)
+                        && !stack.has(DataComponents.CONSUMABLE)
+                        && !stack.has(DataComponents.BLOCKS_ATTACKS);
     }
 }

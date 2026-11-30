@@ -32,6 +32,17 @@ public final class VirtualTime {
         return server != null && server.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
     }
 
+    /**
+     * Server ticks a mob must keep using an item for the item's use countdown, advanced {@link
+     * #ACCELERATION} ticks per server tick, to pass {@code vanillaTicks} of use. The first use tick
+     * of an item sees 0 ticks elapsed ({@code LivingEntity.updateUsingItem} passes the countdown
+     * before it decrements), so the count is one tick longer than a tenth, and a zero duration
+     * still lasts the tick that runs the first use tick.
+     */
+    public static int serverTicksToUse(int vanillaTicks) {
+        return Math.ceilDiv(vanillaTicks, ACCELERATION) + 1;
+    }
+
     public static int enter(int offset) {
         int[] current = OFFSET.get();
         int previous = current[0];

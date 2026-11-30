@@ -169,21 +169,26 @@ public final class AcceleratedDamageAllEntitiesScenarios {
     }
 
     /**
-     * Ticks a player must hold a trident before {@code TridentItem.releaseUsing} throws it,
-     * measured by the vanilla 10-tick minimum ({@code TridentItem.java:65}, 26.2) through the
-     * item's own release path.
+     * Server ticks a player must hold a trident before {@code TridentItem.releaseUsing} throws it:
+     * the vanilla 10-tick minimum ({@code TridentItem.java:65}) counted by the item-use countdown,
+     * which the rule advances ten ticks per server tick.
      */
     private static int playerTicksToThrowTrident(ServerLevel level, ServerPlayer player) {
         for (int held = 1; held <= 20; held++) {
             ItemStack trident = new ItemStack(Items.TRIDENT);
             player.setItemInHand(InteractionHand.MAIN_HAND, trident);
-            trident.use(level, player, InteractionHand.MAIN_HAND);
-            if (((TridentItem) Items.TRIDENT)
-                    .releaseUsing(trident, level, player, trident.getUseDuration(player) - held)) {
-                player.stopUsingItem();
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            for (int tick = 0; tick < held; tick++) {
+                player.doTick();
+            }
+            boolean thrown =
+                    ((TridentItem) Items.TRIDENT)
+                            .releaseUsing(
+                                    trident, level, player, player.getUseItemRemainingTicks());
+            player.stopUsingItem();
+            if (thrown) {
                 return held;
             }
-            player.stopUsingItem();
         }
         return -1;
     }
