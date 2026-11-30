@@ -2270,8 +2270,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                             WEAPON_TARGET_HEALTH);
                             player(current, id)
                                     .setItemSlot(EquipmentSlot.CHEST, thornsChestplate(current));
-                            // Thorns' hit pushes the attacker away from the dummy, which moves the
-                            // crosshair off it before the next swing.
+                            // Thorns' hit pushes the attacker away from the dummy and up, which
+                            // moves the crosshair off it before the next swing: without this the
+                            // first hit left the player 0.62 blocks back and 0.64 up, and the
+                            // second swing found a block.
                             player(current, playerId)
                                     .getAttribute(Attributes.KNOCKBACK_RESISTANCE)
                                     .setBaseValue(1.0);
@@ -2727,6 +2729,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     setDamageRules(current, rulesOn, rulesOn);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
                 });
+        if (rulesOn) {
+            // The server sends the spoofed attack speed a tick after the rule turns on.
+            double spoofed = Attributes.ATTACK_SPEED.value().sanitizeValue(Double.MAX_VALUE);
+            context.waitFor(
+                    client -> client.player.getAttributeValue(Attributes.ATTACK_SPEED) >= spoofed,
+                    INPUT_WAIT_TICKS);
+        }
         float lowestCharge = 1.0F;
         for (int hit = 1; hit <= MELEE_HITS; hit++) {
             ClientGameTestPlayerActions.attackEntity(context, targetId);
