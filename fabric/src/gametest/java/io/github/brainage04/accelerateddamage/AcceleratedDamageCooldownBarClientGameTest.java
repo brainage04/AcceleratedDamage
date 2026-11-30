@@ -2,6 +2,7 @@ package io.github.brainage04.accelerateddamage;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestRecordingSession;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import java.util.ArrayList;
@@ -44,6 +45,12 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
 
     @Override
     public void runTest(ClientGameTestContext context) {
+        // A recording run records one session, the showcase film's: starting a second one fails
+        // with "A recording session is already starting or finished"
+        // (ClientGameTestRecordingSession.java:67).
+        if (ClientGameTestRecordingSession.isEnabled()) {
+            return;
+        }
         ClientGameTestServers.withDedicatedServer(
                 context,
                 "Attack cooldown bar GameTest",
