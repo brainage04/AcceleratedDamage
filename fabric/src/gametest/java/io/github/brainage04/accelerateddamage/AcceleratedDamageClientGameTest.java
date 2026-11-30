@@ -58,6 +58,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.particle.ParticleDescription;
 import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.ArrowRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.ThrownTridentRenderState;
@@ -202,8 +203,46 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// null when no frame's entities and particles covered more than that.
     private static volatile String LAST_FRAME_VIOLATION;
 
-    /// The first frame since the skeleton was spawned that cut off its bounding box, or null.
-    private static volatile String SKELETON_FRAME_VIOLATION;
+    private static final int NO_SKELETON = -1;
+
+    /// An entity id no entity has, to track a skeleton the client does not have.
+    private static final int UNUSED_ENTITY_ID = Integer.MAX_VALUE;
+
+    private static final int FRAME_OK = 0;
+    private static final int FRAME_CORNER_OUT = 1;
+    private static final int FRAME_ENTITY_MISSING = 2;
+    private static final int FRAME_CAMERA_DISTORTED = 3;
+    private static final int FRAME_NOT_CHECKED = 4;
+
+    /// Numbers of the first cut-off corner: its x, y, z from the camera, then x and y of the frame
+    /// and w after the projection.
+    private static final int SKELETON_FAULT_NUMBER_COUNT = 6;
+
+    /// How much view bob the camera may have before the framing check stops vouching for its
+    /// projection. The bob scales a shift and tilt of a few hundredths of a block and a degree at
+    /// most, of which this leaves a thousandth.
+    private static final float CAMERA_BOB_EPSILON = 0.001F;
+
+    /// Ticks the framing negative cases wait for the client to draw a frame.
+    private static final int FRAMING_REJECT_TICKS = 3;
+
+    /// How far from the recorder the negative cases put a skeleton: behind it, and to its side
+    /// {@link #SKELETON_DISTANCE} ahead, where the picture is a few blocks wide.
+    private static final double FRAMING_REJECT_BLOCKS = 12.0;
+
+    /// The client entity id of the skeleton whose frames the check follows, or {@link
+    /// #NO_SKELETON}. Set once the client has the skeleton, cleared when its half ends.
+    private static volatile int SKELETON_TRACKED_ID = NO_SKELETON;
+
+    /// The first thing wrong with a frame of the tracked skeleton ({@code FRAME_*}), or {@link
+    /// #FRAME_OK}. The render thread writes {@link #SKELETON_FAULT_NUMBERS} before it and checks no
+    /// further frame once it is set.
+    private static volatile int SKELETON_FRAME_FAULT = FRAME_OK;
+
+    /// How many frames the check has looked at since the tracking started.
+    private static volatile int SKELETON_FRAMES_CHECKED;
+
+    private static final double[] SKELETON_FAULT_NUMBERS = new double[SKELETON_FAULT_NUMBER_COUNT];
 
     /// The models {@link #modelFaces} measures. They are baked once per model set rather than per
     /// frame, and re-baked when the client swaps its model set at a resource reload ({@code
@@ -1139,44 +1178,128 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     /// Fails if a frame since the skeleton was spawned drew any corner of its bounding box outside
-    /// the picture or within {@link #SKELETON_FRAME_MARGIN} of its edge.
+    /// the picture or within {@link #SKELETON_FRAME_MARGIN} of its edge, if the client lost the
+    /// skeleton, if the camera had an effect the check's projection leaves out, or if no frame was
+    /// checked. Ends the tracking.
     private static void requireSkeletonInFrame(String stage) {
-        String violation = SKELETON_FRAME_VIOLATION;
-        SKELETON_FRAME_VIOLATION = null;
-        if (violation != null) {
+        int fault = endSkeletonTracking();
+        if (fault != FRAME_OK) {
             throw new AssertionError(
-                    "Expected the skeleton of " + stage + " to stay fully in frame: " + violation);
+                    "Expected the skeleton of "
+                            + stage
+                            + " to stay fully in frame: "
+                            + describeFrameFault(fault));
         }
     }
 
-    /// The first corner of the skeleton's bounding box that the frame cuts off, or null. The view
-    /// projection takes positions relative to the camera, and the frame spans -1 to 1 in each axis
-    /// after dividing by w.
-    private static String skeletonOutsideFrame(
-            EntityRenderState state, Vec3 eye, Matrix4f viewProjection) {
-        double halfWidth = state.boundingBoxWidth / 2.0;
+    /// Stops following the skeleton and returns the first thing that was wrong with its frames
+    /// ({@code FRAME_*}), {@link #FRAME_NOT_CHECKED} when the render thread checked none.
+    private static int endSkeletonTracking() {
+        SKELETON_TRACKED_ID = NO_SKELETON;
+        int fault = SKELETON_FRAME_FAULT;
+        int checked = SKELETON_FRAMES_CHECKED;
+        SKELETON_FRAME_FAULT = FRAME_OK;
+        SKELETON_FRAMES_CHECKED = 0;
+        return fault == FRAME_OK && checked == 0 ? FRAME_NOT_CHECKED : fault;
+    }
+
+    private static String describeFrameFault(int fault) {
+        return switch (fault) {
+            case FRAME_OK -> "nothing was wrong";
+            case FRAME_CORNER_OUT ->
+                    String.format(
+                            Locale.ROOT,
+                            "a corner at %.2f,%.2f,%.2f from the camera is at %.2f,%.2f of the"
+                                    + " frame (w %.2f)",
+                            SKELETON_FAULT_NUMBERS[0],
+                            SKELETON_FAULT_NUMBERS[1],
+                            SKELETON_FAULT_NUMBERS[2],
+                            SKELETON_FAULT_NUMBERS[3],
+                            SKELETON_FAULT_NUMBERS[4],
+                            SKELETON_FAULT_NUMBERS[5]);
+            case FRAME_ENTITY_MISSING -> "the client had no entity for it";
+            case FRAME_CAMERA_DISTORTED ->
+                    "the camera had hurt tilt, view bob or a portal or nausea effect, which the"
+                            + " check's projection leaves out (GameRenderer.java:638-661)";
+            default -> "no frame was checked";
+        };
+    }
+
+    /// Checks the tracked skeleton in the frame being extracted and latches the first fault. It
+    /// reads the client entity, not the render states: vanilla leaves an entity outside the frustum
+    /// out of {@code entityRenderStates} ({@code LevelExtractor.java:263-303}), so a skeleton
+    /// wholly off screen would never reach a check over them.
+    ///
+    /// <p>The projection is {@code Camera.getViewRotationProjectionMatrix}, which leaves out what
+    /// {@code GameRenderer.renderLevel} multiplies in after it: hurt tilt, view bob and the portal
+    /// or nausea warp ({@code GameRenderer.java:638-661}). The final matrix is built there from
+    /// private state after the extraction, so this check asserts the effects are absent instead:
+    /// the recorder is healed and stands still, and a frame with any of them is a fault. The frame
+    /// spans -1 to 1 in each axis after the projection's divide by w, and positions are taken
+    /// relative to the camera.
+    ///
+    /// <p>A frame that passes allocates nothing; the first fault stores its numbers in {@link
+    /// #SKELETON_FAULT_NUMBERS} and later frames are not checked.
+    private static void checkSkeletonInFrame(
+            LevelExtractionContext context, Minecraft client, Matrix4f viewProjection, Vec3 eye) {
+        int id = SKELETON_TRACKED_ID;
+        if (id == NO_SKELETON || SKELETON_FRAME_FAULT != FRAME_OK) {
+            return;
+        }
+        SKELETON_FRAMES_CHECKED = SKELETON_FRAMES_CHECKED + 1;
+        Entity skeleton = context.level().getEntity(id);
+        if (skeleton == null) {
+            SKELETON_FRAME_FAULT = FRAME_ENTITY_MISSING;
+            return;
+        }
+        if (cameraIsDistorted(client, context.deltaTracker().getGameTimeDeltaPartialTick(true))) {
+            SKELETON_FRAME_FAULT = FRAME_CAMERA_DISTORTED;
+            return;
+        }
+        float partialTick =
+                context.deltaTracker()
+                        .getGameTimeDeltaPartialTick(
+                                !context.level().tickRateManager().isEntityFrozen(skeleton));
+        double centreX = Mth.lerp(partialTick, skeleton.xOld, skeleton.getX()) - eye.x;
+        double baseY = Mth.lerp(partialTick, skeleton.yOld, skeleton.getY()) - eye.y;
+        double centreZ = Mth.lerp(partialTick, skeleton.zOld, skeleton.getZ()) - eye.z;
+        double halfWidth = skeleton.getBbWidth() / 2.0;
+        double height = skeleton.getBbHeight();
         for (int corner = 0; corner < 8; corner++) {
-            double x = state.x - eye.x + ((corner & 1) == 0 ? -halfWidth : halfWidth);
-            double y = state.y - eye.y + ((corner & 2) == 0 ? 0.0 : state.boundingBoxHeight);
-            double z = state.z - eye.z + ((corner & 4) == 0 ? -halfWidth : halfWidth);
+            double x = centreX + ((corner & 1) == 0 ? -halfWidth : halfWidth);
+            double y = baseY + ((corner & 2) == 0 ? 0.0 : height);
+            double z = centreZ + ((corner & 4) == 0 ? -halfWidth : halfWidth);
             viewProjection.transform((float) x, (float) y, (float) z, 1.0F, SKELETON_CORNER);
             float limit = (1.0F - SKELETON_FRAME_MARGIN) * SKELETON_CORNER.w;
             if (SKELETON_CORNER.w <= 0.0F
                     || Math.abs(SKELETON_CORNER.x) > limit
                     || Math.abs(SKELETON_CORNER.y) > limit) {
-                return String.format(
-                        Locale.ROOT,
-                        "a corner at %.2f,%.2f,%.2f from the camera is at %.2f,%.2f of the frame"
-                                + " (w %.2f)",
-                        x,
-                        y,
-                        z,
-                        SKELETON_CORNER.x / SKELETON_CORNER.w,
-                        SKELETON_CORNER.y / SKELETON_CORNER.w,
-                        SKELETON_CORNER.w);
+                SKELETON_FAULT_NUMBERS[0] = x;
+                SKELETON_FAULT_NUMBERS[1] = y;
+                SKELETON_FAULT_NUMBERS[2] = z;
+                SKELETON_FAULT_NUMBERS[3] = SKELETON_CORNER.x / SKELETON_CORNER.w;
+                SKELETON_FAULT_NUMBERS[4] = SKELETON_CORNER.y / SKELETON_CORNER.w;
+                SKELETON_FAULT_NUMBERS[5] = SKELETON_CORNER.w;
+                SKELETON_FRAME_FAULT = FRAME_CORNER_OUT;
+                return;
             }
         }
-        return null;
+    }
+
+    /// Whether the player's camera has hurt tilt, view bob or a portal or nausea warp this frame:
+    /// the three things {@code GameRenderer.renderLevel} applies on top of the camera's own
+    /// projection ({@code GameRenderer.java:638-661}, read from {@code Camera.java:134-156} and
+    /// {@code LevelExtractor.java:423-424}).
+    private static boolean cameraIsDistorted(Minecraft client, float partialTick) {
+        LocalPlayer player = client.player;
+        return player.hurtTime != 0
+                || player.isDeadOrDying()
+                || player.oPortalEffectIntensity != 0.0F
+                || player.portalEffectIntensity != 0.0F
+                || player.getEffectBlendFactor(MobEffects.NAUSEA, partialTick) != 0.0F
+                || client.options.bobView().get()
+                        && player.avatarState().getInterpolatedBob(partialTick)
+                                > CAMERA_BOB_EPSILON;
     }
 
     /// Fails unless the recording's keys display is on: the film is watched to see what the player
@@ -1413,17 +1536,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         Vector3fc forwardVector = camera.forwardVector();
         Vec3 ahead = new Vec3(forwardVector.x(), forwardVector.y(), forwardVector.z());
         coverageEpoch++;
+        checkSkeletonInFrame(context, client, viewProjection, eye);
         int largest = 0;
         String largestItem = null;
         for (EntityRenderState state : context.levelState().entityRenderStates) {
             if (state.isInvisible || isOutgoingProjectile(state, eye)) {
                 continue;
-            }
-            if (state.entityType == EntityTypes.SKELETON) {
-                String outside = skeletonOutsideFrame(state, eye, viewProjection);
-                if (outside != null) {
-                    SKELETON_FRAME_VIOLATION = outside;
-                }
             }
             int cells = 0;
             for (Vec3[] face : drawnFaces(client, state, eye)) {
@@ -2466,6 +2584,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                     current, "MeleeDummy", MELEE_TARGET, WEAPON_TARGET_HEALTH);
                         });
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
+        requireFramingRejects(
+                context,
+                server,
+                targetId,
+                MELEE_STAND.add(0.0, 0.0, -FRAMING_REJECT_BLOCKS),
+                "behind the camera");
+        requireFramingRejects(
+                context,
+                server,
+                targetId,
+                MELEE_STAND.add(FRAMING_REJECT_BLOCKS, 0.0, SKELETON_DISTANCE),
+                "beside the picture");
+        requireFramingRejectsMissingEntity(context);
         int off = skeletonHalf(context, server, playerId, targetId, false);
         int on = skeletonHalf(context, server, playerId, targetId, true);
         server.runOnServer(
@@ -2497,8 +2628,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             reassessWeaponGoal();
             goalSelector.removeAllGoals(goal -> !(goal instanceof RangedBowAttackGoal<?>));
             targetSelector.removeAllGoals(goal -> true);
-            // Its bow goal strafes and backs off while it shoots, which carried it out of the
-            // frame; with no movement speed it stays on its spot and keeps shooting.
+            // Its bow goal strafes and backs off while it shoots (RangedBowAttackGoal.java:112),
+            // which carried it out of the frame. The strafe moves it at its movement speed
+            // (MoveControl.java:59-80), so with none it stays on its spot and keeps shooting.
             getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0);
             setPermanentlyInvulnerable(true);
             setPersistenceRequired();
@@ -2518,7 +2650,18 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                 * SKELETON_BEHIND_DUMMY_BLOCKS),
                         0.0,
                         SKELETON_BEHIND_DUMMY_BLOCKS);
-        SKELETON_FRAME_VIOLATION = null;
+        return spawnSkeletonAt(context, server, targetId, spot);
+    }
+
+    /// Spawns a fresh skeleton at {@code spot}, facing the dummy, with its AI off, fails unless it
+    /// is in its starting state, and starts following its frames ({@link #checkSkeletonInFrame}).
+    private static int spawnSkeletonAt(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            int targetId,
+            Vec3 spot) {
+        SKELETON_FRAME_FAULT = FRAME_OK;
+        SKELETON_FRAMES_CHECKED = 0;
         int skeletonId =
                 server.computeOnServer(
                         current -> {
@@ -2542,7 +2685,45 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         if (!fresh) {
             throw new AssertionError("Expected a fresh skeleton at " + spot + " before its half");
         }
+        SKELETON_TRACKED_ID = skeletonId;
         return skeletonId;
+    }
+
+    /// Fails unless the framing check rejects a skeleton at {@code spot}. The check has to fail for
+    /// a skeleton vanilla culls (outside the frustum), the case a check over the render states
+    /// cannot see.
+    private static void requireFramingRejects(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            int targetId,
+            Vec3 spot,
+            String where) {
+        int skeletonId = spawnSkeletonAt(context, server, targetId, spot);
+        context.waitTicks(FRAMING_REJECT_TICKS);
+        int fault = endSkeletonTracking();
+        server.runOnServer(current -> entity(current, skeletonId).discard());
+        if (fault != FRAME_CORNER_OUT) {
+            throw new AssertionError(
+                    "Expected the framing check to reject a skeleton "
+                            + where
+                            + ", it reported: "
+                            + describeFrameFault(fault));
+        }
+    }
+
+    /// Fails unless the framing check reports a tracked skeleton the client does not have.
+    private static void requireFramingRejectsMissingEntity(ClientGameTestContext context) {
+        SKELETON_FRAME_FAULT = FRAME_OK;
+        SKELETON_FRAMES_CHECKED = 0;
+        SKELETON_TRACKED_ID = UNUSED_ENTITY_ID;
+        context.waitTicks(FRAMING_REJECT_TICKS);
+        int fault = endSkeletonTracking();
+        if (fault != FRAME_ENTITY_MISSING) {
+            throw new AssertionError(
+                    "Expected the framing check to reject a skeleton the client does not have, it"
+                            + " reported: "
+                            + describeFrameFault(fault));
+        }
     }
 
     /// One half of the skeleton volley, with the arrows the skeleton has shot and the dummy's
