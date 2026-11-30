@@ -2956,9 +2956,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     /// Every attack or shot reached the server, exactly {@link #SAME_KEY_GAP_TICKS} ticks after the
-    /// one before. R1 checks the press that began each one ({@link ClientGameTestStages#pressCadence}),
-    /// and this checks the arrows and hits themselves: a bow or trident arrow loads at the release, so
-    /// its arrival is not the press's, and only the gaps between arrivals are checked.
+    /// one before. R1 checks the press that began each one ({@link
+    /// ClientGameTestStages#pressCadence}), and this checks the arrows and hits themselves: a bow
+    /// or trident arrow loads at the release, so its arrival is not the press's, and only the gaps
+    /// between arrivals are checked.
     private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
