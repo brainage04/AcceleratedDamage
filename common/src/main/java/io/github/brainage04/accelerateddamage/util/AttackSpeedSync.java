@@ -57,13 +57,13 @@ public final class AttackSpeedSync {
 
     // The client's charge is (ticks since the swing + partial tick) / delay, clamped to 1
     // (Player.java:1810, 26.3), and the crosshair and hotbar indicators read it at partial tick 0
-    // (Hud.java:449, :610). A swing resets the ticker to 0 in the key handler, which runs before the
-    // player's tick adds 1 (Minecraft.java:1789, :1800), so a delay of at most one tick draws a full
-    // bar on every frame. The formula adds every ADD_VALUE modifier first and clamps only the final
-    // result (AttributeInstance.java:148-165, 26.3), so the attribute's own maximum outweighs a
-    // weapon's negative modifier (the mace's -3.4, MaceItem.java:42) and the result is that
-    // maximum, 20 / 1024 ticks of delay.
-    // The shared instance keeps the attribute from being marked dirty every tick, as for MODIFIER.
+    // (Hud.java:449, :610). A swing resets the ticker to 0 in the key handler, which runs before
+    // the player's tick adds 1 (Minecraft.java:1789, :1800), so a delay of at most one tick draws
+    // a full bar on every frame. The formula adds every ADD_VALUE modifier first and clamps only
+    // the final result (AttributeInstance.java:148-165, 26.3), so the attribute's own maximum
+    // outweighs a weapon's negative modifier (the mace's -3.4, MaceItem.java:42) and the result is
+    // that maximum, 20 / 1024 ticks of delay. The shared instance keeps the attribute from being
+    // marked dirty every tick, as for MODIFIER.
     private static final AttributeModifier NO_COOLDOWN_MODIFIER =
             new AttributeModifier(
                     NO_COOLDOWN_MODIFIER_ID,

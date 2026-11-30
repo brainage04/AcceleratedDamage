@@ -29,7 +29,9 @@ import net.minecraft.world.level.gamerules.GameRules;
  * the client's attribute map from the packet the server would send.
  */
 public final class AcceleratedDamageCooldownBarScenarios {
-    /** A delay of one tick or less leaves the client's charge full on the first tick after a swing. */
+    /**
+     * A delay of one tick or less leaves the client's charge full on the first tick after a swing.
+     */
     private static final float FULL_CHARGE_DELAY_TICKS = 1.0F;
 
     private static final List<ItemStack> HELD_ITEMS =
@@ -128,7 +130,9 @@ public final class AcceleratedDamageCooldownBarScenarios {
                 "Expected the attack speed to be queued for the client " + message);
     }
 
-    /** Changes the rules on an empty dirty set, so a later queued attack speed is the rules' doing. */
+    /**
+     * Changes the rules on an empty dirty set, so a later queued attack speed is the rules' doing.
+     */
     private static void changeRules(
             GameRules rules,
             MinecraftServer server,
