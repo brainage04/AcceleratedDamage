@@ -48,6 +48,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -68,6 +69,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
@@ -84,7 +86,10 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -93,9 +98,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -104,6 +112,7 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -395,6 +404,44 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final int HOTBAR_SHOTS = 8;
 
+    /// Thorns III, the enchantment's top level (thorns.json, max_level 3).
+    private static final int THORNS_LEVEL = 3;
+
+    /// Thorns' lowest chance, at level 1 (thorns.json, base 0.15).
+    private static final float THORNS_LOWEST_CHANCE = 0.15F;
+
+    /// The seed that makes a landed hit always set Thorns off. Thorns rolls its chance on the
+    /// level's random source ({@code Enchantment.java:462-472} builds the context with no seed,
+    /// {@code LootContext.java:139-143} then takes {@code Level.getRandom()}, and {@code
+    /// LootItemRandomChanceCondition.test} draws one float from it), and its damage on the
+    /// attacker's own source ({@code DamageEntity.apply}). Seeding both with the first seed whose
+    /// first float is under the lowest chance makes the roll succeed at any level and the damage 1
+    /// to 1.6.
+    private static final long THORNS_SEED = firstSeedRollingBelow(THORNS_LOWEST_CHANCE);
+
+    private static long firstSeedRollingBelow(float ceiling) {
+        long seed = 0L;
+        while (RandomSource.create(seed).nextFloat() >= ceiling) {
+            seed++;
+        }
+        return seed;
+    }
+
+    /// Blocks between the dummy and the skeleton that shoots it.
+    private static final double SKELETON_DISTANCE = 3.0;
+
+    /// A skeleton half runs long enough for vanilla's pace to show more than one arrow.
+    private static final int SKELETON_HALF_TICKS = 60;
+
+    private static final StageOptions SKELETON_STAGE =
+            StageOptions.atLeast(SKELETON_HALF_TICKS).withLiveCaption();
+
+    /// The skeleton must shoot at least this many times as many arrows with the rules on.
+    private static final int SKELETON_MIN_SPEEDUP = 3;
+
+    /// How long the last stage holds the final numbers on screen: one second.
+    private static final int FINAL_HOLD_TICKS = SharedConstants.TICKS_PER_SECOND;
+
     /// A filmed half lasts about two seconds.
     private static final int HALF_TICKS = 40;
 
@@ -582,12 +629,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final List<Hit> hits = new ArrayList<>();
         private int closeTick;
         private float finalHealth;
+        private final boolean thorns;
+        private int thornsHits;
+        private float thornsDamage;
 
-        private HitLog(String stage, int playerId, int targetId, int openTick) {
+        private HitLog(String stage, int playerId, int targetId, int openTick, boolean thorns) {
             this.stage = stage;
             this.playerId = playerId;
             this.targetId = targetId;
             this.openTick = openTick;
+            this.thorns = thorns;
         }
 
         private void hit(int tick, float health) {
@@ -817,7 +868,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                         RANGE_KNOCK_DISTANCE,
                                         trident));
                         requireSpearGate(context, server, playerId);
-                        recordEffectScene(context, server, playerId, effectsScene());
+                        recordEffectScene(context, server, playerId, effectsScene(), 0);
                         // Aimed at the target's eyes, the throw's lift of 20 degrees above the
                         // view (ThrowablePotionItem.java:26) brings the potion down on its body.
                         recordLoadedHotbar(
@@ -837,7 +888,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                 Items.SPLASH_POTION, Potions.HARMING),
                                 false,
                                 null);
-                        recordEffectScene(context, server, playerId, hungerEffectsScene());
+                        recordEffectScene(
+                                context, server, playerId, hungerEffectsScene(), FINAL_HOLD_TICKS);
                         ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
                         ClientGameTestCommands.clearChat(context);
                         context.waitTicks(4);
@@ -930,8 +982,22 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
                 (entity, source, amount) -> {
                     HitLog log = hitLog;
-                    if (log != null && entity.getId() == log.targetId) {
+                    if (log == null) {
+                        return true;
+                    }
+                    if (entity.getId() == log.targetId) {
+                        if (log.thorns
+                                && source.getEntity() instanceof ServerPlayer attacker
+                                && attacker.getId() == log.playerId) {
+                            entity.level().getRandom().setSeed(THORNS_SEED);
+                            attacker.getRandom().setSeed(THORNS_SEED);
+                        }
                         log.hit(serverTick, entity.getHealth());
+                    } else if (log.thorns
+                            && entity.getId() == log.playerId
+                            && source.is(DamageTypes.THORNS)) {
+                        log.thornsHits++;
+                        log.thornsDamage += amount;
                     }
                     return true;
                 });
@@ -2135,6 +2201,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         },
                         options -> options.keyAttack));
         recordMace(context, server, playerId);
+        recordThorns(context, server, playerId);
+        recordSkeleton(context, server, playerId);
     }
 
     /// The point the sword and mace stages aim at. The neck, not the middle of the body: the name
@@ -2172,6 +2240,282 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
                     parkTarget(current, targetId);
                 });
+    }
+
+    /// Thorns III on the dummy's chestplate, in the sword's scene. A hit that lands sets Thorns off
+    /// against the attacker, and with the invincibility window gone every hit lands, so the
+    /// recording player is hurt on every swing; in vanilla the window rejects some. Thorns is a
+    /// chance, so the log seeds its random sources before each hit (see {@link #THORNS_SEED}) and
+    /// the mod half's assertion is that the attacker answered every landed hit and lost health.
+    private static void recordThorns(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        int targetId =
+                server.computeOnServer(
+                        current -> {
+                            giveSword(player(current, playerId));
+                            int id =
+                                    placeTarget(
+                                            current,
+                                            "MeleeDummy",
+                                            MELEE_TARGET,
+                                            WEAPON_TARGET_HEALTH);
+                            player(current, id)
+                                    .setItemSlot(EquipmentSlot.CHEST, thornsChestplate(current));
+                            // Thorns' hit pushes the attacker away from the dummy, which moves the
+                            // crosshair off it before the next swing.
+                            player(current, playerId)
+                                    .getAttribute(Attributes.KNOCKBACK_RESISTANCE)
+                                    .setBaseValue(1.0);
+                            return id;
+                        });
+        enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
+        context.waitFor(client -> client.player.getMainHandItem().is(Items.WOODEN_SWORD));
+        context.waitFor(
+                client ->
+                        client.level.getEntity(targetId) instanceof LivingEntity worn
+                                && worn.getItemBySlot(EquipmentSlot.CHEST)
+                                        .is(Items.IRON_CHESTPLATE),
+                INPUT_WAIT_TICKS);
+        thornsHalf(context, server, playerId, targetId, false);
+        thornsHalf(context, server, playerId, targetId, true);
+        server.runOnServer(
+                current -> {
+                    player(current, targetId).setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+                    AttributeInstance resistance =
+                            player(current, playerId).getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+                    resistance.setBaseValue(resistance.getAttribute().value().getDefaultValue());
+                    parkTarget(current, targetId);
+                });
+    }
+
+    private static void thornsHalf(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            int playerId,
+            int targetId,
+            boolean rulesOn) {
+        String stage = "showcase.thorns-" + (rulesOn ? "on" : "off");
+        Caption caption =
+                halfCaption(
+                                "Thorns III",
+                                INVINCIBILITY,
+                                rulesOn,
+                                "Vanilla behaviour (quick hits are weak or ignored)",
+                                "Every hit lands, so Thorns hurts the attacker every time")
+                        .withHealthWord("dummy");
+        float full = server.computeOnServer(current -> living(current, playerId).getMaxHealth());
+        openStage(
+                context,
+                stage,
+                HALF_STAGE,
+                caption.counter("you " + health(full) + ", dummy " + health(WEAPON_TARGET_HEALTH)),
+                caption.words());
+        ClientGameTestStages.pressCadence(
+                context, options -> options.keyAttack, SAME_KEY_GAP_TICKS);
+        openHitLog(
+                server,
+                stage,
+                playerId,
+                targetId,
+                true,
+                current -> {
+                    setDamageRules(current, rulesOn, false);
+                    resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    healPlayer(current, playerId);
+                });
+        for (int hit = 1; hit <= MELEE_HITS; hit++) {
+            ClientGameTestPlayerActions.attackEntity(context, targetId);
+            context.waitTicks(SAME_KEY_GAP_TICKS - 1);
+            showHealth(
+                    context,
+                    server,
+                    targetId,
+                    stage,
+                    caption,
+                    "hit " + hit + ", you " + health(healthOf(server, playerId)));
+        }
+        HitLog log =
+                finishHalf(
+                        context,
+                        server,
+                        stage,
+                        caption,
+                        "hit " + MELEE_HITS + ", you " + health(healthOf(server, playerId)),
+                        MELEE_HITS,
+                        rulesOn);
+        float lost = full - healthOf(server, playerId);
+        System.out.println(
+                "AD_THORNS "
+                        + stage
+                        + " landed="
+                        + log.landed()
+                        + " answered="
+                        + log.thornsHits
+                        + " damage="
+                        + health(log.thornsDamage)
+                        + " attackerLost="
+                        + health(lost));
+        if (rulesOn && (log.thornsHits != log.landed() || lost <= 0.0F)) {
+            throw new AssertionError(
+                    "Expected Thorns to answer each of the "
+                            + log.landed()
+                            + " landed hits of "
+                            + stage
+                            + " and to cost the attacker health, it answered "
+                            + log.thornsHits
+                            + " times and the attacker lost "
+                            + lost);
+        }
+    }
+
+    private static ItemStack thornsChestplate(MinecraftServer server) {
+        ItemStack chestplate = new ItemStack(Items.IRON_CHESTPLATE);
+        chestplate.enchant(
+                server.registryAccess()
+                        .lookupOrThrow(Registries.ENCHANTMENT)
+                        .getOrThrow(Enchantments.THORNS),
+                THORNS_LEVEL);
+        return chestplate;
+    }
+
+    /// A skeleton three blocks from the dummy shoots it, in the sword's scene: with the rules off
+    /// at vanilla's pace, then with them on. Its bow draw and the pause between shots count on the
+    /// compressed timeline (RangedBowAttackGoalMixin), so the caption's arrow count is what
+    /// differs.
+    private static void recordSkeleton(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        int[] ids =
+                server.computeOnServer(
+                        current -> {
+                            player(current, playerId).getInventory().clearContent();
+                            int dummy =
+                                    placeTarget(
+                                            current,
+                                            "MeleeDummy",
+                                            MELEE_TARGET,
+                                            WEAPON_TARGET_HEALTH);
+                            Skeleton skeleton =
+                                    EntityTypes.SKELETON.create(
+                                            current.overworld(), EntitySpawnReason.COMMAND);
+                            if (skeleton == null) {
+                                throw new AssertionError("Could not create a skeleton");
+                            }
+                            skeleton.setPos(MELEE_TARGET.add(SKELETON_DISTANCE, 0.0, 0.0));
+                            skeleton.lookAt(
+                                    EntityAnchorArgument.Anchor.EYES,
+                                    living(current, dummy).getEyePosition());
+                            skeleton.setItemInHand(
+                                    InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+                            // A skeleton with an empty head slot burns in daylight.
+                            skeleton.setItemSlot(
+                                    EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                            skeleton.reassessWeaponGoal();
+                            skeleton.setPermanentlyInvulnerable(true);
+                            skeleton.setPersistenceRequired();
+                            skeleton.setNoAi(true);
+                            current.overworld().addFreshEntity(skeleton);
+                            return new int[] {dummy, skeleton.getId()};
+                        });
+        int targetId = ids[0];
+        int skeletonId = ids[1];
+        enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
+        context.waitFor(client -> client.level.getEntity(skeletonId) != null, INPUT_WAIT_TICKS);
+        int off = skeletonHalf(context, server, skeletonId, targetId, false);
+        int on = skeletonHalf(context, server, skeletonId, targetId, true);
+        server.runOnServer(
+                current -> {
+                    entity(current, skeletonId).discard();
+                    setEffectRules(current, false);
+                    parkTarget(current, targetId);
+                });
+        if (off < 1 || on < SKELETON_MIN_SPEEDUP * off) {
+            throw new AssertionError(
+                    "Expected the skeleton to shoot at least "
+                            + SKELETON_MIN_SPEEDUP
+                            + " times as many arrows with the rules on, it shot "
+                            + off
+                            + " with them off and "
+                            + on
+                            + " with them on");
+        }
+    }
+
+    /// One half of the skeleton volley, with the arrows the skeleton has shot and the dummy's
+    /// health in the caption on every tick. The skeleton's AI starts with the half.
+    private static int skeletonHalf(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            int skeletonId,
+            int targetId,
+            boolean rulesOn) {
+        String stage = "showcase.skeleton-" + (rulesOn ? "on" : "off");
+        Caption caption =
+                halfCaption(
+                        "Skeleton",
+                        EFFECT_SPEED,
+                        rulesOn,
+                        "Vanilla behaviour (the skeleton shoots at its usual pace)",
+                        "The skeleton draws and shoots about ten times as often");
+        openStage(
+                context,
+                stage,
+                SKELETON_STAGE,
+                caption.counter("arrows 0, health " + health(WEAPON_TARGET_HEALTH)),
+                caption.words());
+        openHitLog(
+                server,
+                stage,
+                skeletonId,
+                targetId,
+                current -> {
+                    setEffectRules(current, rulesOn);
+                    resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    Skeleton skeleton = (Skeleton) entity(current, skeletonId);
+                    skeleton.setNoAi(false);
+                    skeleton.setTarget(living(current, targetId));
+                });
+        for (int tick = 0; tick < SKELETON_HALF_TICKS; tick++) {
+            context.waitTick();
+            float[] reading =
+                    server.computeOnServer(
+                            current ->
+                                    new float[] {
+                                        hitLog.inputTicks.size(),
+                                        living(current, targetId).getHealth()
+                                    });
+            context.runOnClient(
+                    _ ->
+                            ClientGameTestRecordingHud.showStep(
+                                    stage,
+                                    caption.counter(
+                                            "arrows "
+                                                    + (int) reading[0]
+                                                    + ", health "
+                                                    + health(reading[1])),
+                                    caption.words()));
+        }
+        context.waitTicks(MIN_LAST_CAPTION_TICKS);
+        HitLog log = closeHitLog(server);
+        boolean burning =
+                server.computeOnServer(
+                        current -> {
+                            Skeleton skeleton = (Skeleton) entity(current, skeletonId);
+                            skeleton.setNoAi(true);
+                            skeleton.setTarget(null);
+                            return skeleton.isOnFire();
+                        });
+        if (burning) {
+            throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
+        }
+        closeStage(context, stage, 4);
+        System.out.println(
+                "AD_SKELETON "
+                        + stage
+                        + " arrows="
+                        + log.inputTicks.size()
+                        + " landed="
+                        + log.landed());
+        return log.inputTicks.size();
     }
 
     /// Eight mace swings, one every {@link #SAME_KEY_GAP_TICKS} ticks like every other weapon, with
@@ -2819,16 +3163,28 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             int playerId,
             int targetId,
             Consumer<MinecraftServer> prepare) {
+        openHitLog(server, stage, playerId, targetId, false, prepare);
+    }
+
+    /// {@link #openHitLog} for a half whose target wears Thorns: the log seeds the random sources
+    /// Thorns rolls on before every hit (see {@link #THORNS_SEED}) and counts what Thorns did to
+    /// the attacker.
+    private static void openHitLog(
+            TestDedicatedServerContext server,
+            String stage,
+            int playerId,
+            int targetId,
+            boolean thorns,
+            Consumer<MinecraftServer> prepare) {
         // Cleared so a half that never pushes a caption cannot be checked against the last half's.
         LAST_CAPTION_HEALTH = null;
         server.runOnServer(
                 current -> {
                     prepare.accept(current);
-                    hitLog = new HitLog(stage, playerId, targetId, serverTick);
+                    hitLog = new HitLog(stage, playerId, targetId, serverTick, thorns);
                 });
     }
 
-    /// Closes the open half, prints its tick log and press trace, and returns it.
     private static HitLog closeHitLog(TestDedicatedServerContext server) {
         HitLog log =
                 server.computeOnServer(
@@ -2843,7 +3199,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return log;
     }
 
-    private record Caption(String scene, String words) {
+    private record Caption(String scene, String words, String healthWord) {
+        Caption(String scene, String words) {
+            this(scene, words, "health");
+        }
+
+        Caption withHealthWord(String word) {
+            return new Caption(scene, words, word);
+        }
+
         String counter(String counter) {
             return scene + ": " + counter;
         }
@@ -2874,10 +3238,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestRecorder.showStep(
                 context,
                 stage,
-                caption.counter(label + ", health " + health(health)),
+                caption.counter(label + ", " + caption.healthWord() + " " + health(health)),
                 caption.words());
         LAST_CAPTION_HEALTH = health;
         requireNoEntityFillsTheFrame(stage);
+    }
+
+    private static float healthOf(TestDedicatedServerContext server, int entityId) {
+        return server.computeOnServer(current -> living(current, entityId).getHealth());
     }
 
     /// Fails unless the half's last caption shows the last hit's health. The cut keeps a stage up
@@ -2903,7 +3271,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Waits until every projectile of the half has reached the target, pushing the caption on
     /// every tick of the wait so the last hits' numbers reach the screen, closes the server's log,
     /// holds the picture until the half has run about two seconds, and checks the log.
-    private static void finishHalf(
+    private static HitLog finishHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
             String stage,
@@ -2953,6 +3321,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         } else {
             assertVanillaWindows(log);
         }
+        return log;
     }
 
     /// Every attack or shot reached the server, exactly {@link #SAME_KEY_GAP_TICKS} ticks after the
@@ -3212,7 +3581,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             ClientGameTestContext context,
             TestDedicatedServerContext server,
             int playerId,
-            EffectScene scene) {
+            EffectScene scene,
+            int finalHoldTicks) {
         enterScene(context, server, playerId, scene.stand(), scene.view());
         server.runOnServer(current -> player(current, playerId).getInventory().clearContent());
         int count = scene.names().size();
@@ -3361,6 +3731,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             // The caption carries numbers that change every tick, so the last one stays on screen
             // for the tail before the end marker.
             context.waitTicks(MIN_LAST_CAPTION_TICKS);
+            if (rulesOn && finalHoldTicks > 0) {
+                ClientGameTestStages.hold(context, finalHoldTicks);
+            }
             closeStage(context, stage, 4);
         }
         List<Integer> finished = targets;
