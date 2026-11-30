@@ -200,8 +200,9 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
         }
     }
 
-    /// The first client tick after the held item changes: vanilla resets the ticker in the same
-    /// tick that it advances it, so this is the one reading the attribute cannot hide.
+    /// The first client tick after the held item changes: vanilla resets the ticker after it has
+    /// advanced it (Player.java:270-275, 26.3), so the charge reads 0 for that one tick whatever
+    /// the attack speed is. The test pins that the empty bar lasts one tick and nothing more.
     private static void switchHeldItem(
             ClientGameTestContext context, TestDedicatedServerContext server, Item from, Item to) {
         server.runOnServer(
@@ -241,6 +242,16 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
                         + charges
                         + " swapScales="
                         + swapScales);
+        long emptyReadings = charges.stream().filter(charge -> charge < 1.0F).count();
+        require(
+                emptyReadings <= 1,
+                () ->
+                        "Expected the attack bar to be empty for at most the one tick in which the"
+                                + " client resets it after the held item changes, it read "
+                                + charges);
+        require(
+                swapScales.stream().allMatch(scale -> scale >= 1.0F),
+                () -> "Expected the hand to stay raised after a switch, its swap scale read " + swapScales);
     }
 
     /// The client learns the selected slot only from this packet, so a slot chosen on the server

@@ -4,6 +4,8 @@ import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.server.MinecraftServer;
@@ -41,6 +43,11 @@ public final class AcceleratedDamageCooldownBarScenarios {
                     new ItemStack(Items.MACE),
                     new ItemStack(Items.NETHERITE_SPEAR));
 
+    private static final int SWORD_SLOT = 1;
+
+    /** Float rounding between the server's own delay and vanilla's divided by the speed-up. */
+    private static final float DELAY_EPSILON = 1.0E-3F;
+
     private AcceleratedDamageCooldownBarScenarios() {}
 
     public static void attackCooldownBarStaysFullOnTheClient(GameTestHelper context) {
@@ -59,6 +66,10 @@ public final class AcceleratedDamageCooldownBarScenarios {
             for (int slot = 0; slot < HELD_ITEMS.size(); slot++) {
                 hold(player, slot);
                 vanillaDelays[slot] = clientDelay(player);
+                assertEquals(
+                        vanillaDelays[slot],
+                        player.getCurrentItemAttackStrengthDelay(),
+                        "Expected the client to compute the server's vanilla delay");
                 if (!HELD_ITEMS.get(slot).isEmpty()) {
                     assertTrue(
                             vanillaDelays[slot] > FULL_CHARGE_DELAY_TICKS,
@@ -66,26 +77,54 @@ public final class AcceleratedDamageCooldownBarScenarios {
                 }
             }
 
-            changeRules(rules, server, player, true, false);
+            // The server's own attribute is never raised: a rule turned on or off between two
+            // player ticks must not change what an attack arriving in that gap reads.
+            hold(player, SWORD_SLOT);
+            player.getAttributes().getAttributesToSync().clear();
+            setRules(rules, server, true, false);
+            assertEquals(
+                    vanillaDelays[SWORD_SLOT],
+                    player.getCurrentItemAttackStrengthDelay(),
+                    "Expected the server delay to be vanilla right after the rule is turned on");
+            player.doTick();
             assertAttackSpeedSent(player, "when disable_attack_cooldown is turned on");
             assertCooldownHidden(player, "with disable_attack_cooldown on");
+            assertServerDelays(player, vanillaDelays, 1.0F, "with disable_attack_cooldown on");
             assertEquals(
                     1.0F,
                     player.getAttackStrengthScale(0.0F),
                     "Expected the server to keep charging every attack in full");
 
-            // faster_effect_ticking adds its own tenfold modifier; the two must not fight.
+            // faster_effect_ticking adds its own tenfold modifier to the server's attribute; the
+            // client still sees a delay of at most one tick.
             changeRules(rules, server, player, true, true);
             assertCooldownHidden(player, "with both rules on");
+            assertServerDelays(player, vanillaDelays, 10.0F, "with both rules on");
 
-            // A respawned player is a new ServerPlayer (ServerPlayer.java:1606-1608), so its first
-            // tick has to add the modifier again.
+            // Mining Fatigue X multiplies the attack speed by zero (MobEffects.java:34-39, 26.3),
+            // so only a snapshot that does not carry that modifier keeps the client's bar full.
+            changeRules(rules, server, player, true, false);
+            player.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 200, 9));
+            assertCooldownHidden(player, "with Mining Fatigue X");
+            player.removeAllEffects();
+
+            // A respawned player is a new ServerPlayer (PlayerList.java:394-396, 26.3) whose
+            // first tick has to queue the attribute for its client.
+            changeRules(rules, server, player, true, true);
             respawned = server.getPlayerList().respawn(player, false, RemovalReason.KILLED);
+            respawned.getAttributes().getAttributesToSync().clear();
             respawned.doTick();
-            respawned.doTick();
-            assertCooldownHidden(respawned, "on the first tick after a respawn");
+            assertAttackSpeedSent(respawned, "on the first tick after a respawn");
+            assertCooldownHidden(respawned, "after a respawn");
 
-            changeRules(rules, server, respawned, false, false);
+            hold(respawned, SWORD_SLOT);
+            setRules(rules, server, false, false);
+            assertEquals(
+                    vanillaDelays[SWORD_SLOT],
+                    clientDelay(respawned),
+                    "Expected the client to get the vanilla delay as soon as the rule is off");
+            respawned.getAttributes().getAttributesToSync().clear();
+            respawned.doTick();
             assertAttackSpeedSent(respawned, "when disable_attack_cooldown is turned off");
             for (int slot = 0; slot < HELD_ITEMS.size(); slot++) {
                 hold(respawned, slot);
@@ -115,6 +154,25 @@ public final class AcceleratedDamageCooldownBarScenarios {
                             + message
                             + ", found "
                             + clientDelay(player));
+        }
+    }
+
+    /** The server keeps its own delay: vanilla's, divided by {@code speedUp} for the tenfold rule. */
+    private static void assertServerDelays(
+            ServerPlayer player, float[] vanillaDelays, float speedUp, String message) {
+        for (int slot = 0; slot < HELD_ITEMS.size(); slot++) {
+            hold(player, slot);
+            float expected = vanillaDelays[slot] / speedUp;
+            assertTrue(
+                    Math.abs(player.getCurrentItemAttackStrengthDelay() - expected) < DELAY_EPSILON,
+                    "Expected the server delay for "
+                            + HELD_ITEMS.get(slot)
+                            + " to stay "
+                            + expected
+                            + " "
+                            + message
+                            + ", found "
+                            + player.getCurrentItemAttackStrengthDelay());
         }
     }
 
