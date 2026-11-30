@@ -67,10 +67,10 @@ public final class NeoForgeAcceleratedDamageGameTests {
                                 ::playerThrowsTridentAfterOneTickOnlyWhenAccelerated);
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
-                id("mob_spear_engagement_follows_the_selected_timeline"),
+                id("mob_spear_charge_lands_its_stab_on_the_selected_timeline"),
                 () ->
                         AcceleratedDamageUseSpeedScenarios
-                                ::mobSpearEngagementFollowsTheSelectedTimeline);
+                                ::mobSpearChargeLandsItsStabOnTheSelectedTimeline);
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("hunger_and_stinging_and_creeper_fuses"),

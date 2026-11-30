@@ -63,8 +63,8 @@ public final class AcceleratedDamageGameTest {
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void mobSpearEngagementFollowsTheSelectedTimeline(GameTestHelper context) {
-        AcceleratedDamageUseSpeedScenarios.mobSpearEngagementFollowsTheSelectedTimeline(context);
+    public void mobSpearChargeLandsItsStabOnTheSelectedTimeline(GameTestHelper context) {
+        AcceleratedDamageUseSpeedScenarios.mobSpearChargeLandsItsStabOnTheSelectedTimeline(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")

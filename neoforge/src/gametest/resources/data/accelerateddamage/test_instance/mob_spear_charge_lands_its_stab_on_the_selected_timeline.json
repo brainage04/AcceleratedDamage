@@ -1,7 +1,7 @@
 {
   "environment": "accelerateddamage:fire_and_freeze",
   "structure": "minecraftmodconventions:empty",
-  "max_ticks": 400,
+  "max_ticks": 20,
   "type": "minecraft:function",
-  "function": "accelerateddamage:mob_spear_engagement_follows_the_selected_timeline"
+  "function": "accelerateddamage:mob_spear_charge_lands_its_stab_on_the_selected_timeline"
 }

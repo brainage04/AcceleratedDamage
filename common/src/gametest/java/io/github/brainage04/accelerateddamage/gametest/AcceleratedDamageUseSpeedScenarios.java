@@ -3,6 +3,8 @@ package io.github.brainage04.accelerateddamage.gametest;
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import java.util.List;
+import java.util.Optional;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -16,11 +18,14 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.behavior.SpearAttack;
 import net.minecraft.world.entity.ai.goal.SpearUseGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.AttackRange;
+import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -32,6 +37,17 @@ import net.minecraft.world.phys.Vec3;
 public final class AcceleratedDamageUseSpeedScenarios {
     /// The most ticks a goal or behaviour may run before the engagement has to be over.
     private static final int ENGAGEMENT_CAP_TICKS = 5000;
+
+    /// A tick count for the short test spear that no real spear's window comes near.
+    private static final int SHORT_SPEAR_WINDOW_TICKS = 25;
+
+    private static final int SHORT_SPEAR_CONTACT_COOLDOWN_TICKS = 10;
+
+    /// Where the attackers stand, facing south.
+    private static final Vec3 ATTACKER_POSITION = new Vec3(3.5, 2.0, 3.5);
+
+    /// Two blocks south of the attackers.
+    private static final Vec3 VICTIM_POSITION = ATTACKER_POSITION.add(0.0, 0.0, 2.0);
 
     private AcceleratedDamageUseSpeedScenarios() {}
 
@@ -48,6 +64,16 @@ public final class AcceleratedDamageUseSpeedScenarios {
                         context, new ItemStack(Items.IRON_SPEAR), elapsed, "A spear charge");
                 assertTicksUsed(context, riptideTrident(level), 1, "A Riptide trident's charge");
                 assertTicksUsed(context, new ItemStack(Items.SHIELD), 1, "A raised shield");
+                assertTicksUsed(
+                        context,
+                        withKineticComponent(new ItemStack(Items.APPLE)),
+                        1,
+                        "A consumable that also carries a kinetic component");
+                assertTicksUsed(
+                        context,
+                        withKineticComponent(new ItemStack(Items.SHIELD)),
+                        1,
+                        "A blocking item that also carries a kinetic component");
             }
         } finally {
             level.getGameRules()
@@ -98,22 +124,28 @@ public final class AcceleratedDamageUseSpeedScenarios {
         context.succeed();
     }
 
-    /// The zombie's spear goal and the piglin's spear behaviour end a charge after a fixed number
-    /// of their own ticks. With the rule on the item use ends ten times sooner, so the goal and the
-    /// behaviour end the charge ten times sooner too, or the mob would walk on with a spent spear.
-    public static void mobSpearEngagementFollowsTheSelectedTimeline(GameTestHelper context) {
+    /// A mob charging with a spear uses it through the weapon's whole damage duration and lands a
+    /// stab, and lets go of it sooner with the rule on. The zombie's goal and the piglin's
+    /// behaviour count the charge in their own ticks; the weapon's use tick runs before the AI each
+    /// tick ({@code LivingEntity.java:2749-2751}), and a goal ticks every other tick ({@code
+    /// Mob.java:717-731}).
+    public static void mobSpearChargeLandsItsStabOnTheSelectedTimeline(GameTestHelper context) {
         ServerLevel level = context.getLevel();
         boolean previous = level.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
         try {
             level.getGameRules().set(ModGameRules.FASTER_EFFECT_TICKING, false, level.getServer());
-            int vanillaGoal = goalEngagementTicks(context);
-            int vanillaBehaviour = behaviourEngagementTicks(context);
+            Charge vanillaGoal = chargeWithGoal(context, new ItemStack(Items.IRON_SPEAR));
+            Charge vanillaBehaviour = chargeWithBehaviour(context, new ItemStack(Items.IRON_SPEAR));
             level.getGameRules().set(ModGameRules.FASTER_EFFECT_TICKING, true, level.getServer());
-            int acceleratedGoal = goalEngagementTicks(context);
-            int acceleratedBehaviour = behaviourEngagementTicks(context);
-            assertEngagement("The zombie's spear goal", vanillaGoal, acceleratedGoal);
-            assertEngagement(
-                    "The piglin's spear behaviour", vanillaBehaviour, acceleratedBehaviour);
+            Charge acceleratedGoal = chargeWithGoal(context, new ItemStack(Items.IRON_SPEAR));
+            Charge acceleratedBehaviour =
+                    chargeWithBehaviour(context, new ItemStack(Items.IRON_SPEAR));
+            Charge shortGoal = chargeWithGoal(context, shortSpear());
+            Charge shortBehaviour = chargeWithBehaviour(context, shortSpear());
+            assertCharge("The zombie's spear goal", vanillaGoal, acceleratedGoal);
+            assertCharge("The piglin's spear behaviour", vanillaBehaviour, acceleratedBehaviour);
+            assertStabLands("The zombie's spear goal with a short spear", shortGoal);
+            assertStabLands("The piglin's spear behaviour with a short spear", shortBehaviour);
         } finally {
             level.getGameRules()
                     .set(ModGameRules.FASTER_EFFECT_TICKING, previous, level.getServer());
@@ -121,59 +153,133 @@ public final class AcceleratedDamageUseSpeedScenarios {
         context.succeed();
     }
 
-    private static void assertEngagement(String what, int vanilla, int accelerated) {
-        int expected = Math.max(1, vanilla / VirtualTime.ACCELERATION);
-        if (vanilla <= VirtualTime.ACCELERATION || accelerated != expected) {
+    private static void assertCharge(String what, Charge vanilla, Charge accelerated) {
+        if (accelerated.serverTicks() * 2 >= vanilla.serverTicks()) {
             throw new AssertionError(
                     what
-                            + " must end a charge in a tenth of vanilla's "
-                            + vanilla
-                            + " ticks, expected "
-                            + expected
-                            + ", found "
-                            + accelerated);
+                            + " must let go of its spear much sooner with the rule on, vanilla "
+                            + vanilla.serverTicks()
+                            + " ticks, accelerated "
+                            + accelerated.serverTicks());
+        }
+        if (accelerated.mostTicksUsed() < vanilla.mostTicksUsed()) {
+            throw new AssertionError(
+                    what
+                            + " must use its spear through as much of the damage duration as in"
+                            + " vanilla, vanilla "
+                            + vanilla.mostTicksUsed()
+                            + " ticks used, accelerated "
+                            + accelerated.mostTicksUsed());
         }
     }
 
-    /// Ticks the zombie's goal runs before it lets go of the spear.
-    private static int goalEngagementTicks(GameTestHelper context) {
-        Zombie zombie = create(context, EntityTypes.ZOMBIE);
-        Zombie target = create(context, EntityTypes.ZOMBIE);
-        zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SPEAR));
-        zombie.setTarget(target);
-        SpearUseGoal<Zombie> goal = new SpearUseGoal<>(zombie, 1.0, 1.0, 10.0F, 2.0F);
+    private static void assertStabLands(String what, Charge accelerated) {
+        if (!accelerated.damaged()) {
+            throw new AssertionError(
+                    what
+                            + " must land its stab with the rule on, it let go after "
+                            + accelerated.serverTicks()
+                            + " ticks having used the spear for "
+                            + accelerated.mostTicksUsed()
+                            + " ticks");
+        }
+    }
+
+    /// What one charge did: server ticks until the mob let go of the spear, the longest the weapon
+    /// had been in use, and whether the target lost health.
+    private record Charge(int serverTicks, int mostTicksUsed, boolean damaged) {}
+
+    /// A kinetic weapon whose damage window opens at once and needs no speed, so a stab lands as
+    /// soon as its first use tick runs. Its attack range is the whole charge distance.
+    private static ItemStack shortSpear() {
+        ItemStack spear = new ItemStack(Items.IRON_SPEAR);
+        spear.set(
+                DataComponents.KINETIC_WEAPON,
+                new KineticWeapon(
+                        SHORT_SPEAR_CONTACT_COOLDOWN_TICKS,
+                        0,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(
+                                new KineticWeapon.Condition(SHORT_SPEAR_WINDOW_TICKS, 0.0F, 0.0F)),
+                        0.0F,
+                        0.0F,
+                        Optional.empty(),
+                        Optional.empty()));
+        spear.set(DataComponents.ATTACK_RANGE, new AttackRange(0.0F, 4.0F, 0.0F, 4.0F, 0.3F, 1.0F));
+        return spear;
+    }
+
+    /// Charges a zombie's spear goal at an iron golem two blocks away until the zombie lets go.
+    private static Charge chargeWithGoal(GameTestHelper context, ItemStack spear) {
+        Zombie attacker = create(context, EntityTypes.ZOMBIE);
+        IronGolem victim = spawnVictim(context);
+        attacker.setItemInHand(InteractionHand.MAIN_HAND, spear);
+        attacker.setTarget(victim);
+        float health = victim.getHealth();
+        SpearUseGoal<Zombie> goal = new SpearUseGoal<>(attacker, 1.0, 1.0, 10.0F, 2.0F);
         goal.start();
+        int mostTicksUsed = 0;
         try {
-            for (int tick = 1; tick <= ENGAGEMENT_CAP_TICKS; tick++) {
-                goal.tick();
-                if (!zombie.isUsingItem()) {
-                    return tick;
+            for (int tick = 0; tick <= ENGAGEMENT_CAP_TICKS; tick++) {
+                if (tick > 0) {
+                    attacker.tick();
+                }
+                if (tick % 2 == 0) {
+                    goal.tick();
+                }
+                mostTicksUsed = Math.max(mostTicksUsed, attacker.getTicksUsingItem());
+                if (!attacker.isUsingItem()) {
+                    return new Charge(tick, mostTicksUsed, victim.getHealth() < health);
                 }
             }
             throw new AssertionError("Expected the zombie to let go of its spear");
         } finally {
             goal.stop();
+            victim.discard();
         }
     }
 
-    /// The charge time the piglin's spear behaviour starts with.
-    private static int behaviourEngagementTicks(GameTestHelper context) {
+    /// Charges a piglin's spear behaviour at an iron golem two blocks away until the piglin lets
+    /// go.
+    private static Charge chargeWithBehaviour(GameTestHelper context, ItemStack spear) {
         ServerLevel level = context.getLevel();
-        Piglin piglin = create(context, EntityTypes.PIGLIN);
-        Zombie target = create(context, EntityTypes.ZOMBIE);
-        piglin.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SPEAR));
-        piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, target);
-        piglin.getBrain()
+        Piglin attacker = create(context, EntityTypes.PIGLIN);
+        IronGolem victim = spawnVictim(context);
+        attacker.setItemInHand(InteractionHand.MAIN_HAND, spear);
+        attacker.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, victim);
+        attacker.getBrain()
                 .setMemory(MemoryModuleType.SPEAR_STATUS, SpearAttack.SpearStatus.CHARGING);
+        float health = victim.getHealth();
         SpearAttack behaviour = new SpearAttack(1.0, 1.0, 2.0F);
-        if (!behaviour.tryStart(level, piglin, level.getGameTime())) {
+        long start = level.getGameTime();
+        if (!behaviour.tryStart(level, attacker, start)) {
             throw new AssertionError("Expected the piglin's spear behaviour to start");
         }
+        int mostTicksUsed = 0;
         try {
-            return piglin.getBrain().getMemory(MemoryModuleType.SPEAR_ENGAGE_TIME).orElseThrow();
+            for (int tick = 0; tick <= ENGAGEMENT_CAP_TICKS; tick++) {
+                if (tick > 0) {
+                    attacker.tick();
+                }
+                behaviour.tickOrStop(level, attacker, start + tick);
+                mostTicksUsed = Math.max(mostTicksUsed, attacker.getTicksUsingItem());
+                if (!attacker.isUsingItem()) {
+                    return new Charge(tick, mostTicksUsed, victim.getHealth() < health);
+                }
+            }
+            throw new AssertionError("Expected the piglin to let go of its spear");
         } finally {
-            behaviour.doStop(level, piglin, level.getGameTime());
+            behaviour.doStop(level, attacker, start);
+            victim.discard();
         }
+    }
+
+    private static IronGolem spawnVictim(GameTestHelper context) {
+        IronGolem victim = context.spawn(EntityTypes.IRON_GOLEM, VICTIM_POSITION);
+        victim.setNoAi(true);
+        victim.setNoGravity(true);
+        return victim;
     }
 
     private static void assertTicksUsed(
@@ -202,13 +308,22 @@ public final class AcceleratedDamageUseSpeedScenarios {
         return trident;
     }
 
+    /// The item with the kinetic component of an iron spear added, as a data pack could make it.
+    private static ItemStack withKineticComponent(ItemStack stack) {
+        stack.set(
+                DataComponents.KINETIC_WEAPON,
+                new ItemStack(Items.IRON_SPEAR).get(DataComponents.KINETIC_WEAPON));
+        return stack;
+    }
+
     private static <T extends Mob> T create(GameTestHelper context, EntityType<T> type) {
         T entity = type.create(context.getLevel(), EntitySpawnReason.COMMAND);
         if (entity == null) {
             throw new AssertionError("Could not create " + type);
         }
-        entity.setPos(context.absoluteVec(new Vec3(3.5, 3.0, 3.5)));
+        entity.setPos(context.absoluteVec(ATTACKER_POSITION));
         entity.setNoAi(true);
+        entity.setNoGravity(true);
         return entity;
     }
 }
