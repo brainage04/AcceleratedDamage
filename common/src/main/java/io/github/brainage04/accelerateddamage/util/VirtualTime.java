@@ -32,6 +32,14 @@ public final class VirtualTime {
         return server != null && server.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
     }
 
+    /**
+     * A vanilla duration counted in the ticks of an entity's own timer, as the compressed timeline
+     * runs it: a tenth of it, never under one tick.
+     */
+    public static int compress(int vanillaTicks) {
+        return Math.max(1, vanillaTicks / ACCELERATION);
+    }
+
     public static int enter(int offset) {
         int[] current = OFFSET.get();
         int previous = current[0];
