@@ -36,11 +36,11 @@ public final class VirtualTime {
      * Server ticks a mob must keep using an item for the item's use countdown, advanced {@link
      * #ACCELERATION} ticks per server tick, to pass {@code vanillaTicks} of use. The first use tick
      * of an item sees 0 ticks elapsed ({@code LivingEntity.updateUsingItem} passes the countdown
-     * before it decrements), so the count is one tick longer than a tenth. A zero duration stays
-     * zero.
+     * before it decrements), so the count is one tick longer than a tenth, and a zero duration
+     * still lasts the tick that runs the first use tick.
      */
     public static int serverTicksToUse(int vanillaTicks) {
-        return vanillaTicks <= 0 ? 0 : Math.ceilDiv(vanillaTicks, ACCELERATION) + 1;
+        return Math.ceilDiv(vanillaTicks, ACCELERATION) + 1;
     }
 
     public static int enter(int offset) {

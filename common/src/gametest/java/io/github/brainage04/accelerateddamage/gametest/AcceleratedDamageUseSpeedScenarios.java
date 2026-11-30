@@ -43,6 +43,9 @@ public final class AcceleratedDamageUseSpeedScenarios {
 
     private static final int SHORT_SPEAR_CONTACT_COOLDOWN_TICKS = 10;
 
+    /// The goal ticks every other server tick ({@code Mob.java:717-731}).
+    private static final int GOAL_TICK_INTERVAL = 2;
+
     /// Where the attackers stand, facing south.
     private static final Vec3 ATTACKER_POSITION = new Vec3(3.5, 2.0, 3.5);
 
@@ -140,12 +143,32 @@ public final class AcceleratedDamageUseSpeedScenarios {
             Charge acceleratedGoal = chargeWithGoal(context, new ItemStack(Items.IRON_SPEAR));
             Charge acceleratedBehaviour =
                     chargeWithBehaviour(context, new ItemStack(Items.IRON_SPEAR));
-            Charge shortGoal = chargeWithGoal(context, shortSpear());
-            Charge shortBehaviour = chargeWithBehaviour(context, shortSpear());
-            assertStabLands("The zombie's spear goal with a short spear", shortGoal);
-            assertStabLands("The piglin's spear behaviour with a short spear", shortBehaviour);
-            assertCharge("The zombie's spear goal", vanillaGoal, acceleratedGoal);
-            assertCharge("The piglin's spear behaviour", vanillaBehaviour, acceleratedBehaviour);
+            int windowTicks =
+                    new ItemStack(Items.IRON_SPEAR)
+                            .get(DataComponents.KINETIC_WEAPON)
+                            .computeDamageUseDuration();
+            int useTicks = Math.ceilDiv(windowTicks, VirtualTime.ACCELERATION) + 1;
+            assertCharge(
+                    "The zombie's spear goal",
+                    vanillaGoal,
+                    acceleratedGoal,
+                    goalTicks(windowTicks),
+                    goalTicks(useTicks + GOAL_TICK_INTERVAL));
+            assertCharge(
+                    "The piglin's spear behaviour",
+                    vanillaBehaviour,
+                    acceleratedBehaviour,
+                    windowTicks,
+                    useTicks);
+            assertStabLands(
+                    "The zombie's spear goal with a short spear",
+                    chargeWithGoal(context, shortSpear(SHORT_SPEAR_WINDOW_TICKS)));
+            assertStabLands(
+                    "The piglin's spear behaviour with a short spear",
+                    chargeWithBehaviour(context, shortSpear(SHORT_SPEAR_WINDOW_TICKS)));
+            assertStabLands(
+                    "The piglin's spear behaviour with a zero-tick damage window",
+                    chargeWithBehaviour(context, shortSpear(0)));
         } finally {
             level.getGameRules()
                     .set(ModGameRules.FASTER_EFFECT_TICKING, previous, level.getServer());
@@ -153,11 +176,30 @@ public final class AcceleratedDamageUseSpeedScenarios {
         context.succeed();
     }
 
-    private static void assertCharge(String what, Charge vanilla, Charge accelerated) {
-        if (accelerated.serverTicks() * 2 >= vanilla.serverTicks()) {
+    /// Server ticks until a goal's engagement countdown of {@code countdown} ends: {@code
+    /// Goal.reducedTickDelay} halves it, and the goal's first tick is the tick the loop starts on.
+    private static int goalTicks(int countdown) {
+        return GOAL_TICK_INTERVAL * (Math.ceilDiv(countdown, GOAL_TICK_INTERVAL) - 1);
+    }
+
+    /// A mob lets go of the spear after exactly {@code vanillaTicks} server ticks with the rule off
+    /// and {@code acceleratedTicks} with it on, and uses the weapon through as much of the damage
+    /// window as in vanilla.
+    private static void assertCharge(
+            String what,
+            Charge vanilla,
+            Charge accelerated,
+            int vanillaTicks,
+            int acceleratedTicks) {
+        if (vanilla.serverTicks() != vanillaTicks
+                || accelerated.serverTicks() != acceleratedTicks) {
             throw new AssertionError(
                     what
-                            + " must let go of its spear much sooner with the rule on, vanilla "
+                            + " must let go of its spear after "
+                            + vanillaTicks
+                            + " server ticks with the rule off and "
+                            + acceleratedTicks
+                            + " with it on, vanilla "
                             + vanilla.serverTicks()
                             + " ticks, accelerated "
                             + accelerated.serverTicks());
@@ -185,13 +227,12 @@ public final class AcceleratedDamageUseSpeedScenarios {
         }
     }
 
-    /// What one charge did: server ticks until the mob let go of the spear, the longest the weapon
-    /// had been in use, and whether the target lost health.
     private record Charge(int serverTicks, int mostTicksUsed, boolean damaged) {}
 
-    /// A kinetic weapon whose damage window opens at once and needs no speed, so a stab lands as
-    /// soon as its first use tick runs. Its attack range is the whole charge distance.
-    private static ItemStack shortSpear() {
+    /// A kinetic weapon whose damage window of {@code windowTicks} opens at once and needs no
+    /// speed, so a stab lands as soon as its first use tick runs. Its attack range is the whole
+    /// charge distance.
+    private static ItemStack shortSpear(int windowTicks) {
         ItemStack spear = new ItemStack(Items.IRON_SPEAR);
         spear.set(
                 DataComponents.KINETIC_WEAPON,
@@ -200,8 +241,7 @@ public final class AcceleratedDamageUseSpeedScenarios {
                         0,
                         Optional.empty(),
                         Optional.empty(),
-                        Optional.of(
-                                new KineticWeapon.Condition(SHORT_SPEAR_WINDOW_TICKS, 0.0F, 0.0F)),
+                        Optional.of(new KineticWeapon.Condition(windowTicks, 0.0F, 0.0F)),
                         0.0F,
                         0.0F,
                         Optional.empty(),
