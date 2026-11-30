@@ -35,6 +35,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntFunction;
@@ -47,6 +48,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelLayerLocation;
@@ -122,9 +124,9 @@ import org.joml.Vector4f;
 /// scenario's rules off, then about two seconds with them on. Weapon volleys hit or fire every 5
 /// game ticks with the real attack or use key, and the server writes down the game tick of every
 /// attack and shot and the target's health before and after every hit. A volley fails when two
-/// inputs reach the server less than four or more than nine ticks apart (the client sends them five
-/// apart), when a hit with the rules on deals no damage, or when, with the rules off, a hit inside
-/// vanilla's damage cooldown lands in full.
+/// inputs reach the server other than five ticks apart (the client sends them five apart), when a
+/// hit with the rules on deals no damage, or when, with the rules off, a hit inside vanilla's
+/// damage cooldown lands in full.
 ///
 /// <p>Player-shaped targets are {@link ServerPlayer}s, and a {@link ServerPlayer} only runs the
 /// {@code Player}/{@code LivingEntity}/{@code Entity} half of its tick from {@code doTick()}, which
@@ -387,15 +389,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// only deals what exceeds the last one (LivingEntity.java:1219-1232 in the 26.3 sources).
     private static final int VANILLA_WINDOW_TICKS = 10;
 
-    /// The longest gap between two inputs of a volley: a follow-up must still fall inside vanilla's
-    /// window. A take showed a gap of 6 between two sword hits sent every 5 ticks.
-    private static final int MAX_INPUT_GAP_TICKS = VANILLA_WINDOW_TICKS - 1;
-
-    /// How far the tick a press reaches the server may sit from the {@link #SAME_KEY_GAP_TICKS} the
-    /// client sends it at: the client and server tick loops are not in step, so arrivals ten ticks
-    /// apart can be four and six apart. A take logged inputs at ticks 418, 423, 427 and 433.
-    private static final int ARRIVAL_JITTER_TICKS = 1;
-
     private static final int MELEE_HITS = 8;
 
     /// Mace swings in a cooldown stage: forty ticks, two seconds at the game's 20 ticks a second.
@@ -478,6 +471,48 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// The game tick the server is on, set at the start of every server tick.
     private static volatile int serverTick;
+
+    /// The client tick the client is on, counted at the start of every client tick.
+    private static volatile int clientTick;
+
+    /// The server tick count the client's last tick started on while a half was open.
+    private static volatile int clientSeenServerTick;
+
+    /// How long a client tick waits for the server to start its tick before failing the run.
+    private static final long SERVER_TICK_START_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(5);
+
+    /// Every press the client's own key handling made since the last half opened: its client tick
+    /// and {@code System.nanoTime()}, which the dedicated server running in the same process
+    /// shares.
+    private static final List<long[]> CLIENT_PRESSES =
+            Collections.synchronizedList(new ArrayList<>());
+
+    private static void recordClientPress() {
+        CLIENT_PRESSES.add(new long[] {clientTick, System.nanoTime()});
+    }
+
+    /// While a half is open, holds the client tick until the server has started its tick of the
+    /// same harness phase. The harness runs the two ticks in parallel, and a press sent before the
+    /// server thread reaches its tick is handled at the head of that tick (`processQueuedPackets`,
+    /// MinecraftServer.java:989), ahead of the START_SERVER_TICK callback that sets {@link
+    /// #serverTick}, so the server counts it one tick earlier than a press sent after. Under CPU
+    /// load the AD_PRESSTRACE lines showed presses sent five client ticks apart reaching the server
+    /// four and six ticks apart this way.
+    private static void startClientTick(Minecraft client) {
+        clientTick++;
+        if (hitLog == null) {
+            return;
+        }
+        long deadline = System.nanoTime() + SERVER_TICK_START_TIMEOUT_NANOS;
+        while (serverTick == clientSeenServerTick) {
+            if (System.nanoTime() > deadline) {
+                throw new IllegalStateException(
+                        "The server did not start tick " + (clientSeenServerTick + 1));
+            }
+            Thread.onSpinWait();
+        }
+        clientSeenServerTick = serverTick;
+    }
 
     /// Whether the stage being filmed is a projectile stage seen from the player's own eyes: the
     /// projectile the player fires is then left out of the frame coverage.
@@ -582,6 +617,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final int targetId;
         private final int openTick;
         private final List<Integer> inputTicks = new ArrayList<>();
+        private final List<Long> inputNanos = new ArrayList<>();
+        private final List<long[]> tickStarts = new ArrayList<>();
         private final List<Hit> hits = new ArrayList<>();
         private int closeTick;
         private float finalHealth;
@@ -633,6 +670,48 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
         private int landed() {
             return (int) hits.stream().filter(hit -> hit.damage() > 0.0F).count();
+        }
+
+        /// The same run's client presses next to the server's arrivals, in milliseconds from the
+        /// first client press: "client tick@ms" for every press the client's key handling made,
+        /// "server tick@ms" for every attack or projectile the server saw, and the start of every
+        /// server tick, so a stall in either loop shows next to the press it moved.
+        private String trace() {
+            long origin;
+            synchronized (CLIENT_PRESSES) {
+                origin = CLIENT_PRESSES.isEmpty() ? 0L : CLIENT_PRESSES.getFirst()[1];
+            }
+            StringBuilder line =
+                    new StringBuilder("AD_PRESSTRACE ").append(stage).append(" client=[");
+            synchronized (CLIENT_PRESSES) {
+                for (int index = 0; index < CLIENT_PRESSES.size(); index++) {
+                    long[] press = CLIENT_PRESSES.get(index);
+                    line.append(index > 0 ? ", " : "")
+                            .append(press[0])
+                            .append('@')
+                            .append(millis(press[1] - origin));
+                }
+            }
+            line.append("] server=[");
+            for (int index = 0; index < inputTicks.size(); index++) {
+                line.append(index > 0 ? ", " : "")
+                        .append(inputTicks.get(index))
+                        .append('@')
+                        .append(millis(inputNanos.get(index) - origin));
+            }
+            line.append("] tickStarts=[");
+            for (int index = 0; index < tickStarts.size(); index++) {
+                long[] start = tickStarts.get(index);
+                line.append(index > 0 ? ", " : "")
+                        .append(start[0])
+                        .append('@')
+                        .append(millis(start[1] - origin));
+            }
+            return line.append(']').toString();
+        }
+
+        private static String millis(long nanos) {
+            return String.format(Locale.ROOT, "%.1f", nanos / 1.0e6);
         }
 
         /// One line the take's log keeps, for the cadence table of the report.
@@ -904,11 +983,25 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         // Both ends of the client tick: a target moved by a packet before the tick is put back
         // before the tick, and the frame is drawn after the tick ends.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.START_CLIENT_TICK
+                .register(AcceleratedDamageClientGameTest::startClientTick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.START_CLIENT_TICK
                 .register(AcceleratedDamageClientGameTest::pinTargetsToTheirAnchors);
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(
                 AcceleratedDamageClientGameTest::pinTargetsToTheirAnchors);
         LevelExtractionEvents.END_EXTRACTION.register(
                 AcceleratedDamageClientGameTest::recordFrameCoverage);
+        net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback.EVENT.register(
+                (client, player, clicks) -> {
+                    recordClientPress();
+                    return false;
+                });
+        UseItemCallback.EVENT.register(
+                (player, level, hand) -> {
+                    if (level.isClientSide()) {
+                        recordClientPress();
+                    }
+                    return InteractionResult.PASS;
+                });
         AttackEntityCallback.EVENT.register(
                 (player, level, hand, entity, hitResult) -> {
                     HitLog log = hitLog;
@@ -917,6 +1010,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             && player.getId() == log.playerId
                             && entity.getId() == log.targetId) {
                         log.inputTicks.add(serverTick);
+                        log.inputNanos.add(System.nanoTime());
                     }
                     return InteractionResult.PASS;
                 });
@@ -928,6 +1022,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             && projectile.getOwner() != null
                             && projectile.getOwner().getId() == log.playerId) {
                         log.inputTicks.add(serverTick);
+                        log.inputNanos.add(System.nanoTime());
                     }
                 });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
@@ -1840,6 +1935,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Runs the half of a player's tick that a real client's connection runs for it.
     private static void tickTrackedTargets(MinecraftServer server) {
         serverTick = server.getTickCount();
+        HitLog openLog = hitLog;
+        if (openLog != null) {
+            openLog.tickStarts.add(new long[] {serverTick, System.nanoTime()});
+        }
         if (TRACKED.isEmpty()) {
             return;
         }
@@ -2625,6 +2724,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 return closing;
                             });
             System.out.println(log.describe());
+            System.out.println(log.trace());
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage, 4);
             assertCadence(log, knock.shots());
@@ -2793,6 +2893,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.runOnServer(
                 current -> {
                     prepare.accept(current);
+                    CLIENT_PRESSES.clear();
+                    clientSeenServerTick = serverTick;
                     hitLog = new HitLog(stage, playerId, targetId, serverTick);
                 });
     }
@@ -2918,6 +3020,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             return closing;
                         });
         System.out.println(log.describe());
+        System.out.println(log.trace());
         // The cut keeps a stage up to its end marker, so the half holds its last picture before
         // the marker until it has run about two seconds, and never less than the last caption
         // needs to be drawn.
@@ -2933,9 +3036,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// Every attack or shot reached the server, and no two of them arrived less than {@code
-    /// SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS} or more than {@link #MAX_INPUT_GAP_TICKS} ticks
-    /// apart.
+    /// Every attack or shot reached the server, exactly {@link #SAME_KEY_GAP_TICKS} ticks after the
+    /// one before: {@link #startClientTick} keeps the server's count equal to the client's.
     private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
@@ -2948,25 +3050,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ": "
                             + log.describe());
         }
-        if (log.maxGap() > MAX_INPUT_GAP_TICKS) {
+        if (log.minGap() != SAME_KEY_GAP_TICKS || log.maxGap() != SAME_KEY_GAP_TICKS) {
             throw new AssertionError(
-                    "Expected an attack or shot at least every "
-                            + MAX_INPUT_GAP_TICKS
-                            + " ticks in "
-                            + log.stage
-                            + ", the longest gap was "
-                            + log.maxGap()
-                            + ": "
-                            + log.describe());
-        }
-        if (log.minGap() < SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS) {
-            throw new AssertionError(
-                    "Expected presses of one key to reach the server at least "
-                            + (SAME_KEY_GAP_TICKS - ARRIVAL_JITTER_TICKS)
+                    "Expected presses of one key to reach the server exactly "
+                            + SAME_KEY_GAP_TICKS
                             + " ticks apart in "
                             + log.stage
-                            + ", the shortest gap was "
+                            + ", the gaps ran from "
                             + log.minGap()
+                            + " to "
+                            + log.maxGap()
                             + ": "
                             + log.describe());
         }
