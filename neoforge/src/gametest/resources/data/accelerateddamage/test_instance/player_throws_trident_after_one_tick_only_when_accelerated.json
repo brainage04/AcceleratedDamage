@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:fire_and_freeze",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 20,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:player_throws_trident_after_one_tick_only_when_accelerated"
+}

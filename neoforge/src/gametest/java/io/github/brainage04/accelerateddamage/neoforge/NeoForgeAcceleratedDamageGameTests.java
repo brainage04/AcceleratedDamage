@@ -6,6 +6,7 @@ import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTest
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamagePlayerAttackSpeedScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageTimerScenarios;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageUseSpeedScenarios;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -52,6 +53,24 @@ public final class NeoForgeAcceleratedDamageGameTests {
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("air_drying_healing_and_mob_weapons"),
                 () -> AcceleratedDamageTimerScenarios::airDryingHealingAndMobWeapons);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
+                id("tridents_and_spears_count_use_on_the_selected_timeline"),
+                () ->
+                        AcceleratedDamageUseSpeedScenarios
+                                ::tridentsAndSpearsCountUseOnTheSelectedTimeline);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
+                id("player_throws_trident_after_one_tick_only_when_accelerated"),
+                () ->
+                        AcceleratedDamageUseSpeedScenarios
+                                ::playerThrowsTridentAfterOneTickOnlyWhenAccelerated);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
+                id("mob_spear_engagement_follows_the_selected_timeline"),
+                () ->
+                        AcceleratedDamageUseSpeedScenarios
+                                ::mobSpearEngagementFollowsTheSelectedTimeline);
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("hunger_and_stinging_and_creeper_fuses"),

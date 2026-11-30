@@ -5,6 +5,7 @@ import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTest
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamagePlayerAttackSpeedScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageTimerScenarios;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageUseSpeedScenarios;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -48,6 +49,22 @@ public final class AcceleratedDamageGameTest {
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
     public void airDryingHealingAndMobWeapons(GameTestHelper context) {
         AcceleratedDamageTimerScenarios.airDryingHealingAndMobWeapons(context);
+    }
+
+    @GameTest(environment = "accelerateddamage:fire_and_freeze")
+    public void tridentsAndSpearsCountUseOnTheSelectedTimeline(GameTestHelper context) {
+        AcceleratedDamageUseSpeedScenarios.tridentsAndSpearsCountUseOnTheSelectedTimeline(context);
+    }
+
+    @GameTest(environment = "accelerateddamage:fire_and_freeze")
+    public void playerThrowsTridentAfterOneTickOnlyWhenAccelerated(GameTestHelper context) {
+        AcceleratedDamageUseSpeedScenarios.playerThrowsTridentAfterOneTickOnlyWhenAccelerated(
+                context);
+    }
+
+    @GameTest(environment = "accelerateddamage:fire_and_freeze")
+    public void mobSpearEngagementFollowsTheSelectedTimeline(GameTestHelper context) {
+        AcceleratedDamageUseSpeedScenarios.mobSpearEngagementFollowsTheSelectedTimeline(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
