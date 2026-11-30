@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -105,7 +106,7 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
                     setRules(current, disableAttackCooldown);
                     ServerPlayer player = current.getPlayerList().getPlayers().getFirst();
                     player.getInventory().setItem(0, new ItemStack(held));
-                    player.getInventory().setSelectedSlot(0);
+                    selectSlot(player, 0);
                 });
         context.waitFor(client -> client.player != null && client.player.getMainHandItem().is(held));
         context.waitTicks(COOLDOWN_SETTLE_TICKS);
@@ -184,14 +185,12 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
                     ServerPlayer player = current.getPlayerList().getPlayers().getFirst();
                     player.getInventory().setItem(0, new ItemStack(from));
                     player.getInventory().setItem(1, new ItemStack(to));
-                    player.getInventory().setSelectedSlot(0);
+                    selectSlot(player, 0);
                 });
         context.waitFor(client -> client.player != null && client.player.getMainHandItem().is(from));
         context.waitTicks(COOLDOWN_SETTLE_TICKS);
         server.runOnServer(
-                current -> {
-                    current.getPlayerList().getPlayers().getFirst().getInventory().setSelectedSlot(1);
-                });
+                current -> selectSlot(current.getPlayerList().getPlayers().getFirst(), 1));
         List<Float> charges = new ArrayList<>();
         List<Float> swapScales = new ArrayList<>();
         context.waitFor(client -> client.player.getMainHandItem().is(to));
@@ -209,6 +208,13 @@ public final class AcceleratedDamageCooldownBarClientGameTest implements FabricC
         }
         System.out.println(
                 "AD_COOLDOWNBAR switch " + from + "->" + to + " charges=" + charges + " swapScales=" + swapScales);
+    }
+
+    /// The client learns the selected slot only from this packet, so a slot chosen on the server
+    /// alone leaves the client holding the old item.
+    private static void selectSlot(ServerPlayer player, int slot) {
+        player.getInventory().setSelectedSlot(slot);
+        player.connection.send(new ClientboundSetHeldSlotPacket(slot));
     }
 
     private static void require(boolean condition, Supplier<String> message) {

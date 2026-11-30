@@ -7,6 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
+import net.minecraft.world.level.gamerules.GameRules;
 
 /**
  * Gives a player ten times its vanilla {@code ATTACK_SPEED} while {@code faster_effect_ticking} is
@@ -23,6 +25,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
  * <p>The modifier is transient, so no player data holds it and {@code ServerPlayer.restoreFrom}
  * does not copy it onto a respawned player ({@code ServerPlayer.java:1606-1608}); that player's
  * first tick adds it again.
+ *
+ * <p>While {@code disable_attack_cooldown} is on, a second modifier raises it to the attribute's
+ * maximum. The server never reads the value for a rule-on attack: its only readers are {@code
+ * Player#getCurrentItemAttackStrengthDelay} through {@code getAttackStrengthScale} and {@code
+ * cannotAttackWithItem} ({@code Player.java:1799-1814}, 26.3), and {@code PlayerMixin} answers both
+ * before they read it. A vanilla client has no such override, so it computes a delay of a fraction
+ * of a tick and keeps its attack indicator full and its hand raised.
  */
 public final class AttackSpeedSync {
     private static final Identifier MODIFIER_ID =
@@ -42,14 +51,39 @@ public final class AttackSpeedSync {
                     VirtualTime.ACCELERATION - 1.0,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
+    private static final Identifier NO_COOLDOWN_MODIFIER_ID =
+            Identifier.fromNamespaceAndPath(
+                    AcceleratedDamage.MOD_ID, "disable_attack_cooldown_attack_speed");
+
+    // The client's charge is (ticks since the swing + partial tick) / delay, clamped to 1
+    // (Player.java:1810, 26.3), and the crosshair and hotbar indicators read it at partial tick 0
+    // (Hud.java:449, :610). A swing resets the ticker to 0 in the key handler, which runs before the
+    // player's tick adds 1 (Minecraft.java:1789, :1800), so a delay of at most one tick draws a full
+    // bar on every frame. The formula adds every ADD_VALUE modifier first and clamps only the final
+    // result (AttributeInstance.java:148-165, 26.3), so the attribute's own maximum outweighs a
+    // weapon's negative modifier (the mace's -3.4, MaceItem.java:42) and the result is that
+    // maximum, 20 / 1024 ticks of delay.
+    // The shared instance keeps the attribute from being marked dirty every tick, as for MODIFIER.
+    private static final AttributeModifier NO_COOLDOWN_MODIFIER =
+            new AttributeModifier(
+                    NO_COOLDOWN_MODIFIER_ID,
+                    ((RangedAttribute) Attributes.ATTACK_SPEED.value()).getMaxValue(),
+                    AttributeModifier.Operation.ADD_VALUE);
+
     private AttackSpeedSync() {}
 
     public static void sync(ServerPlayer player) {
         AttributeInstance attackSpeed = player.getAttribute(Attributes.ATTACK_SPEED);
-        if (player.level().getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING)) {
+        GameRules rules = player.level().getGameRules();
+        if (rules.get(ModGameRules.FASTER_EFFECT_TICKING)) {
             attackSpeed.addOrUpdateTransientModifier(MODIFIER);
         } else {
             attackSpeed.removeModifier(MODIFIER_ID);
+        }
+        if (rules.get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
+            attackSpeed.addOrUpdateTransientModifier(NO_COOLDOWN_MODIFIER);
+        } else {
+            attackSpeed.removeModifier(NO_COOLDOWN_MODIFIER_ID);
         }
     }
 }

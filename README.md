@@ -52,7 +52,7 @@ Use vanilla's gamerule command to query or update a rule:
 | --- | --- |
 | `accelerateddamage:disable_i_frames` | Disables damage invincibility. |
 | `accelerateddamage:faster_effect_ticking` | Runs damage, healing and mob attack timers ten times faster, and gives players ten times their attack speed. |
-| `accelerateddamage:disable_attack_cooldown` | Makes attacks fully charged immediately on the server. |
+| `accelerateddamage:disable_attack_cooldown` | Makes attacks fully charged immediately. Players get the maximum attack speed, so a vanilla client keeps its attack indicator full and its hand raised. |
 | `accelerateddamage:instant_shoot` | Removes bow, crossbow and trident charge time. |
 
 ## Compatibility
