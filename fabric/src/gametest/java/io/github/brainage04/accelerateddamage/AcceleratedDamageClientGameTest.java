@@ -2291,7 +2291,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         // drawn.
         context.waitTicks(MIN_LAST_CAPTION_TICKS);
         closeStage(context, stage, 4);
-        assertInputCount(log, MACE_SWINGS);
+        assertCadence(log, MACE_SWINGS);
     }
 
     /// Eight sword hits, one every five ticks, with the real attack key on a target pinned in
@@ -2658,7 +2658,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             System.out.println(log.describe());
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage, 4);
-            assertInputCount(log, knock.shots());
+            assertCadence(log, knock.shots());
             if (rulesOn) {
                 assertEveryHitLands(log);
             } else {
@@ -2947,7 +2947,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 Math.max(MIN_LAST_CAPTION_TICKS, HALF_TICKS - (log.closeTick - log.openTick)));
         requireLastCaptionShown(stage, log);
         closeStage(context, stage, 4);
-        assertInputCount(log, expectedInputs);
+        assertCadence(log, expectedInputs);
         if (rulesOn) {
             assertEveryHitLands(log);
         } else {
@@ -2955,9 +2955,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// Every attack or shot reached the target. The ticks between them are the stage's R1: it
-    /// declares {@link #SAME_KEY_GAP_TICKS} with {@link ClientGameTestStages#pressCadence}.
-    private static void assertInputCount(HitLog log, int expectedInputs) {
+    /// Every attack or shot reached the server, exactly {@link #SAME_KEY_GAP_TICKS} ticks after the
+    /// one before. R1 checks the press that began each one ({@link ClientGameTestStages#pressCadence}),
+    /// and this checks the arrows and hits themselves: a bow or trident arrow loads at the release, so
+    /// its arrival is not the press's, and only the gaps between arrivals are checked.
+    private static void assertCadence(HitLog log, int expectedInputs) {
         if (log.inputTicks.size() != expectedInputs) {
             throw new AssertionError(
                     "Expected "
@@ -2966,6 +2968,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + log.stage
                             + ", the server saw "
                             + log.inputTicks.size()
+                            + ": "
+                            + log.describe());
+        }
+        if (log.minGap() != SAME_KEY_GAP_TICKS || log.maxGap() != SAME_KEY_GAP_TICKS) {
+            throw new AssertionError(
+                    "Expected presses of one key to reach the server exactly "
+                            + SAME_KEY_GAP_TICKS
+                            + " ticks apart in "
+                            + log.stage
+                            + ", the gaps ran from "
+                            + log.minGap()
+                            + " to "
+                            + log.maxGap()
                             + ": "
                             + log.describe());
         }
