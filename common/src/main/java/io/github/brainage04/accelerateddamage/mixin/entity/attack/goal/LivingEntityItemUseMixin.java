@@ -28,8 +28,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  *
  * <p>The mod is server-side, so the client keeps counting vanilla ticks: the first-person trident
  * pull-back ({@code FirstPersonHandsAndItemsRenderer.java:504-515}) and the spear's arm animation
- * ({@code SpearAnimations.java:34-36}) play at vanilla speed, while the server throws the trident
- * when it receives the release and ends the spear's charge a tenth as late.
+ * ({@code SpearAnimations.java:34-36}) play at vanilla speed. The server throws the trident when it
+ * receives the release. A spear's damage window ends a tenth as late, but a player's use of the
+ * spear goes on until release, as in vanilla ({@code Item.java:325-330}: 72000 ticks); only a mob
+ * stops its charge, through the engagement count of its goal or behaviour ({@link
+ * SpearUseGoalMixin}, {@code SpearAttackMixin}).
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityItemUseMixin {
@@ -51,8 +54,8 @@ public abstract class LivingEntityItemUseMixin {
                             target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I",
                             opcode = Opcodes.GETFIELD))
     private int acceleratedDamage$useWeaponFaster(LivingEntity self) {
-        if (!acceleratedDamage$isWeaponTimer(this.useItem, self)
-                || !VirtualTime.isEnabled(self.level())) {
+        if (!VirtualTime.isEnabled(self.level())
+                || !acceleratedDamage$isWeaponTimer(this.useItem, self)) {
             return this.useItemRemaining;
         }
         return this.useItemRemaining > 0
@@ -60,12 +63,20 @@ public abstract class LivingEntityItemUseMixin {
                 : this.useItemRemaining - VirtualTime.LAST_OFFSET;
     }
 
+    /**
+     * A kinetic item is a weapon's timer only when its use is the spear's. Vanilla gives a
+     * consumable's use and a blocking item's use precedence over the kinetic one ({@code
+     * Item.java:204-220}, {@code :325-330}), so an item that carries both keeps eating, drinking or
+     * blocking at vanilla speed.
+     */
     @Unique
     private static boolean acceleratedDamage$isWeaponTimer(ItemStack stack, LivingEntity user) {
         if (stack.getItem() instanceof TridentItem) {
             return EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
         }
         return stack.getItem() instanceof ProjectileWeaponItem
-                || stack.has(DataComponents.KINETIC_WEAPON);
+                || stack.has(DataComponents.KINETIC_WEAPON)
+                        && !stack.has(DataComponents.CONSUMABLE)
+                        && !stack.has(DataComponents.BLOCKS_ATTACKS);
     }
 }

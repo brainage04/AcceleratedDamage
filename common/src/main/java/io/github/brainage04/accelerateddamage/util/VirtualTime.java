@@ -33,11 +33,14 @@ public final class VirtualTime {
     }
 
     /**
-     * A vanilla duration counted in the ticks of an entity's own timer, as the compressed timeline
-     * runs it: a tenth of it, never under one tick.
+     * Server ticks a mob must keep using an item for the item's use countdown, advanced {@link
+     * #ACCELERATION} ticks per server tick, to pass {@code vanillaTicks} of use. The first use tick
+     * of an item sees 0 ticks elapsed ({@code LivingEntity.updateUsingItem} passes the countdown
+     * before it decrements), so the count is one tick longer than a tenth. A zero duration stays
+     * zero.
      */
-    public static int compress(int vanillaTicks) {
-        return Math.max(1, vanillaTicks / ACCELERATION);
+    public static int serverTicksToUse(int vanillaTicks) {
+        return vanillaTicks <= 0 ? 0 : Math.ceilDiv(vanillaTicks, ACCELERATION) + 1;
     }
 
     public static int enter(int offset) {
