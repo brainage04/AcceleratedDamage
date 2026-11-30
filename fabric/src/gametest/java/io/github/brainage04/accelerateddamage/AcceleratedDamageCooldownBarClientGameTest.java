@@ -10,7 +10,6 @@ import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -32,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 /// crosshair indicator draws, {@code Hud.java:449}, and {@code getItemSwapScale}, which is what the
 /// first-person hand's height follows, {@code FirstPersonHandsAndItems.java:44}), after a swing
 /// made with the real attack key. The mod does nothing on the client: its player rules test for a
-/// {@link ServerLevel}, and the client player's level is a {@link ClientLevel}.
+/// {@link ServerLevel}, and the client player's level is a {@code ClientLevel}.
 public final class AcceleratedDamageCooldownBarClientGameTest implements FabricClientGameTest {
     /// A weapon the vanilla cooldown makes the player wait for (12.5 ticks for the sword, 33 for
     /// the mace), long enough that a swing with the rule off leaves the indicator visibly
