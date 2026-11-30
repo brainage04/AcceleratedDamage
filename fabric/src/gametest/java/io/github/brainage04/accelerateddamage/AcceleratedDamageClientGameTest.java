@@ -398,9 +398,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// A filmed half lasts about two seconds.
     private static final int HALF_TICKS = 40;
 
-    /// A filmed half: it runs at least {@link #HALF_TICKS} ticks, and its caption is the hit counter, so
-    /// it changes while the half runs.
-    private static final StageOptions HALF_STAGE = StageOptions.atLeast(HALF_TICKS).withLiveCaption();
+    /// A filmed half: it runs at least {@link #HALF_TICKS} ticks, and its caption is the hit
+    /// counter, so it changes while the half runs.
+    private static final StageOptions HALF_STAGE =
+            StageOptions.atLeast(HALF_TICKS).withLiveCaption();
 
     /// A stage whose caption is a running number, such as how far a target has been pushed.
     private static final StageOptions LIVE_STAGE = StageOptions.DEFAULT.withLiveCaption();
@@ -2597,8 +2598,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             // The crosshair is picked once a frame, so it must see the target in place before an
             // attack key goes down.
             context.waitTicks(SCENE_SETTLE_TICKS);
-            openStage(
-                    context, stage, LIVE_STAGE, caption.counter(pushLine(0.0)), caption.words());
+            openStage(context, stage, LIVE_STAGE, caption.counter(pushLine(0.0)), caption.words());
             ClientGameTestStages.pressCadence(context, knock.key(), SAME_KEY_GAP_TICKS);
             openHitLog(
                     server,
