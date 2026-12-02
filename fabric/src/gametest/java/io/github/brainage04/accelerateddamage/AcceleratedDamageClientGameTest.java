@@ -4548,8 +4548,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + ", maxZ was "
                                 + maxZ);
             }
-            // The captions say each spin hit lands in full: one logged hit per launch, each taking
-            // the whole offered amount off the unarmoured dummy.
             boolean everyHitInFull =
                     log.hits.size() == RIPTIDE_LAUNCHES
                             && log.hits.stream()
