@@ -518,12 +518,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final double MACE_SMASH_STAND_Z = 3.3;
     private static final double MACE_SMASH_DROP_HEIGHT = 6.0;
-    /// Wind Burst I's bounce lasts about 30 ticks from a smash back to the same height, which
-    /// fills 91% of the mace's 33.3-tick vanilla bar, over the 90% a critical hit needs ({@code
+
+    /// Wind Burst I's bounce lasts about 30 ticks from a smash back to the same height, which fills
+    /// 91% of the mace's 33.3-tick vanilla bar, over the 90% a critical hit needs ({@code
     /// Player.java:951,961} in the 26.3 sources), so smashes at equal heights crit in both halves.
     /// Smash 1 lands low and smash 2 as soon as the target is in reach on the way down, which
     /// shortens the gap below 30 ticks so the vanilla half's smash 2 misses the critical hit.
     private static final double MACE_SMASH_FIRST_TRIGGER_HEIGHT = 1.9;
+
     private static final int MACE_SMASH_COUNT = 2;
     private static final int MACE_SMASH_WAIT_TICKS = 60;
     private static final int MACE_SMASH_TAIL_TICKS = 10;
@@ -2712,10 +2714,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
         // The stage before leaves faster_effect_ticking on, and its tenfold attack speed
         // (AttackSpeedSync) fills the bar at once. The vanilla half turns it off, and the charge
-        // then falls back to the ticks since the mace arrived over its 33.3-tick delay, so the first
-        // Breach hit landed at about a third of its charge. The rules go off first, and the wait
-        // lasts until both sides use the vanilla delay and have a full bar: the client's attribute
-        // arrives a tick after the rule changes, so its old full bar would end the wait at once.
+        // then falls back to the ticks since the mace arrived over its 33.3-tick delay, so the
+        // first Breach hit landed at about a third of its charge. The rules go off first, and the
+        // wait lasts until both sides use the vanilla delay and have a full bar: the client's
+        // attribute arrives a tick after the rule changes, so its old full bar would end the wait
+        // at once.
         server.runOnServer(
                 current -> {
                     setDamageRules(current, false, false);
@@ -3454,8 +3457,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     float serverCharge =
                             server.computeOnServer(
                                     current ->
-                                            player(current, playerId)
-                                                    .getAttackStrengthScale(0.5F));
+                                            player(current, playerId).getAttackStrengthScale(0.5F));
                     System.out.println(
                             "AD_MACE_SMASH_INPUT "
                                     + stage
@@ -3989,8 +3991,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         player.connection.send(new ClientboundSetHeldSlotPacket(0));
                     });
             context.waitFor(
-                    client ->
-                            sameWeapon(client.player.getMainHandItem(), loyaltyTemplate),
+                    client -> sameWeapon(client.player.getMainHandItem(), loyaltyTemplate),
                     INPUT_WAIT_TICKS);
             openStage(
                     context,
@@ -4355,8 +4356,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 // next to the dummy.
                 Vec3 eye = context.computeOnClient(client -> client.player.getEyePosition());
                 aimClientAt(
-                        context,
-                        eye.add(RIPTIDE_TARGET.subtract(RIPTIDE_STAND).multiply(1, 0, 1)));
+                        context, eye.add(RIPTIDE_TARGET.subtract(RIPTIDE_STAND).multiply(1, 0, 1)));
                 try {
                     context.waitFor(
                             client ->
@@ -4747,8 +4747,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     /// Whether the client's stack is the server-built weapon. {@code isSameItemSameComponents}
-    /// never matches an enchanted stack across the two sides: the client's enchantments are
-    /// holders from its own registry and the server's template holds the server's, and {@code
+    /// never matches an enchanted stack across the two sides: the client's enchantments are holders
+    /// from its own registry and the server's template holds the server's, and {@code
     /// Holder.Reference} keeps identity equality ({@code Holder.java:134} in the 26.3 sources). So
     /// enchantments are compared by key and level.
     private static boolean sameWeapon(ItemStack held, ItemStack expected) {
@@ -4984,8 +4984,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// With the rules off, only a hit outside vanilla's damage cooldown lands in full. A hit inside
     /// it deals at most what its amount exceeds the window's largest amount so far by
     /// (LivingEntity.java:1219-1226 in the 26.3 sources), so it never lands in full, and a stronger
-    /// later hit, such as a full-power arrow after a weak one, still deals the difference. Whether a
-    /// hit is inside comes from the target's own cooldown when it arrives: a window opened before
+    /// later hit, such as a full-power arrow after a weak one, still deals the difference. Whether
+    /// a hit is inside comes from the target's own cooldown when it arrives: a window opened before
     /// the log (rehearsal r17's first bow-off arrow) has no logged opener, so only the strict bound
     /// applies until the next window opens.
     private static void assertVanillaWindows(HitLog log) {
