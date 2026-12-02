@@ -13,7 +13,9 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestRecordingHud;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import io.github.brainage04.minecraftmodconventions.EnchantmentCoverage;
 import io.github.brainage04.minecraftmodconventions.PerformanceOverlayPlacement;
+import io.github.brainage04.minecraftmodconventions.SceneGridCheck;
 import io.github.brainage04.minecraftmodconventions.StageOptions;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
@@ -50,6 +52,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -79,12 +82,15 @@ import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -100,6 +106,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -107,18 +114,23 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MaceItem;
+import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
@@ -333,8 +345,48 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final Vec3 RANGE_STAND = new Vec3(RANGE_X, ARENA_Y, 0.5);
     private static final Vec3 RANGE_TARGET = new Vec3(RANGE_X, ARENA_Y, 4.5);
     private static final Vec3 FIREWORK_TARGET = new Vec3(RANGE_X, ARENA_Y, 8.5);
-    private static final Vec3 EFFECTS_STAND = new Vec3(0.0, ARENA_Y, -2.5);
+    private static final Vec3 LOYALTY_STAND = new Vec3(RANGE_X, ARENA_Y, 2.0);
+
+    /// Elevated camera stand overlooking the 2x4 effects grid so every target and name tag in the
+    /// back row sits cleanly above the front row.
+    private static final int EFFECTS_STAND_BLOCK_X = 0;
+
+    private static final int EFFECTS_STAND_BLOCK_Z = -4;
+    private static final int EFFECTS_STAND_HEIGHT = 5;
+    private static final Vec3 EFFECTS_STAND =
+            new Vec3(
+                    EFFECTS_STAND_BLOCK_X + 0.5,
+                    ARENA_Y + EFFECTS_STAND_HEIGHT,
+                    EFFECTS_STAND_BLOCK_Z + 0.5);
+    private static final Vec3 EFFECTS_VIEW = new Vec3(0.5, ARENA_Y + 0.6, -12.5);
+    private static final int EFFECT_GRID_ROWS = 2;
+    private static final int EFFECT_GRID_COLUMNS = 4;
+    private static final int EFFECT_GRID_FIRST_COL_X = -6;
+    private static final int EFFECT_GRID_COL_STEP = 4;
+    private static final int EFFECT_GRID_FRONT_ROW_Z = -11;
+    private static final int EFFECT_GRID_ROW_STEP = 4;
+    private static final int EFFECT_CELL_HALF_SIZE = 1;
+    private static final double EFFECT_GRID_TOLERANCE = 0.05;
+
+    /// Top of a cactus's collision box ({@code CactusBlock.java:28} in 26.3: {@code
+    /// Block.column(14.0, 0.0, 15.0)}): standing at this height keeps the dummy centred on its grid
+    /// cell while triggering {@code CactusBlock#entityInside} every tick.
+    private static final double CACTUS_COLLISION_HEIGHT = 15.0 / 16.0;
+
+    private static final int HUNGER_GRID_ROWS = 1;
+    private static final int HUNGER_GRID_COLUMNS = 4;
     private static final Vec3 HUNGER_STAND = new Vec3(0.0, ARENA_Y, -34.5);
+
+    /// Shallow recessed water trough for Riptide, east of the splash pillar and clear of the
+    /// knockback lane. Feet sit in water at {@code ARENA_Y - 1} while eyes stay above the surface.
+    private static final int RIPTIDE_CENTER_X = 20;
+
+    private static final int RIPTIDE_POOL_HALF_WIDTH = 1;
+    private static final int RIPTIDE_POOL_START_Z = 0;
+    private static final int RIPTIDE_POOL_END_Z = 8;
+    private static final int RIPTIDE_APRON_MARGIN = 2;
+    private static final Vec3 RIPTIDE_STAND = new Vec3(RIPTIDE_CENTER_X + 0.5, ARENA_Y - 1, 1.5);
+    private static final Vec3 RIPTIDE_TARGET = new Vec3(RIPTIDE_CENTER_X + 0.5, ARENA_Y - 1, 5.5);
 
     /// The knockback lane: a floor of one-block white and black bands along +Z, east of the splash
     /// pillar, with the player at its start and a target {@code distance} blocks in front.
@@ -443,10 +495,76 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// only deals what exceeds the last one (LivingEntity.java:1219-1232 in the 26.3 sources).
     private static final int VANILLA_WINDOW_TICKS = 10;
 
+    /// Float slack when comparing a health drop with the damage amount that caused it.
+    private static final float HIT_DAMAGE_EPSILON = 0.001F;
+
     private static final int MELEE_HITS = 8;
 
-    /// Mace swings in a cooldown stage: forty ticks, two seconds at the game's 20 ticks a second.
+    /// Mace swings in a Breach stage: forty ticks, two seconds at the game's 20 ticks a second.
     private static final int MACE_SWINGS = 8;
+
+    private static final int MACE_BREACH_LEVEL = 4;
+    private static final int MACE_DENSITY_LEVEL = 5;
+
+    /// Wind Burst I ({@code knockbackMultiplier = 1.2F}, {@code Enchantments.java:1220} in 26.3)
+    /// bounces for ~27 ticks, shorter than the mace's 33.3-tick vanilla cooldown ({@code
+    /// MaceItem.java:42}), so vanilla's follow-up smash loses the 1.5x critical hit ({@code
+    /// Player.java:951, 961}) while {@code faster_effect_ticking} keeps it.
+    private static final int MACE_WIND_BURST_LEVEL = 1;
+
+    /// Unenchanted mace deals 1.56 against full diamond armour (20 armour, 8 toughness, {@code
+    /// CombatRules.java:16-32}); Breach IV deals 5.16.
+    private static final float MACE_BREACH_MIN_FIRST_HIT = 4.0F;
+
+    private static final double MACE_SMASH_STAND_Z = 3.3;
+    private static final double MACE_SMASH_DROP_HEIGHT = 6.0;
+    /// Wind Burst I's bounce lasts about 30 ticks from a smash back to the same height, which
+    /// fills 91% of the mace's 33.3-tick vanilla bar, over the 90% a critical hit needs ({@code
+    /// Player.java:951,961} in the 26.3 sources), so smashes at equal heights crit in both halves.
+    /// Smash 1 lands low and smash 2 as soon as the target is in reach on the way down, which
+    /// shortens the gap below 30 ticks so the vanilla half's smash 2 misses the critical hit.
+    private static final double MACE_SMASH_FIRST_TRIGGER_HEIGHT = 1.9;
+    private static final int MACE_SMASH_COUNT = 2;
+    private static final int MACE_SMASH_WAIT_TICKS = 60;
+    private static final int MACE_SMASH_TAIL_TICKS = 10;
+    private static final int MACE_COOLDOWN_FILL_TIMEOUT_TICKS = 45;
+    private static final float MACE_SMASH_MIN_FIRST_DAMAGE = 35.0F;
+    private static final double MACE_WIND_BURST_MIN_APEX = ARENA_Y + 6.0;
+    private static final float MACE_SMASH_MIN_MOD_GAIN = 10.0F;
+
+    private static final int TRIDENT_IMPALING_LEVEL = 5;
+    private static final int TRIDENT_LOYALTY_LEVEL = 3;
+    private static final int TRIDENT_CHANNELING_LEVEL = 1;
+    private static final int TRIDENT_RIPTIDE_LEVEL = 3;
+
+    /// Impaling V adds 12.5 damage to the trident's 8.0 base against aquatic mobs ({@code
+    /// Enchantments.java:970}, {@code ThrownTrident.java:122-126}).
+    private static final float IMPALING_MIN_HIT_DAMAGE = 20.0F;
+
+    private static final int LOYALTY_THROWS = 6;
+    private static final float CHANNELING_TARGET_HEALTH = 500.0F;
+    private static final int WEATHER_DURATION_TICKS = 6000;
+    private static final int WEATHER_SETTLE_TICKS = 4;
+    private static final int FIRE_CLEAR_RADIUS = 3;
+    private static final int CHANNELING_BOLT_WAIT_TICKS = 12;
+
+    /// One tick past {@code TridentItem.THROW_THRESHOLD_TIME} (10, {@code TridentItem.java:32, 65})
+    /// so both client and server agree the Riptide hold reached the threshold.
+    private static final int RIPTIDE_HOLD_TICKS = TridentItem.THROW_THRESHOLD_TIME + 1;
+
+    private static final int RIPTIDE_LAUNCHES = 2;
+    private static final int RIPTIDE_HIT_WAIT_TICKS = 25;
+    private static final int RIPTIDE_CHARGE_WAIT_TICKS = 40;
+    private static final double RIPTIDE_MIN_TRAVEL_BLOCKS = 1.5;
+
+    private static final List<ResourceKey<Enchantment>> MACE_SHOWN_ENCHANTMENTS =
+            List.of(Enchantments.BREACH, Enchantments.DENSITY, Enchantments.WIND_BURST);
+    private static final List<ResourceKey<Enchantment>> TRIDENT_SHOWN_ENCHANTMENTS =
+            List.of(
+                    Enchantments.IMPALING,
+                    Enchantments.LOYALTY,
+                    Enchantments.CHANNELING,
+                    Enchantments.RIPTIDE);
 
     private static final int BOW_SHOTS = 8;
 
@@ -659,15 +777,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// One hit that reached the target: the game tick, and the target's health before the hit and
-    /// before whatever reached it next.
+    /// One hit that reached the target: the game tick, the damage amount the game offered before
+    /// the cooldown and armour, whether it arrived inside the target's damage cooldown, and the
+    /// target's health before the hit and before whatever reached it next.
     private static final class Hit {
         private final int tick;
+        private final float amount;
+        private final boolean inCooldown;
         private final float before;
         private float after;
 
-        private Hit(int tick, float before) {
+        private Hit(int tick, float amount, boolean inCooldown, float before) {
             this.tick = tick;
+            this.amount = amount;
+            this.inCooldown = inCooldown;
             this.before = before;
             this.after = before;
         }
@@ -686,12 +809,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final int openTick;
         private final List<Integer> inputTicks = new ArrayList<>();
         private final List<Hit> hits = new ArrayList<>();
+        private final List<Hit> tridentHits = new ArrayList<>();
         private int closeTick;
         private float finalHealth;
         private final boolean thorns;
         private int thornsHits;
         private float thornsDamage;
         private int misdirectedShots;
+        private int lightningBolts;
 
         private HitLog(String stage, int playerId, int targetId, int openTick, boolean thorns) {
             this.stage = stage;
@@ -701,9 +826,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             this.thorns = thorns;
         }
 
-        private void hit(int tick, float health) {
+        private void hit(
+                int tick, float amount, boolean inCooldown, float health, boolean trident) {
             finishLastHit(health);
-            hits.add(new Hit(tick, health));
+            Hit record = new Hit(tick, amount, inCooldown, health);
+            hits.add(record);
+            if (trident) {
+                tridentHits.add(record);
+            }
         }
 
         private void close(int tick, float health) {
@@ -769,7 +899,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         .append(':')
                         .append(health(hit.before))
                         .append('>')
-                        .append(health(hit.after));
+                        .append(health(hit.after))
+                        .append(" of ")
+                        .append(health(hit.amount))
+                        .append(hit.inCooldown ? " in cooldown" : "");
             }
             return line.append(']').toString();
         }
@@ -798,6 +931,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             String subject,
             Vec3 stand,
             Vec3 view,
+            int gridRows,
+            int gridColumns,
             List<String> names,
             int titleNames,
             Map<String, Optional<Holder<MobEffect>>> healers,
@@ -905,28 +1040,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 rocket,
                                 true,
                                 null);
-                        IntFunction<ItemStack> trident = slot -> new ItemStack(Items.TRIDENT);
-                        recordLoadedHotbar(
-                                context,
-                                server,
-                                playerId,
-                                "trident",
-                                "Trident",
-                                "Vanilla behaviour (follow-up throws do almost nothing)",
-                                "Every throw does its full damage",
-                                "TridentDummy",
-                                RANGE_TARGET,
-                                RANGE_STAND,
-                                AcceleratedDamageClientGameTest::chest,
-                                trident,
-                                true,
-                                hotbarKnock(
-                                        "trident",
-                                        "Trident",
-                                        "trident",
-                                        "TridentDummy",
-                                        RANGE_KNOCK_DISTANCE,
-                                        trident));
+                        recordTrident(context, server, playerId);
                         requireSpearGate(context, server, playerId);
                         recordEffectScene(context, server, playerId, effectsScene(), 0);
                         // Aimed at the target's eyes, the throw's lift of 20 degrees above the
@@ -984,7 +1098,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static void preloadArena(
             ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
         List<Vec3> viewpoints =
-                List.of(EFFECTS_STAND, SPLASH_STAND, HUNGER_STAND, RANGE_STAND, KNOCK_STAND);
+                List.of(
+                        EFFECTS_STAND,
+                        SPLASH_STAND,
+                        HUNGER_STAND,
+                        RANGE_STAND,
+                        RIPTIDE_STAND,
+                        KNOCK_STAND);
         for (Vec3 viewpoint : viewpoints) {
             server.runOnServer(
                     current ->
@@ -1032,8 +1152,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ServerEntityEvents.ENTITY_LOAD.register(
                 (entity, level) -> {
                     HitLog log = hitLog;
-                    if (log != null
-                            && entity instanceof Projectile projectile
+                    if (log == null) {
+                        return;
+                    }
+                    if (entity instanceof LightningBolt) {
+                        log.lightningBolts++;
+                        return;
+                    }
+                    if (entity instanceof Projectile projectile
                             && projectile.getOwner() != null
                             && projectile.getOwner().getId() == log.playerId) {
                         log.inputTicks.add(serverTick);
@@ -1057,7 +1183,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             entity.level().getRandom().setSeed(THORNS_SEED);
                             attacker.getRandom().setSeed(THORNS_SEED);
                         }
-                        log.hit(serverTick, entity.getHealth());
+                        log.hit(
+                                serverTick,
+                                amount,
+                                entity.damageCooldownTime > VANILLA_WINDOW_TICKS
+                                        && !source.is(DamageTypeTags.BYPASSES_COOLDOWN),
+                                entity.getHealth(),
+                                source.is(DamageTypes.TRIDENT));
                     } else if (log.thorns
                             && entity.getId() == log.playerId
                             && source.is(DamageTypes.THORNS)) {
@@ -1579,10 +1711,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     String.format(
                             Locale.ROOT,
                             "entities and particles cover %.0f%% of the frame from the camera at"
-                                    + " %s, largest item %s",
+                                    + " %s looking %s, largest item %s; the player is at %s in pose"
+                                    + " %s with pitch %.1f",
                             covered * 100.0,
                             eye,
-                            largestItem);
+                            ahead,
+                            largestItem,
+                            client.player == null ? null : client.player.position(),
+                            client.player == null ? null : client.player.getPose(),
+                            client.player == null ? 0.0F : client.player.getXRot());
         }
     }
 
@@ -2159,7 +2296,25 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Builds the whole showcase arena, every scenario's cells included. It runs before the client
     /// joins, so the film starts on a finished set and no scenario builds anything on camera.
+    /// Preflight checks on weapon-enchantment coverage and the effects grid run here too so a
+    /// missing enchantment or crooked layout fails before recording starts.
     private static void buildArena(MinecraftServer server) {
+        EnchantmentCoverage.requireCovered(
+                "showcase.mace",
+                server.registryAccess(),
+                ItemTags.MACE_ENCHANTABLE,
+                MACE_SHOWN_ENCHANTMENTS);
+        EnchantmentCoverage.requireCovered(
+                "showcase.trident",
+                server.registryAccess(),
+                ItemTags.TRIDENT_ENCHANTABLE,
+                TRIDENT_SHOWN_ENCHANTMENTS);
+        SceneGridCheck.requireRegularGrid(
+                "showcase.effects",
+                effectGridCenters(),
+                EFFECT_GRID_ROWS,
+                EFFECT_GRID_COLUMNS,
+                EFFECT_GRID_TOLERANCE);
         ServerLevel level = server.overworld();
         restoreRules(server);
         // Every target is a player, and a server whose PvP game rule is off rejects all
@@ -2220,23 +2375,39 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     Mth.floor(SPLASH_STAND.z),
                     Blocks.STONE_BRICKS);
         }
-        // The drowning target's tank: two blocks of water, so its eyes are under the surface, in
-        // a glass ring that holds the water in.
-        for (int y = ARENA_Y; y <= ARENA_Y + 1; y++) {
-            setBlock(level, -2, y, -18, Blocks.WATER);
-            setBlock(level, -3, y, -18, Blocks.GLASS);
-            setBlock(level, -1, y, -18, Blocks.GLASS);
-            setBlock(level, -2, y, -17, Blocks.GLASS);
-            setBlock(level, -2, y, -19, Blocks.GLASS);
+        // The elevated camera pillar overlooking the 2x4 effects grid.
+        for (int y = ARENA_Y; y < ARENA_Y + EFFECTS_STAND_HEIGHT; y++) {
+            setBlock(level, EFFECTS_STAND_BLOCK_X, y, EFFECTS_STAND_BLOCK_Z, Blocks.STONE_BRICKS);
+        }
+        // The Riptide shallow water trough: stone apron flush with the arena floor and a 1-block
+        // deep recessed water channel so the player's feet sit in water while eyes stay in air.
+        for (int x = RIPTIDE_CENTER_X - RIPTIDE_POOL_HALF_WIDTH - RIPTIDE_APRON_MARGIN;
+                x <= RIPTIDE_CENTER_X + RIPTIDE_POOL_HALF_WIDTH + RIPTIDE_APRON_MARGIN;
+                x++) {
+            for (int z = RIPTIDE_POOL_START_Z - RIPTIDE_APRON_MARGIN;
+                    z <= RIPTIDE_POOL_END_Z + RIPTIDE_APRON_MARGIN;
+                    z++) {
+                setBlock(level, x, ARENA_Y - 1, z, (z & 1) == 0 ? Blocks.STONE : Blocks.DEEPSLATE);
+            }
+        }
+        for (int x = RIPTIDE_CENTER_X - RIPTIDE_POOL_HALF_WIDTH;
+                x <= RIPTIDE_CENTER_X + RIPTIDE_POOL_HALF_WIDTH;
+                x++) {
+            for (int z = RIPTIDE_POOL_START_Z; z <= RIPTIDE_POOL_END_Z; z++) {
+                setBlock(level, x, ARENA_Y - 2, z, Blocks.STONE);
+                setBlock(level, x, ARENA_Y - 1, z, Blocks.WATER);
+            }
         }
 
-        plainCell(level, -5, -8);
-        lavaCell(level, -2, -8);
-        plainCell(level, 1, -8);
-        plainCell(level, 4, -8);
-        snowCell(level, -7, -13);
-        cactusCell(level, 0, -13);
-        plainCell(level, 6, -13);
+        // The 2x4 effects grid: uniform 3x3 cell footprints on 4x4 block centres.
+        plainCell(level, effectGridBlockX(0), effectGridBlockZ(0));
+        lavaCell(level, effectGridBlockX(1), effectGridBlockZ(0));
+        plainCell(level, effectGridBlockX(2), effectGridBlockZ(0));
+        plainCell(level, effectGridBlockX(3), effectGridBlockZ(0));
+        snowCell(level, effectGridBlockX(0), effectGridBlockZ(1));
+        cactusCell(level, effectGridBlockX(1), effectGridBlockZ(1));
+        plainCell(level, effectGridBlockX(2), effectGridBlockZ(1));
+        drowningCell(level, effectGridBlockX(3), effectGridBlockZ(1));
         plainCell(level, -5, -40);
         plainCell(level, -2, -40);
         plainCell(level, 1, -40);
@@ -2298,6 +2469,109 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestStages.markStage(id, options);
         ClientGameTestRecorder.showStep(context, id, title, subtitle);
         requireNoEntityFillsTheFrame(id);
+    }
+
+    /// Opens a filmed stage in third-person back view, opting out of the film profile's {@code
+    /// cameraType} before pushing the stage's caption so the cut's first frame is already in third
+    /// person.
+    private static void openThirdPersonStage(
+            ClientGameTestContext context,
+            String id,
+            StageOptions options,
+            String cameraReason,
+            String title,
+            String subtitle) {
+        ClientGameTestCommands.clearChat(context);
+        ClientGameTestStages.markStage(id, options);
+        ClientGameTestStages.allowSetting(context, "cameraType", cameraReason);
+        context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        ClientGameTestRecorder.showStep(context, id, title, subtitle);
+        requireNoEntityFillsTheFrame(id);
+    }
+
+    /// Points the client player directly at {@code point} on the current tick without waiting for
+    /// {@link ClientGameTestPlayerActions#AIM_SETTLE_TICKS}, for tracking a target while falling or
+    /// between Riptide launches.
+    private static void aimClientAt(ClientGameTestContext context, Vec3 point) {
+        context.runOnClient(
+                client -> {
+                    LocalPlayer player = client.player;
+                    if (player == null) {
+                        return;
+                    }
+                    Vec3 eye = player.getEyePosition();
+                    double dx = point.x - eye.x;
+                    double dy = point.y - eye.y;
+                    double dz = point.z - eye.z;
+                    float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+                    float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+                    player.setYRot(yaw);
+                    player.setXRot(pitch);
+                    player.yRotO = yaw;
+                    player.xRotO = pitch;
+                    player.setYHeadRot(yaw);
+                    player.yHeadRotO = yaw;
+                    player.setYBodyRot(yaw);
+                    player.yBodyRotO = yaw;
+                });
+    }
+
+    private static ItemStack enchantedStack(
+            MinecraftServer server,
+            Item item,
+            Map<ResourceKey<Enchantment>, Integer> enchantments) {
+        ItemStack stack = new ItemStack(item);
+        var lookup = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        for (Map.Entry<ResourceKey<Enchantment>, Integer> entry : enchantments.entrySet()) {
+            stack.enchant(lookup.getOrThrow(entry.getKey()), entry.getValue());
+        }
+        return stack;
+    }
+
+    private static void equipDiamondArmor(ServerPlayer target) {
+        target.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        target.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        target.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        target.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+    }
+
+    private static void clearArmor(ServerPlayer target) {
+        target.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        target.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        target.setItemSlot(EquipmentSlot.LEGS, ItemStack.EMPTY);
+        target.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+    }
+
+    private static void setWeather(MinecraftServer server, boolean raining, boolean thundering) {
+        ServerLevel level = server.overworld();
+        if (raining) {
+            server.setWeatherParameters(0, WEATHER_DURATION_TICKS, true, thundering);
+            // ServerLevel ramps rainLevel and thunderLevel by 0.01 per tick
+            // (ServerLevel.java:759-774
+            // in 26.3), while Level#isThundering requires thunderLevel * rainLevel > 0.9
+            // (Level.java:939-940), so set both levels directly for immediate Channeling weather.
+            level.setRainLevel(1.0F);
+            level.setThunderLevel(thundering ? 1.0F : 0.0F);
+        } else {
+            server.setWeatherParameters(WEATHER_DURATION_TICKS, 0, false, false);
+            level.setRainLevel(0.0F);
+            level.setThunderLevel(0.0F);
+        }
+    }
+
+    private static void clearFireAround(ServerLevel level, Vec3 center) {
+        BlockPos origin = BlockPos.containing(center);
+        for (int dx = -FIRE_CLEAR_RADIUS; dx <= FIRE_CLEAR_RADIUS; dx++) {
+            for (int dy = -1; dy <= FIRE_CLEAR_RADIUS; dy++) {
+                for (int dz = -FIRE_CLEAR_RADIUS; dz <= FIRE_CLEAR_RADIUS; dz++) {
+                    BlockPos pos = origin.offset(dx, dy, dz);
+                    if (level.getBlockState(pos).is(Blocks.FIRE)
+                            || level.getBlockState(pos).is(Blocks.SOUL_FIRE)) {
+                        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+        }
     }
 
     private static void closeStage(ClientGameTestContext context, String id, int holdTicks) {
@@ -2403,9 +2677,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return chest(server, targetId).add(0.0, NECK_ABOVE_CHEST, 0.0);
     }
 
-    /// The mace stages: the same swing every {@link #SAME_KEY_GAP_TICKS} ticks with the effect rule
-    /// off, then on. The camera is already on the dummy's neck, as in the sword stages, when the
-    /// scene opens, so the pitch is the same and no stage turns it.
+    /// The mace stages covering every enchantment exclusive to {@code ItemTags.MACE_ENCHANTABLE}:
+    /// first Breach IV against a diamond-armoured dummy (eight swings every five ticks, showing
+    /// both armour bypass and the accelerated attack bar), then Density V plus Wind Burst I in a
+    /// two-smash drop-and-bounce chain where Wind Burst I's bounce is shorter than the mace's
+    /// 33.3-tick vanilla cooldown.
     private static void recordMace(
             ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
         int targetId =
@@ -2413,19 +2689,118 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         current -> {
                             ServerPlayer player = player(current, playerId);
                             player.getInventory().clearContent();
-                            player.getInventory().setItem(0, new ItemStack(Items.MACE));
+                            player.getInventory()
+                                    .setItem(
+                                            0,
+                                            enchantedStack(
+                                                    current,
+                                                    Items.MACE,
+                                                    Map.of(
+                                                            Enchantments.BREACH,
+                                                            MACE_BREACH_LEVEL)));
                             player.getInventory().setSelectedSlot(0);
                             player.connection.send(new ClientboundSetHeldSlotPacket(0));
-                            return placeTarget(
-                                    current, "MeleeDummy", MELEE_TARGET, WEAPON_TARGET_HEALTH);
+                            int id =
+                                    placeTarget(
+                                            current,
+                                            "MeleeDummy",
+                                            MELEE_TARGET,
+                                            WEAPON_TARGET_HEALTH);
+                            equipDiamondArmor(player(current, id));
+                            return id;
                         });
         enterScene(context, server, playerId, MELEE_STAND, neck(server, targetId));
-        // The client's own hand must hold the mace before the attack key sends anything.
-        context.waitFor(client -> client.player.getMainHandItem().is(Items.MACE));
-        cooldownHalf(context, server, playerId, targetId, false);
-        cooldownHalf(context, server, playerId, targetId, true);
+        // The stage before leaves faster_effect_ticking on, and its tenfold attack speed
+        // (AttackSpeedSync) fills the bar at once. The vanilla half turns it off, and the charge
+        // then falls back to the ticks since the mace arrived over its 33.3-tick delay, so the first
+        // Breach hit landed at about a third of its charge. The rules go off first, and the wait
+        // lasts until both sides use the vanilla delay and have a full bar: the client's attribute
+        // arrives a tick after the rule changes, so its old full bar would end the wait at once.
         server.runOnServer(
                 current -> {
+                    setDamageRules(current, false, false);
+                    current.overworld()
+                            .getGameRules()
+                            .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                });
+        context.waitFor(
+                client ->
+                        client.player.getMainHandItem().is(Items.MACE)
+                                && client.player.getCurrentItemAttackStrengthDelay()
+                                        > SAME_KEY_GAP_TICKS
+                                && client.player.getAttackStrengthScale(0.0F) >= 1.0F,
+                MACE_COOLDOWN_FILL_TIMEOUT_TICKS);
+        for (int tick = 0;
+                server.computeOnServer(
+                                current -> player(current, playerId).getAttackStrengthScale(0.5F))
+                        < 1.0F;
+                tick++) {
+            if (tick >= MACE_COOLDOWN_FILL_TIMEOUT_TICKS) {
+                throw new AssertionError(
+                        "Expected the server's mace charge to fill within "
+                                + MACE_COOLDOWN_FILL_TIMEOUT_TICKS
+                                + " ticks before the Breach IV stage");
+            }
+            context.waitTick();
+        }
+        context.waitFor(
+                client ->
+                        client.level.getEntity(targetId) instanceof LivingEntity worn
+                                && worn.getItemBySlot(EquipmentSlot.CHEST)
+                                        .is(Items.DIAMOND_CHESTPLATE),
+                INPUT_WAIT_TICKS);
+        float breachOffDamage = maceBreachHalf(context, server, playerId, targetId, false);
+        float breachOnDamage = maceBreachHalf(context, server, playerId, targetId, true);
+        if (breachOnDamage <= breachOffDamage) {
+            throw new AssertionError(
+                    "Expected Breach IV mace swings to deal more damage with the rules on: "
+                            + breachOffDamage
+                            + " off, "
+                            + breachOnDamage
+                            + " on");
+        }
+        server.runOnServer(
+                current -> {
+                    clearArmor(player(current, targetId));
+                    ServerPlayer player = player(current, playerId);
+                    player.getInventory().clearContent();
+                    player.getInventory()
+                            .setItem(
+                                    0,
+                                    enchantedStack(
+                                            current,
+                                            Items.MACE,
+                                            Map.of(
+                                                    Enchantments.DENSITY,
+                                                    MACE_DENSITY_LEVEL,
+                                                    Enchantments.WIND_BURST,
+                                                    MACE_WIND_BURST_LEVEL)));
+                    player.getInventory().setSelectedSlot(0);
+                    player.connection.send(new ClientboundSetHeldSlotPacket(0));
+                    setDamageRules(current, false, false);
+                    current.overworld()
+                            .getGameRules()
+                            .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                });
+        context.waitFor(
+                client ->
+                        client.level.getEntity(targetId) instanceof LivingEntity bare
+                                && bare.getItemBySlot(EquipmentSlot.CHEST).isEmpty(),
+                INPUT_WAIT_TICKS);
+        float[] smashOff = maceSmashHalf(context, server, playerId, targetId, false);
+        float[] smashOn = maceSmashHalf(context, server, playerId, targetId, true);
+        if (smashOn[1] < smashOff[1] + MACE_SMASH_MIN_MOD_GAIN) {
+            throw new AssertionError(
+                    "Expected the Wind Burst follow-up smash to deal at least "
+                            + MACE_SMASH_MIN_MOD_GAIN
+                            + " more damage with faster_effect_ticking on (full 1.5x crit): off="
+                            + smashOff[1]
+                            + ", on="
+                            + smashOn[1]);
+        }
+        server.runOnServer(
+                current -> {
+                    setDamageRules(current, false, false);
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
@@ -2833,30 +3208,26 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return log.inputTicks.size();
     }
 
-    /// Eight mace swings, one every {@link #SAME_KEY_GAP_TICKS} ticks like every other weapon, with
-    /// the crosshair's attack indicator and the target's health on screen. The indicator is the
-    /// client's own charge scale, which {@code faster_effect_ticking} shortens tenfold through the
-    /// synced attack speed. The mace's vanilla delay is longer than the gap between swings, so with
-    /// the rule off the bar never refills and every swing is weak; with it on the delay is shorter
-    /// than the gap, the bar is full before the next swing and every swing hits in full.
-    /// Invincibility is off in both halves so that every swing counts. The cooldown rule is off in
-    /// both halves, because with it on the server's own {@code getAttackStrengthScale} returns 1.0
-    /// ({@code PlayerMixin.acceleratedDamage$fullyChargeAttacks}) and the client, which never sees
-    /// that override, is left with its own scale.
-    private static void cooldownHalf(
+    /// Eight Breach IV mace swings against a diamond-armoured dummy, one every {@link
+    /// #SAME_KEY_GAP_TICKS} ticks. Breach IV subtracts 0.60 from armour effectiveness ({@code
+    /// Enchantments.java:1197}, {@code CombatRules.java:16-32}), turning a 6.0-damage hit from 1.56
+    /// to 5.16 through full diamond armour, while {@code faster_effect_ticking} shortens the mace's
+    /// 33.3-tick attack delay to 3.3 ticks and {@code disable_i_frames} lets every swing land. The
+    /// cooldown rule stays off so the crosshair attack bar refills visibly.
+    private static float maceBreachHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
             int playerId,
             int targetId,
             boolean rulesOn) {
-        String stage = "showcase.cooldown-" + (rulesOn ? "on" : "off");
+        String stage = "showcase.mace-breach-" + (rulesOn ? "on" : "off");
         Caption caption =
                 halfCaption(
-                        "Mace",
+                        "Mace Breach IV",
                         EFFECT_SPEED,
                         rulesOn,
-                        "Vanilla behaviour (the attack bar refills slowly, so each swing is weak)",
-                        "The attack bar refills almost at once, so each swing hits in full");
+                        "Vanilla behaviour (slow bar, Breach IV cuts diamond armour)",
+                        "Fast bar and no i-frames, every Breach IV hit cuts armour");
         openStage(
                 context,
                 stage,
@@ -2871,14 +3242,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 playerId,
                 targetId,
                 current -> {
-                    setDamageRules(current, true, false);
+                    setDamageRules(current, rulesOn, false);
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, rulesOn, current);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    equipDiamondArmor(player(current, targetId));
                 });
-        // The client resets its own attack-strength ticker on the attack packet, so the indicator
-        // empties on every swing and refills in the gap before the next one.
         float charge = -1.0F;
         float delay = -1.0F;
         for (int swing = 1; swing <= MACE_SWINGS; swing++) {
@@ -2912,9 +3282,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             showHealth(context, server, targetId, stage, caption, "swing " + swing);
         }
         HitLog log = closeHitLog(server);
-        // The delay is the player's own (Player.getCurrentItemAttackStrengthDelay, from the mace's
-        // attack speed in MaceItem.java:42 of the 26.3 sources), and the gap between swings
-        // decides whether the bar can refill.
         if (!rulesOn && delay <= SAME_KEY_GAP_TICKS) {
             throw new AssertionError(
                     "Expected the mace's attack delay with the effect rule off to outlast the "
@@ -2946,11 +3313,240 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + " and its delay "
                             + delay);
         }
-        // The cut keeps a stage up to its end marker, so the last caption needs a few ticks to be
-        // drawn.
+        float firstHitDamage = log.hits.isEmpty() ? 0.0F : log.hits.getFirst().damage();
+        if (firstHitDamage < MACE_BREACH_MIN_FIRST_HIT) {
+            throw new AssertionError(
+                    "Expected Breach IV to punch through diamond armour for at least "
+                            + MACE_BREACH_MIN_FIRST_HIT
+                            + " on the first hit of "
+                            + stage
+                            + ", dealt "
+                            + firstHitDamage);
+        }
         context.waitTicks(MIN_LAST_CAPTION_TICKS);
         closeStage(context, stage, 4);
         assertCadence(log, MACE_SWINGS);
+        if (rulesOn) {
+            assertEveryHitLands(log);
+        } else {
+            assertVanillaWindows(log);
+        }
+        return WEAPON_TARGET_HEALTH - log.finalHealth();
+    }
+
+    /// Two smashes with Density V and Wind Burst I in third-person back view. Smash 1 drops from
+    /// {@link #MACE_SMASH_DROP_HEIGHT} blocks at full charge in both halves, adding Density V's 2.5
+    /// damage per fallen block ({@code Enchantments.java:1180}, {@code MaceItem.java:108}), and
+    /// Wind Burst I launches the player vertically ({@code Enchantments.java:1220}, {@code
+    /// ServerExplosion.java:186-200}) for ~27 ticks. Because 27 ticks is shorter than the mace's
+    /// 33.3-tick vanilla delay ({@code MaceItem.java:42}), vanilla's Smash 2 misses the 1.5x
+    /// critical hit ({@code Player.java:951, 960-964}), while {@code faster_effect_ticking} refills
+    /// the bar in 3.3 ticks and crits on base plus smash plus Density V. Returns {@code [smash1,
+    /// smash2]} damages.
+    private static float[] maceSmashHalf(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            int playerId,
+            int targetId,
+            boolean rulesOn) {
+        String stage = "showcase.mace-smash-" + (rulesOn ? "on" : "off");
+        Caption caption =
+                halfCaption(
+                        "Mace Density V + Wind Burst I",
+                        EFFECT_SPEED,
+                        rulesOn,
+                        "Vanilla behaviour (bounce is faster than cooldown, smash 2 misses crit)",
+                        "Fast cooldown refills mid-bounce, every Density smash crits");
+        Vec3 neckPos = neck(server, targetId);
+        // Wait off-camera until Smash 1 has a full attack bar in both halves, then teleport to the
+        // drop height so both halves fall from the same altitude.
+        server.runOnServer(
+                current -> {
+                    setDamageRules(current, rulesOn, false);
+                    current.overworld()
+                            .getGameRules()
+                            .set(ModGameRules.FASTER_EFFECT_TICKING, rulesOn, current);
+                    resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    healPlayer(current, playerId);
+                    ServerPlayer player = player(current, playerId);
+                    player.setDeltaMovement(Vec3.ZERO);
+                    player.teleportTo(
+                            current.overworld(),
+                            MELEE_STAND.x,
+                            ARENA_Y,
+                            MACE_SMASH_STAND_Z,
+                            Set.of(),
+                            0.0F,
+                            0.0F,
+                            false);
+                });
+        context.waitFor(
+                client ->
+                        client.player != null
+                                && client.player.getMainHandItem().is(Items.MACE)
+                                && client.player.getAttackStrengthScale(0.0F) >= 1.0F,
+                MACE_COOLDOWN_FILL_TIMEOUT_TICKS);
+        server.runOnServer(
+                current -> {
+                    ServerPlayer player = player(current, playerId);
+                    player.setDeltaMovement(Vec3.ZERO);
+                    player.resetFallDistance();
+                    player.teleportTo(
+                            current.overworld(),
+                            MELEE_STAND.x,
+                            ARENA_Y + MACE_SMASH_DROP_HEIGHT,
+                            MACE_SMASH_STAND_Z,
+                            Set.of(),
+                            0.0F,
+                            0.0F,
+                            false);
+                    player.lookAt(EntityAnchorArgument.Anchor.EYES, neckPos);
+                });
+        context.waitTick();
+        aimClientAt(context, neckPos);
+        openThirdPersonStage(
+                context,
+                stage,
+                LIVE_STAGE,
+                "Third-person view shows the Wind Burst launch and smash chain",
+                caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
+                caption.words());
+        openHitLog(server, stage, playerId, targetId, _ -> {});
+        float[] damages = new float[MACE_SMASH_COUNT];
+        double bounceApex = ARENA_Y;
+        for (int smash = 1; smash <= MACE_SMASH_COUNT; smash++) {
+            double phaseApex = smash == 1 ? ARENA_Y + MACE_SMASH_DROP_HEIGHT : ARENA_Y;
+            boolean landed = false;
+            int priorHits = server.computeOnServer(_ -> hitLog.hits.size());
+            for (int tick = 0; tick < MACE_SMASH_WAIT_TICKS; tick++) {
+                aimClientAt(context, neckPos);
+                context.waitTick();
+                double[] state =
+                        context.computeOnClient(
+                                client -> {
+                                    LocalPlayer local = client.player;
+                                    boolean onTarget =
+                                            client.hitResult instanceof EntityHitResult hit
+                                                    && hit.getEntity().getId() == targetId;
+                                    return new double[] {
+                                        local.getY(),
+                                        local.getDeltaMovement().y,
+                                        onTarget ? 1.0 : 0.0
+                                    };
+                                });
+                double y = state[0];
+                double vy = state[1];
+                boolean onTarget = state[2] > 0.5;
+                if (y > phaseApex) {
+                    phaseApex = y;
+                }
+                if (smash == 2 && y > bounceApex) {
+                    bounceApex = y;
+                }
+                double fallDistance =
+                        server.computeOnServer(current -> player(current, playerId).fallDistance);
+                boolean bounced = smash == 1 || phaseApex >= MACE_WIND_BURST_MIN_APEX;
+                if (bounced
+                        && vy < 0.0
+                        && (smash > 1 || y <= ARENA_Y + MACE_SMASH_FIRST_TRIGGER_HEIGHT)
+                        && fallDistance > MaceItem.SMASH_ATTACK_FALL_THRESHOLD
+                        && onTarget) {
+                    float serverCharge =
+                            server.computeOnServer(
+                                    current ->
+                                            player(current, playerId)
+                                                    .getAttackStrengthScale(0.5F));
+                    System.out.println(
+                            "AD_MACE_SMASH_INPUT "
+                                    + stage
+                                    + " smash="
+                                    + smash
+                                    + " y="
+                                    + blocks(y)
+                                    + " fallDistance="
+                                    + blocks(fallDistance)
+                                    + " serverCharge="
+                                    + serverCharge);
+                    ClientGameTestPlayerActions.attackEntity(context, targetId);
+                    for (int wait = 0; wait < INPUT_WAIT_TICKS; wait++) {
+                        context.waitTick();
+                        if (server.computeOnServer(_ -> hitLog.hits.size() > priorHits)) {
+                            break;
+                        }
+                    }
+                    int hitIndex = smash - 1;
+                    damages[hitIndex] =
+                            server.computeOnServer(
+                                    current -> {
+                                        Hit hit = hitLog.hits.get(hitIndex);
+                                        float nowHealth = living(current, targetId).getHealth();
+                                        return hit.before - nowHealth;
+                                    });
+                    showHealth(
+                            context,
+                            server,
+                            targetId,
+                            stage,
+                            caption,
+                            "smash " + smash + " (-" + health(damages[hitIndex]) + ")");
+                    landed = true;
+                    break;
+                }
+            }
+            if (!landed) {
+                throw new AssertionError(
+                        "Expected smash "
+                                + smash
+                                + " to land in "
+                                + stage
+                                + " (phaseApex="
+                                + phaseApex
+                                + ")");
+            }
+        }
+        for (int tick = 0; tick < MACE_SMASH_TAIL_TICKS; tick++) {
+            aimClientAt(context, neckPos);
+            context.waitTick();
+        }
+        HitLog log = closeHitLog(server);
+        System.out.println(
+                "AD_MACE_SMASH "
+                        + stage
+                        + " smash1="
+                        + health(damages[0])
+                        + " smash2="
+                        + health(damages[1])
+                        + " bounceApex="
+                        + blocks(bounceApex));
+        closeStage(context, stage, 4);
+        if (log.hits.size() < MACE_SMASH_COUNT) {
+            throw new AssertionError(
+                    "Expected "
+                            + MACE_SMASH_COUNT
+                            + " smashes in "
+                            + stage
+                            + ", recorded "
+                            + log.hits.size());
+        }
+        if (damages[0] < MACE_SMASH_MIN_FIRST_DAMAGE) {
+            throw new AssertionError(
+                    "Expected Density V smash 1 in "
+                            + stage
+                            + " to deal at least "
+                            + MACE_SMASH_MIN_FIRST_DAMAGE
+                            + ", dealt "
+                            + damages[0]);
+        }
+        if (bounceApex < MACE_WIND_BURST_MIN_APEX) {
+            throw new AssertionError(
+                    "Expected Wind Burst I in "
+                            + stage
+                            + " to launch the player to at least y="
+                            + MACE_WIND_BURST_MIN_APEX
+                            + ", apex was "
+                            + bounceApex);
+        }
+        return damages;
     }
 
     /// Eight sword hits, one every five ticks, with the real attack key on a target pinned in
@@ -3198,6 +3794,655 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             recordKnockback(context, server, playerId, knock);
         }
         firstPersonProjectiles = false;
+    }
+
+    /// Unenchanted trident (plus knockback), then every enchantment exclusive to {@code
+    /// ItemTags.TRIDENT_ENCHANTABLE}: Impaling V against an aquatic mob, Loyalty III returning a
+    /// single trident inside the vanilla i-frame window, Channeling I summoning lightning during a
+    /// thunderstorm, and Riptide III launching through a recessed water pool.
+    private static void recordTrident(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        IntFunction<ItemStack> plain = slot -> new ItemStack(Items.TRIDENT);
+        recordLoadedHotbar(
+                context,
+                server,
+                playerId,
+                "trident",
+                "Trident",
+                "Vanilla behaviour (follow-up throws do almost nothing)",
+                "Every throw does its full damage",
+                "TridentDummy",
+                RANGE_TARGET,
+                RANGE_STAND,
+                AcceleratedDamageClientGameTest::chest,
+                plain,
+                true,
+                hotbarKnock(
+                        "trident",
+                        "Trident",
+                        "trident",
+                        "TridentDummy",
+                        RANGE_KNOCK_DISTANCE,
+                        plain));
+        recordTridentImpaling(context, server, playerId);
+        recordTridentLoyalty(context, server, playerId);
+        recordTridentChanneling(context, server, playerId);
+        recordTridentRiptide(context, server, playerId);
+    }
+
+    /// Impaling V against an aquatic mob ({@code EntityTypes.TURTLE}, in {@code
+    /// EntityTypeTags.SENSITIVE_TO_IMPALING} via {@code EntityTypeTags.AQUATIC}, {@code
+    /// EntityTypeTagsProvider.java:136, 175}). Turtles breathe air, so the target sits on land
+    /// without a tank or drying damage. Each landed throw deals 8.0 + 12.5 = 20.5 damage ({@code
+    /// Enchantments.java:970}, {@code ThrownTrident.java:122-126}).
+    private static void recordTridentImpaling(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        ItemStack impalingTemplate =
+                server.computeOnServer(
+                        current ->
+                                enchantedStack(
+                                        current,
+                                        Items.TRIDENT,
+                                        Map.of(Enchantments.IMPALING, TRIDENT_IMPALING_LEVEL)));
+        IntFunction<ItemStack> weapon = slot -> impalingTemplate.copy();
+        int turtleId =
+                server.computeOnServer(
+                        current -> {
+                            current.overworld()
+                                    .getGameRules()
+                                    .set(ModGameRules.INSTANT_SHOOT, true, current);
+                            fillHotbar(player(current, playerId), weapon);
+                            int id =
+                                    spawnMob(
+                                            current,
+                                            EntityTypes.TURTLE,
+                                            "ImpalingTarget",
+                                            RANGE_TARGET);
+                            LivingEntity turtle = living(current, id);
+                            turtle.getAttribute(Attributes.MAX_HEALTH)
+                                    .setBaseValue(WEAPON_TARGET_HEALTH);
+                            turtle.setHealth(WEAPON_TARGET_HEALTH);
+                            turtle.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1.0);
+                            turtle.setYRot(180.0F);
+                            turtle.setYHeadRot(180.0F);
+                            turtle.setYBodyRot(180.0F);
+                            return id;
+                        });
+        enterScene(context, server, playerId, RANGE_STAND, chest(server, turtleId));
+        ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
+        firstPersonProjectiles = true;
+        for (boolean rulesOn : new boolean[] {false, true}) {
+            String stage = "showcase.trident-impaling-" + (rulesOn ? "on" : "off");
+            Caption caption =
+                    halfCaption(
+                            "Trident Impaling V",
+                            INVINCIBILITY,
+                            rulesOn,
+                            "Vanilla behaviour (Impaling hits aquatic mobs hard, follow-ups drop)",
+                            "Every Impaling V throw lands 20.5 damage on the aquatic target");
+            server.runOnServer(current -> fillHotbar(player(current, playerId), weapon));
+            waitForClientHotbar(context, weapon);
+            openStage(
+                    context,
+                    stage,
+                    HALF_STAGE,
+                    caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
+                    caption.words());
+            ClientGameTestStages.pressCadence(
+                    context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
+            openHitLog(
+                    server,
+                    stage,
+                    playerId,
+                    turtleId,
+                    current -> {
+                        setDamageRules(current, rulesOn, false);
+                        LivingEntity turtle = living(current, turtleId);
+                        turtle.setHealth(WEAPON_TARGET_HEALTH);
+                        turtle.setDeltaMovement(Vec3.ZERO);
+                        turtle.setPos(RANGE_TARGET.x, RANGE_TARGET.y, RANGE_TARGET.z);
+                    });
+            for (int shot = 1; shot <= HOTBAR_SHOTS; shot++) {
+                useHotbarSlot(context, shot - 1);
+                showHealth(context, server, turtleId, stage, caption, "shot " + shot);
+            }
+            HitLog log =
+                    finishHalf(
+                            context,
+                            server,
+                            stage,
+                            caption,
+                            "shot " + HOTBAR_SHOTS,
+                            HOTBAR_SHOTS,
+                            rulesOn);
+            for (Hit hit : log.hits) {
+                if (hit.damage() > 0.0F && hit.damage() < IMPALING_MIN_HIT_DAMAGE) {
+                    throw new AssertionError(
+                            "Expected Impaling V on an aquatic target in "
+                                    + stage
+                                    + " to deal at least "
+                                    + IMPALING_MIN_HIT_DAMAGE
+                                    + ", dealt "
+                                    + hit.damage());
+                }
+            }
+        }
+        server.runOnServer(
+                current -> {
+                    current.overworld()
+                            .getEntities(EntityTypes.TRIDENT, _ -> true)
+                            .forEach(Entity::discard);
+                    parkTarget(current, turtleId);
+                });
+        firstPersonProjectiles = false;
+    }
+
+    /// One Loyalty III trident in slot 0, thrown repeatedly from {@link #LOYALTY_STAND} (2.5 blocks
+    /// from the dummy). At 2.5 blocks, Loyalty III returns the trident to the player's hand in 6-7
+    /// ticks ({@code ThrownTrident.java:69-94, 171-173}), inside vanilla's 10-tick damage cooldown
+    /// window, so vanilla drops half the returning throws while {@code disable_i_frames} lands all
+    /// six.
+    private static void recordTridentLoyalty(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        ItemStack loyaltyTemplate =
+                server.computeOnServer(
+                        current ->
+                                enchantedStack(
+                                        current,
+                                        Items.TRIDENT,
+                                        Map.of(Enchantments.LOYALTY, TRIDENT_LOYALTY_LEVEL)));
+        int targetId =
+                server.computeOnServer(
+                        current -> {
+                            current.overworld()
+                                    .getGameRules()
+                                    .set(ModGameRules.INSTANT_SHOOT, true, current);
+                            ServerPlayer player = player(current, playerId);
+                            player.getInventory().clearContent();
+                            player.getInventory().setItem(0, loyaltyTemplate.copy());
+                            player.getInventory().setSelectedSlot(0);
+                            player.connection.send(new ClientboundSetHeldSlotPacket(0));
+                            return placeTarget(
+                                    current, "TridentDummy", RANGE_TARGET, WEAPON_TARGET_HEALTH);
+                        });
+        enterScene(context, server, playerId, LOYALTY_STAND, chest(server, targetId));
+        ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
+        firstPersonProjectiles = true;
+        for (boolean rulesOn : new boolean[] {false, true}) {
+            String stage = "showcase.trident-loyalty-" + (rulesOn ? "on" : "off");
+            Caption caption =
+                    halfCaption(
+                            "Trident Loyalty III",
+                            INVINCIBILITY,
+                            rulesOn,
+                            "Vanilla behaviour (quick Loyalty returns hit inside i-frames)",
+                            "Every Loyalty III return lands full damage");
+            server.runOnServer(
+                    current -> {
+                        current.overworld()
+                                .getEntities(EntityTypes.TRIDENT, _ -> true)
+                                .forEach(Entity::discard);
+                        ServerPlayer player = player(current, playerId);
+                        player.getInventory().clearContent();
+                        player.getInventory().setItem(0, loyaltyTemplate.copy());
+                        player.getInventory().setSelectedSlot(0);
+                        player.connection.send(new ClientboundSetHeldSlotPacket(0));
+                    });
+            context.waitFor(
+                    client ->
+                            sameWeapon(client.player.getMainHandItem(), loyaltyTemplate),
+                    INPUT_WAIT_TICKS);
+            openStage(
+                    context,
+                    stage,
+                    HALF_STAGE,
+                    caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
+                    caption.words());
+            openHitLog(
+                    server,
+                    stage,
+                    playerId,
+                    targetId,
+                    current -> {
+                        setDamageRules(current, rulesOn, false);
+                        resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                    });
+            for (int shot = 1; shot <= LOYALTY_THROWS; shot++) {
+                context.waitFor(
+                        client -> client.player.getMainHandItem().is(Items.TRIDENT),
+                        INPUT_WAIT_TICKS);
+                context.getInput().pressKey(options -> options.keyUse);
+                context.waitTicks(SAME_KEY_GAP_TICKS - BOW_PRESS_TICKS);
+                showHealth(context, server, targetId, stage, caption, "throw " + shot);
+            }
+            for (int waited = 0; ; waited++) {
+                boolean done =
+                        server.computeOnServer(
+                                        current ->
+                                                hitLog.inputTicks.size() >= LOYALTY_THROWS
+                                                        && hitLog.hits.size()
+                                                                >= hitLog.inputTicks.size())
+                                && context.computeOnClient(
+                                        client ->
+                                                client.player.getMainHandItem().is(Items.TRIDENT));
+                if (done) {
+                    break;
+                }
+                if (waited >= INPUT_WAIT_TICKS) {
+                    throw new AssertionError(
+                            "Expected the Loyalty III trident of "
+                                    + stage
+                                    + " to hit and return: "
+                                    + server.computeOnServer(_ -> hitLog.describe()));
+                }
+                context.waitTick();
+                showHealth(context, server, targetId, stage, caption, "throw " + LOYALTY_THROWS);
+            }
+            showHealth(context, server, targetId, stage, caption, "throw " + LOYALTY_THROWS);
+            HitLog log = closeHitLog(server);
+            context.waitTicks(
+                    Math.max(MIN_LAST_CAPTION_TICKS, HALF_TICKS - (log.closeTick - log.openTick)));
+            requireLastCaptionShown(stage, log);
+            closeStage(context, stage, 4);
+            if (log.inputTicks.size() != LOYALTY_THROWS) {
+                throw new AssertionError(
+                        "Expected "
+                                + LOYALTY_THROWS
+                                + " Loyalty throws in "
+                                + stage
+                                + ", saw "
+                                + log.inputTicks.size()
+                                + ": "
+                                + log.describe());
+            }
+            if (log.minGap() < SAME_KEY_GAP_TICKS) {
+                throw new AssertionError(
+                        "Expected Loyalty throws in "
+                                + stage
+                                + " to stay at least "
+                                + SAME_KEY_GAP_TICKS
+                                + " ticks apart, min gap was "
+                                + log.minGap());
+            }
+            if (rulesOn) {
+                assertEveryHitLands(log);
+            } else {
+                assertVanillaWindows(log);
+            }
+        }
+        server.runOnServer(
+                current ->
+                        current.overworld()
+                                .getEntities(EntityTypes.TRIDENT, _ -> true)
+                                .forEach(Entity::discard));
+        parkTargetAndWait(context, server, targetId);
+        firstPersonProjectiles = false;
+    }
+
+    /// Eight Channeling I tridents during a thunderstorm under open sky ({@code
+    /// Enchantments.java:1049-1079}). Channeling runs in {@code ThrownTrident#onHitEntity} only
+    /// when {@code entity.hurtOrSimulate} returns true ({@code ThrownTrident.java:130-136}), so
+    /// vanilla summons lightning on half the throws while {@code disable_i_frames} lands every
+    /// throw, summons eight bolts and lets lightning ticks deal full damage too.
+    private static void recordTridentChanneling(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        ItemStack channelingTemplate =
+                server.computeOnServer(
+                        current ->
+                                enchantedStack(
+                                        current,
+                                        Items.TRIDENT,
+                                        Map.of(Enchantments.CHANNELING, TRIDENT_CHANNELING_LEVEL)));
+        IntFunction<ItemStack> weapon = slot -> channelingTemplate.copy();
+        int targetId =
+                server.computeOnServer(
+                        current -> {
+                            setWeather(current, true, true);
+                            current.overworld()
+                                    .getGameRules()
+                                    .set(ModGameRules.INSTANT_SHOOT, true, current);
+                            fillHotbar(player(current, playerId), weapon);
+                            return placeTarget(
+                                    current,
+                                    "TridentDummy",
+                                    RANGE_TARGET,
+                                    CHANNELING_TARGET_HEALTH);
+                        });
+        enterScene(context, server, playerId, RANGE_STAND, chest(server, targetId));
+        context.waitTicks(WEATHER_SETTLE_TICKS);
+        ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
+        firstPersonProjectiles = true;
+        int[] bolts = new int[2];
+        float[] damage = new float[2];
+        try {
+            for (int half = 0; half < 2; half++) {
+                boolean rulesOn = half == 1;
+                String stage = "showcase.trident-channeling-" + (rulesOn ? "on" : "off");
+                Caption caption =
+                        halfCaption(
+                                "Trident Channeling",
+                                INVINCIBILITY,
+                                rulesOn,
+                                "Vanilla behaviour (only landed throws summon lightning)",
+                                "Every throw lands and summons a lightning bolt");
+                server.runOnServer(
+                        current -> {
+                            setWeather(current, true, true);
+                            clearFireAround(current.overworld(), RANGE_TARGET);
+                            current.overworld()
+                                    .getEntities(EntityTypes.TRIDENT, _ -> true)
+                                    .forEach(Entity::discard);
+                            fillHotbar(player(current, playerId), weapon);
+                        });
+                waitForClientHotbar(context, weapon);
+                openStage(
+                        context,
+                        stage,
+                        HALF_STAGE,
+                        caption.counter("bolts 0, health " + health(CHANNELING_TARGET_HEALTH)),
+                        caption.words());
+                ClientGameTestStages.pressCadence(
+                        context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
+                openHitLog(
+                        server,
+                        stage,
+                        playerId,
+                        targetId,
+                        current -> {
+                            setDamageRules(current, rulesOn, false);
+                            resetTarget(current, targetId, CHANNELING_TARGET_HEALTH);
+                            healPlayer(current, playerId);
+                        });
+                for (int shot = 1; shot <= HOTBAR_SHOTS; shot++) {
+                    useHotbarSlot(context, shot - 1);
+                    int boltCount = server.computeOnServer(_ -> hitLog.lightningBolts);
+                    showHealth(context, server, targetId, stage, caption, "bolts " + boltCount);
+                }
+                for (int waited = 0; ; waited++) {
+                    boolean landed =
+                            server.computeOnServer(
+                                    _ ->
+                                            hitLog.inputTicks.size() >= HOTBAR_SHOTS
+                                                    && hitLog.tridentHits.size() >= HOTBAR_SHOTS);
+                    if (landed) {
+                        break;
+                    }
+                    if (waited >= INPUT_WAIT_TICKS) {
+                        throw new AssertionError(
+                                "Expected all Channeling tridents of "
+                                        + stage
+                                        + " to hit: "
+                                        + server.computeOnServer(_ -> hitLog.describe()));
+                    }
+                    context.waitTick();
+                    int boltCount = server.computeOnServer(_ -> hitLog.lightningBolts);
+                    showHealth(context, server, targetId, stage, caption, "bolts " + boltCount);
+                }
+                for (int tick = 0; tick < CHANNELING_BOLT_WAIT_TICKS; tick++) {
+                    context.waitTick();
+                    int boltCount = server.computeOnServer(_ -> hitLog.lightningBolts);
+                    showHealth(context, server, targetId, stage, caption, "bolts " + boltCount);
+                }
+                int finalBolts = server.computeOnServer(_ -> hitLog.lightningBolts);
+                showHealth(context, server, targetId, stage, caption, "bolts " + finalBolts);
+                HitLog log = closeHitLog(server);
+                bolts[half] = log.lightningBolts;
+                damage[half] = CHANNELING_TARGET_HEALTH - log.finalHealth();
+                System.out.println(
+                        "AD_CHANNELING "
+                                + stage
+                                + " bolts="
+                                + bolts[half]
+                                + " damage="
+                                + health(damage[half]));
+                context.waitTicks(
+                        Math.max(
+                                MIN_LAST_CAPTION_TICKS,
+                                HALF_TICKS - (log.closeTick - log.openTick)));
+                requireLastCaptionShown(stage, log);
+                closeStage(context, stage, 4);
+                assertCadence(log, HOTBAR_SHOTS);
+                float[] playerHealth =
+                        server.computeOnServer(
+                                current -> {
+                                    ServerPlayer player = player(current, playerId);
+                                    return new float[] {player.getHealth(), player.getMaxHealth()};
+                                });
+                if (playerHealth[0] < playerHealth[1]) {
+                    throw new AssertionError(
+                            "Expected "
+                                    + stage
+                                    + " to leave the recording player unhurt, its health is "
+                                    + playerHealth[0]);
+                }
+            }
+            if (bolts[0] < 1 || bolts[1] < HOTBAR_SHOTS || bolts[1] <= bolts[0]) {
+                throw new AssertionError(
+                        "Expected Channeling to summon lightning in both halves and all "
+                                + HOTBAR_SHOTS
+                                + " bolts with disable_i_frames on: off="
+                                + bolts[0]
+                                + ", on="
+                                + bolts[1]);
+            }
+            if (damage[1] <= damage[0]) {
+                throw new AssertionError(
+                        "Expected Channeling to deal more total damage with disable_i_frames on:"
+                                + " off="
+                                + damage[0]
+                                + ", on="
+                                + damage[1]);
+            }
+        } finally {
+            server.runOnServer(
+                    current -> {
+                        setWeather(current, false, false);
+                        clearFireAround(current.overworld(), RANGE_TARGET);
+                        current.overworld()
+                                .getEntities(EntityTypes.TRIDENT, _ -> true)
+                                .forEach(Entity::discard);
+                    });
+            context.waitTicks(WEATHER_SETTLE_TICKS);
+            parkTargetAndWait(context, server, targetId);
+            firstPersonProjectiles = false;
+        }
+    }
+
+    /// Two back-to-back Riptide III launches across a shallow water trough in third-person back
+    /// view. Riptide's 10-tick charge stays vanilla ({@code TridentItemMixin.java:31-33}, {@code
+    /// LivingEntityItemUseMixin.java:94-114}) because the client applies the launch velocity itself
+    /// ({@code MultiPlayerGameMode.java:524-527}), and a spin attack ends on first contact ({@code
+    /// LivingEntity.java:3250-3251}). The second hit cannot land inside the trident's 18.18-tick
+    /// attack cooldown ({@code TridentItem.java:43}): a launch from the floor lifts the player out
+    /// of the water ({@code TridentItem.java:104-106}), and the next charge can start only back in
+    /// it ({@code TridentItem.java:129}). The hits land 19 ticks apart at the earliest (rehearsal
+    /// r21), so both halves deal the same damage and the scene shows Riptide unchanged.
+    private static void recordTridentRiptide(
+            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+        ItemStack riptideTemplate =
+                server.computeOnServer(
+                        current ->
+                                enchantedStack(
+                                        current,
+                                        Items.TRIDENT,
+                                        Map.of(Enchantments.RIPTIDE, TRIDENT_RIPTIDE_LEVEL)));
+        int targetId =
+                server.computeOnServer(
+                        current -> {
+                            current.overworld()
+                                    .getGameRules()
+                                    .set(ModGameRules.INSTANT_SHOOT, false, current);
+                            ServerPlayer player = player(current, playerId);
+                            player.getInventory().clearContent();
+                            player.getInventory().setItem(0, riptideTemplate.copy());
+                            player.getInventory().setSelectedSlot(0);
+                            player.connection.send(new ClientboundSetHeldSlotPacket(0));
+                            return placeTarget(
+                                    current, "TridentDummy", RIPTIDE_TARGET, WEAPON_TARGET_HEALTH);
+                        });
+        Vec3 targetChest = chest(server, targetId);
+        enterScene(context, server, playerId, RIPTIDE_STAND, targetChest);
+        float[] damage = new float[2];
+        for (int half = 0; half < 2; half++) {
+            boolean rulesOn = half == 1;
+            String stage = "showcase.trident-riptide-" + (rulesOn ? "on" : "off");
+            Caption caption =
+                    halfCaption(
+                            "Trident Riptide III",
+                            INVINCIBILITY_AND_COOLDOWN,
+                            rulesOn,
+                            "Vanilla behaviour (10-tick charge, each spin hit lands in full)",
+                            "Riptide unchanged (10-tick charge, each spin hit lands in full)");
+            server.runOnServer(
+                    current -> {
+                        setDamageRules(current, rulesOn, rulesOn);
+                        current.overworld()
+                                .getGameRules()
+                                .set(ModGameRules.FASTER_EFFECT_TICKING, rulesOn, current);
+                        current.overworld()
+                                .getGameRules()
+                                .set(ModGameRules.INSTANT_SHOOT, false, current);
+                        resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                        healPlayer(current, playerId);
+                        ServerPlayer player = player(current, playerId);
+                        player.getInventory().clearContent();
+                        player.getInventory().setItem(0, riptideTemplate.copy());
+                        player.getInventory().setSelectedSlot(0);
+                        player.connection.send(new ClientboundSetHeldSlotPacket(0));
+                        player.setDeltaMovement(Vec3.ZERO);
+                        player.teleportTo(
+                                current.overworld(),
+                                RIPTIDE_STAND.x,
+                                RIPTIDE_STAND.y,
+                                RIPTIDE_STAND.z,
+                                Set.of(),
+                                0.0F,
+                                0.0F,
+                                false);
+                        player.lookAt(EntityAnchorArgument.Anchor.EYES, targetChest);
+                    });
+            context.waitFor(
+                    client ->
+                            client.player != null
+                                    && sameWeapon(client.player.getMainHandItem(), riptideTemplate)
+                                    && client.player.isInWater()
+                                    && client.player.getAttackStrengthScale(0.0F) >= 1.0F,
+                    MACE_COOLDOWN_FILL_TIMEOUT_TICKS);
+            aimClientAt(context, targetChest);
+            context.waitTick();
+            openThirdPersonStage(
+                    context,
+                    stage,
+                    LIVE_STAGE,
+                    "Third-person view shows the Riptide launch across the water pool",
+                    caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
+                    caption.words());
+            openHitLog(server, stage, playerId, targetId, _ -> {});
+            double maxZ = RIPTIDE_STAND.z;
+            // The next launch starts charging the moment the player is back in the water, the
+            // earliest vanilla allows, so the scene shows the hits as close as Riptide can land
+            // them. A held key retries the use only every 4 ticks after the out-of-water attempt
+            // fails (rightClickDelay, Minecraft.java:1965), so the key is pressed fresh once the
+            // player is in the water.
+            context.getInput().holdKey(options -> options.keyUse);
+            for (int launch = 1; launch <= RIPTIDE_LAUNCHES; launch++) {
+                // Aim level along the trough, from the stand toward the dummy, wherever the bounce
+                // has left the player. Aiming at the dummy from where the player stands fails two
+                // ways. In rehearsal r15 the bounce had the player on top of the dummy, so the aim
+                // pointed backwards and the launch flew away from it. In r12 the aim pitched up
+                // from close range, the third-person camera's ray hit the trough floor, and vanilla
+                // pulled the camera in to the hit (Camera.getMaxZoom, Camera.java:298-317), right
+                // next to the dummy.
+                Vec3 eye = context.computeOnClient(client -> client.player.getEyePosition());
+                aimClientAt(
+                        context,
+                        eye.add(RIPTIDE_TARGET.subtract(RIPTIDE_STAND).multiply(1, 0, 1)));
+                try {
+                    context.waitFor(
+                            client ->
+                                    client.player != null
+                                            && client.player.isInWater()
+                                            && !client.player.isAutoSpinAttack()
+                                            && client.player.getTicksUsingItem()
+                                                    >= RIPTIDE_HOLD_TICKS,
+                            RIPTIDE_CHARGE_WAIT_TICKS);
+                } finally {
+                    context.getInput().releaseKey(options -> options.keyUse);
+                }
+                int expectedHits = launch;
+                boolean hitLanded = false;
+                for (int waited = 0; waited < RIPTIDE_HIT_WAIT_TICKS; waited++) {
+                    context.waitTick();
+                    double playerZ =
+                            server.computeOnServer(current -> player(current, playerId).getZ());
+                    if (playerZ > maxZ) {
+                        maxZ = playerZ;
+                    }
+                    if (server.computeOnServer(_ -> hitLog.hits.size() >= expectedHits)) {
+                        hitLanded = true;
+                        break;
+                    }
+                }
+                if (hitLanded && launch < RIPTIDE_LAUNCHES) {
+                    context.waitFor(
+                            client ->
+                                    client.player != null
+                                            && client.player.isInWater()
+                                            && !client.player.isAutoSpinAttack(),
+                            RIPTIDE_CHARGE_WAIT_TICKS);
+                    context.getInput().holdKey(options -> options.keyUse);
+                }
+                if (hitLanded) {
+                    showHealth(context, server, targetId, stage, caption, "launch " + launch);
+                }
+                if (!hitLanded) {
+                    context.getInput().releaseKey(options -> options.keyUse);
+                    throw new AssertionError(
+                            "Expected Riptide launch "
+                                    + launch
+                                    + " to hit the dummy in "
+                                    + stage
+                                    + ": "
+                                    + server.computeOnServer(_ -> hitLog.describe()));
+                }
+            }
+            context.waitTicks(MIN_LAST_CAPTION_TICKS);
+            HitLog log = closeHitLog(server);
+            damage[half] = WEAPON_TARGET_HEALTH - log.finalHealth();
+            System.out.println(
+                    "AD_RIPTIDE "
+                            + stage
+                            + " hits="
+                            + log.hits.size()
+                            + " damage="
+                            + health(damage[half])
+                            + " maxZ="
+                            + blocks(maxZ));
+            closeStage(context, stage, 4);
+            if (maxZ < RIPTIDE_STAND.z + RIPTIDE_MIN_TRAVEL_BLOCKS) {
+                throw new AssertionError(
+                        "Expected Riptide to launch the player forward in "
+                                + stage
+                                + ", maxZ was "
+                                + maxZ);
+            }
+        }
+        server.runOnServer(
+                current -> {
+                    setDamageRules(current, false, false);
+                    current.overworld()
+                            .getGameRules()
+                            .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                });
+        parkTargetAndWait(context, server, targetId);
+        if (Math.abs(damage[1] - damage[0]) > HIT_DAMAGE_EPSILON) {
+            throw new AssertionError(
+                    "Expected back-to-back Riptide launches to deal the same damage with the"
+                            + " rules on as off: off="
+                            + damage[0]
+                            + ", on="
+                            + damage[1]);
+        }
     }
 
     private static KnockCase hotbarKnock(
@@ -3493,12 +4738,30 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 client -> {
                     for (int slot = 0; slot < HOTBAR_SHOTS; slot++) {
                         ItemStack held = client.player.getInventory().getItem(slot);
-                        if (!ItemStack.isSameItemSameComponents(held, weapon.apply(slot))) {
+                        if (!sameWeapon(held, weapon.apply(slot))) {
                             return false;
                         }
                     }
                     return true;
                 });
+    }
+
+    /// Whether the client's stack is the server-built weapon. {@code isSameItemSameComponents}
+    /// never matches an enchanted stack across the two sides: the client's enchantments are
+    /// holders from its own registry and the server's template holds the server's, and {@code
+    /// Holder.Reference} keeps identity equality ({@code Holder.java:134} in the 26.3 sources). So
+    /// enchantments are compared by key and level.
+    private static boolean sameWeapon(ItemStack held, ItemStack expected) {
+        return held.is(expected.getItem())
+                && enchantmentLevels(held).equals(enchantmentLevels(expected));
+    }
+
+    private static Map<ResourceKey<Enchantment>, Integer> enchantmentLevels(ItemStack stack) {
+        Map<ResourceKey<Enchantment>, Integer> levels = new HashMap<>();
+        for (var entry : stack.getEnchantments().entrySet()) {
+            levels.put(entry.getKey().unwrapKey().orElseThrow(), entry.getIntValue());
+        }
+        return levels;
     }
 
     /// Starts the server's log of one half, after the server has set the half's rules and target.
@@ -3718,36 +4981,53 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// With the rules off, only the first hit of each vanilla damage-cooldown window lands in full:
-    /// a later hit inside the next ten ticks deals at most what exceeds the window's first hit, so
-    /// it always deals less than that hit.
+    /// With the rules off, only a hit outside vanilla's damage cooldown lands in full. A hit inside
+    /// it deals at most what its amount exceeds the window's largest amount so far by
+    /// (LivingEntity.java:1219-1226 in the 26.3 sources), so it never lands in full, and a stronger
+    /// later hit, such as a full-power arrow after a weak one, still deals the difference. Whether a
+    /// hit is inside comes from the target's own cooldown when it arrives: a window opened before
+    /// the log (rehearsal r17's first bow-off arrow) has no logged opener, so only the strict bound
+    /// applies until the next window opens.
     private static void assertVanillaWindows(HitLog log) {
-        Hit opener = null;
-        int openers = 0;
+        float windowTop = Float.NaN;
+        int covered = 0;
         for (Hit hit : log.hits) {
-            boolean windowOver = opener == null || hit.tick - opener.tick >= VANILLA_WINDOW_TICKS;
-            if (windowOver && hit.damage() > 0.0F) {
-                opener = hit;
-                openers++;
-            } else if (opener == null) {
-                throw new AssertionError(
-                        "Expected the first hit of "
-                                + log.stage
-                                + " to damage the target: "
-                                + log.describe());
-            } else if (!windowOver && hit.damage() >= opener.damage()) {
+            if (!hit.inCooldown) {
+                if (hit.damage() <= 0.0F) {
+                    throw new AssertionError(
+                            "Expected the hit at tick "
+                                    + hit.tick
+                                    + " in "
+                                    + log.stage
+                                    + ", outside the damage cooldown, to damage the target: "
+                                    + log.describe());
+                }
+                windowTop = hit.amount;
+                continue;
+            }
+            covered++;
+            float allowed =
+                    Float.isNaN(windowTop)
+                            ? hit.amount - HIT_DAMAGE_EPSILON
+                            : Math.max(0.0F, hit.amount - windowTop) + HIT_DAMAGE_EPSILON;
+            if (hit.damage() > allowed) {
                 throw new AssertionError(
                         "Expected vanilla's damage cooldown to keep the hit at tick "
                                 + hit.tick
                                 + " in "
                                 + log.stage
-                                + " from landing in full: "
+                                + " to at most "
+                                + health(allowed)
+                                + ": "
                                 + log.describe());
             }
+            if (!Float.isNaN(windowTop)) {
+                windowTop = Math.max(windowTop, hit.amount);
+            }
         }
-        if (openers >= log.hits.size()) {
+        if (covered == 0) {
             throw new AssertionError(
-                    "Expected vanilla's damage cooldown to reject some hits in "
+                    "Expected vanilla's damage cooldown to cover some hits in "
                             + log.stage
                             + ": "
                             + log.describe());
@@ -3762,18 +5042,43 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, false, server);
     }
 
-    /// Fire, lava, poison and wither in the front row; powder snow, cactus and a fish on land in
-    /// the back row, each back-row target in a gap of the front row; a player in a water tank
-    /// further back, in the gap left of the cactus, so the camera sees all eight. The caption panel
-    /// cuts a line at 360 GUI pixels (MinecraftModConventions 3.4.0,
-    /// ClientGameTestRecordingHud.java:24), short of eight figures and the rules, so the title
-    /// carries the first five figures and the subtitle the other three and the rules.
+    private static int effectGridBlockX(int col) {
+        return EFFECT_GRID_FIRST_COL_X + col * EFFECT_GRID_COL_STEP;
+    }
+
+    private static int effectGridBlockZ(int row) {
+        return EFFECT_GRID_FRONT_ROW_Z - row * EFFECT_GRID_ROW_STEP;
+    }
+
+    private static Vec3 effectGridCenter(int row, int col) {
+        return new Vec3(effectGridBlockX(col) + 0.5, ARENA_Y, effectGridBlockZ(row) + 0.5);
+    }
+
+    private static List<Vec3> effectGridCenters() {
+        List<Vec3> centers = new ArrayList<>(EFFECT_GRID_ROWS * EFFECT_GRID_COLUMNS);
+        for (int row = 0; row < EFFECT_GRID_ROWS; row++) {
+            for (int col = 0; col < EFFECT_GRID_COLUMNS; col++) {
+                centers.add(effectGridCenter(row, col));
+            }
+        }
+        return centers;
+    }
+
+    /// Eight effect targets on a regular 2x4 grid (4.0-block column spacing, 4.0-block row spacing,
+    /// uniform 3x3 cell footprints): Fire, Lava, Poison and Wither in the front row, Freezing,
+    /// Cactus, Drying and Drowning in the back row, filmed from an elevated stand so every back-row
+    /// target and name tag clears the front row. The caption panel cuts a line at 360 GUI pixels
+    /// (MinecraftModConventions 3.4.0, ClientGameTestRecordingHud.java:24), short of eight figures
+    /// and the rules, so the title carries the first five figures and the subtitle the other three
+    /// and the rules.
     private static EffectScene effectsScene() {
         return new EffectScene(
                 "effects",
                 null,
                 EFFECTS_STAND,
-                new Vec3(0.0, ARENA_Y + 0.9, -10.0),
+                EFFECTS_VIEW,
+                EFFECT_GRID_ROWS,
+                EFFECT_GRID_COLUMNS,
                 List.of(
                         "Fire",
                         "Lava",
@@ -3788,22 +5093,26 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 Set.of("Fire", "Poison", "Wither"),
                 Set.of("Drowning"),
                 (current, previous) -> {
-                    int fire = placeTarget(current, "Fire", new Vec3(-4.5, ARENA_Y, -7.5));
-                    int lava = placeTarget(current, "Lava", new Vec3(-1.5, ARENA_Y, -7.5));
-                    int poison = placeTarget(current, "Poison", new Vec3(1.5, ARENA_Y, -7.5));
-                    int wither = placeTarget(current, "Wither", new Vec3(4.5, ARENA_Y, -7.5));
-                    int freezing = placeTarget(current, "Freezing", new Vec3(-6.5, ARENA_Y, -12.5));
-                    int cactus = placeTarget(current, "Cactus", new Vec3(0.85, ARENA_Y, -12.5));
+                    int fire = placeTarget(current, "Fire", effectGridCenter(0, 0));
+                    int lava = placeTarget(current, "Lava", effectGridCenter(0, 1));
+                    int poison = placeTarget(current, "Poison", effectGridCenter(0, 2));
+                    int wither = placeTarget(current, "Wither", effectGridCenter(0, 3));
+                    int freezing = placeTarget(current, "Freezing", effectGridCenter(1, 0));
+                    int cactus =
+                            placeTarget(
+                                    current,
+                                    "Cactus",
+                                    effectGridCenter(1, 1).add(0.0, CACTUS_COLLISION_HEIGHT, 0.0));
                     int drying =
                             previous.isEmpty()
                                     ? spawnMob(
                                             current,
                                             EntityTypes.COD,
                                             "Drying",
-                                            new Vec3(6.5, ARENA_Y, -12.5))
+                                            effectGridCenter(1, 2))
                                     : previous.get(6);
-                    int drowning = placeTarget(current, "Drowning", new Vec3(-1.5, ARENA_Y, -17.5));
-                    // The camera stands about 15 blocks from the tank, past the default 10 within
+                    int drowning = placeTarget(current, "Drowning", effectGridCenter(1, 3));
+                    // The camera stands about 14 blocks from the tank, past the default 10 within
                     // which the client draws the below-name line (Attributes.java:22-24).
                     living(current, drowning)
                             .getAttribute(Attributes.BELOW_NAME_DISTANCE)
@@ -3812,6 +5121,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     fish.getAttribute(Attributes.MAX_HEALTH).setBaseValue(EFFECT_TARGET_HEALTH);
                     fish.setHealth(EFFECT_TARGET_HEALTH);
                     fish.setAirSupply(0);
+                    fish.setPos(
+                            effectGridCenter(1, 2).x,
+                            effectGridCenter(1, 2).y,
+                            effectGridCenter(1, 2).z);
                     List<Integer> targets =
                             List.of(fire, lava, poison, wither, freezing, cactus, drying, drowning);
                     setDamageEffects(current, targets);
@@ -3849,6 +5162,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "Starving, healing, poison cloud",
                 HUNGER_STAND,
                 new Vec3(0.0, ARENA_Y + 0.9, -39.5),
+                HUNGER_GRID_ROWS,
+                HUNGER_GRID_COLUMNS,
                 List.of("Starving", "Regeneration", "Saturated", "PoisonCloud"),
                 0,
                 Map.of(
@@ -3887,7 +5202,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                     List.of(),
                                     Optional.empty()));
                     cloud.setRadius(2.5F);
-                    cloud.setDuration(600);
+                    // No lifetime (AreaEffectCloud.java:191 skips a duration of -1): with the rules
+                    // on, the cloud ages ten ticks per tick (AreaEffectCloudMixin), and a 600-tick
+                    // cloud was gone 42 ticks into the half in rehearsal r22. The scene's cleanup
+                    // parks every target, which discards the cloud.
+                    cloud.setDuration(-1);
                     cloud.setWaitTime(0);
                     level.addFreshEntity(cloud);
                     return List.of(starving, regeneration, saturated, clouded, cloud.getId());
@@ -3903,13 +5222,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                             REGENERATION_TICKS,
                                             REGENERATION_AMPLIFIER));
                     FED.add(targets.get(2));
-                    // The cloud ends once its age passes its duration (AreaEffectCloud.java:191),
-                    // so it gets its full duration again from the marker.
-                    Entity cloud = current.overworld().getEntity(targets.get(4));
-                    if (!(cloud instanceof AreaEffectCloud poisonCloud)) {
-                        throw new AssertionError("Expected the poison cloud to exist");
-                    }
-                    poisonCloud.setDuration(poisonCloud.tickCount + 600);
                 });
     }
 
@@ -3950,6 +5262,30 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             });
             List<Integer> placed = targets;
             List<Integer> shown = targets.subList(0, count);
+            List<Vec3> placedPositions =
+                    server.computeOnServer(
+                            current ->
+                                    shown.stream()
+                                            .map(id -> entity(current, id).position())
+                                            .toList());
+            SceneGridCheck.GridMetrics gridMetrics =
+                    SceneGridCheck.requireRegularGrid(
+                            stage,
+                            placedPositions,
+                            scene.gridRows(),
+                            scene.gridColumns(),
+                            EFFECT_GRID_TOLERANCE);
+            System.out.println(
+                    "AD_GRID "
+                            + stage
+                            + " rows="
+                            + gridMetrics.rows()
+                            + " cols="
+                            + gridMetrics.columns()
+                            + " colSpacing="
+                            + blocks(gridMetrics.columnSpacing())
+                            + " rowSpacing="
+                            + blocks(gridMetrics.rowSpacing()));
             List<ShotTarget> shot = shotTargets(server, placed);
             waitForShot(context, stage, shot);
             context.waitTicks(SCENE_SETTLE_TICKS);
@@ -4540,17 +5876,27 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return line.toString();
     }
 
+    private static void cellFootprint(ServerLevel level, int x, int z) {
+        for (int dx = -EFFECT_CELL_HALF_SIZE; dx <= EFFECT_CELL_HALF_SIZE; dx++) {
+            for (int dz = -EFFECT_CELL_HALF_SIZE; dz <= EFFECT_CELL_HALF_SIZE; dz++) {
+                setBlock(
+                        level,
+                        x + dx,
+                        ARENA_Y - 1,
+                        z + dz,
+                        dx == 0 && dz == 0 ? Blocks.STONE : Blocks.STONE_BRICKS);
+                setBlock(level, x + dx, ARENA_Y, z + dz, Blocks.AIR);
+                setBlock(level, x + dx, ARENA_Y + 1, z + dz, Blocks.AIR);
+            }
+        }
+    }
+
     private static void plainCell(ServerLevel level, int x, int z) {
-        setBlock(level, x, ARENA_Y - 1, z, Blocks.STONE);
-        setBlock(level, x, ARENA_Y, z, Blocks.AIR);
-        setBlock(level, x + 1, ARENA_Y, z, Blocks.AIR);
-        setBlock(level, x - 1, ARENA_Y, z, Blocks.AIR);
-        setBlock(level, x, ARENA_Y, z + 1, Blocks.AIR);
-        setBlock(level, x, ARENA_Y, z - 1, Blocks.AIR);
+        cellFootprint(level, x, z);
     }
 
     private static void lavaCell(ServerLevel level, int x, int z) {
-        setBlock(level, x, ARENA_Y - 1, z, Blocks.STONE);
+        cellFootprint(level, x, z);
         setBlock(level, x, ARENA_Y, z, Blocks.LAVA);
         setBlock(level, x + 1, ARENA_Y, z, Blocks.GLASS);
         setBlock(level, x - 1, ARENA_Y, z, Blocks.GLASS);
@@ -4559,15 +5905,28 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void snowCell(ServerLevel level, int x, int z) {
-        setBlock(level, x, ARENA_Y - 1, z, Blocks.STONE);
+        cellFootprint(level, x, z);
         setBlock(level, x, ARENA_Y, z, Blocks.POWDER_SNOW);
     }
 
     private static void cactusCell(ServerLevel level, int x, int z) {
-        setBlock(level, x, ARENA_Y - 1, z, Blocks.STONE);
-        setBlock(level, x + 1, ARENA_Y - 2, z, Blocks.STONE);
-        setBlock(level, x + 1, ARENA_Y - 1, z, Blocks.SAND);
-        setBlock(level, x + 1, ARENA_Y, z, Blocks.CACTUS);
+        cellFootprint(level, x, z);
+        setBlock(level, x, ARENA_Y - 2, z, Blocks.STONE);
+        setBlock(level, x, ARENA_Y - 1, z, Blocks.SAND);
+        setBlock(level, x, ARENA_Y, z, Blocks.CACTUS);
+    }
+
+    private static void drowningCell(ServerLevel level, int x, int z) {
+        cellFootprint(level, x, z);
+        // Two blocks of water so the target's eyes sit under the surface, held in by glass inside
+        // the same 3x3 cell footprint as every other effect setup.
+        for (int y = ARENA_Y; y <= ARENA_Y + 1; y++) {
+            setBlock(level, x, y, z, Blocks.WATER);
+            setBlock(level, x + 1, y, z, Blocks.GLASS);
+            setBlock(level, x - 1, y, z, Blocks.GLASS);
+            setBlock(level, x, y, z + 1, Blocks.GLASS);
+            setBlock(level, x, y, z - 1, Blocks.GLASS);
+        }
     }
 
     private static void setBlock(ServerLevel level, int x, int y, int z, Block block) {
@@ -4813,6 +6172,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static void restoreState(MinecraftServer server) {
         restoreRules(server);
+        setWeather(server, false, false);
+        clearFireAround(server.overworld(), RANGE_TARGET);
         TRACKED.clear();
         publishTrackedIds();
         hitLog = null;
