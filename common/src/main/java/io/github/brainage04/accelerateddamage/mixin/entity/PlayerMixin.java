@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class PlayerMixin {
     @Inject(method = "getAttackStrengthScale", at = @At("HEAD"), cancellable = true)
     private void acceleratedDamage$fullyChargeAttacks(
-            float partialTick, CallbackInfoReturnable<Float> cir) {
-        Player self = (Player) (Object) this;
+            final float partialTick, final CallbackInfoReturnable<Float> cir) {
+        final Player self = (Player) (Object) this;
         if (self.level() instanceof ServerLevel level
                 && level.getGameRules().get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
             cir.setReturnValue(1.0F);
@@ -23,8 +23,10 @@ public abstract class PlayerMixin {
 
     @Inject(method = "cannotAttackWithItem", at = @At("HEAD"), cancellable = true)
     private void acceleratedDamage$allowImmediateItemAttacks(
-            ItemStack stack, int ticksSinceLastAttack, CallbackInfoReturnable<Boolean> cir) {
-        Player self = (Player) (Object) this;
+            final ItemStack stack,
+            final int ticksSinceLastAttack,
+            final CallbackInfoReturnable<Boolean> cir) {
+        final Player self = (Player) (Object) this;
         if (self.level() instanceof ServerLevel level
                 && level.getGameRules().get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
             cir.setReturnValue(false);

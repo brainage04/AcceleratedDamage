@@ -8,88 +8,89 @@ import net.minecraft.gametest.framework.GameTestHelper;
 
 public final class AcceleratedDamageGameTest {
     @GameTest(environment = "accelerateddamage:damage_rules")
-    public void damageRulesAndSourceBoundaries(GameTestHelper context) {
+    public void damageRulesAndSourceBoundaries(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.damageRulesAndSourceBoundaries(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void fireAndFreezeUseSingleCompressedTimeline(GameTestHelper context) {
+    public void fireAndFreezeUseSingleCompressedTimeline(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.fireAndFreezeUseSingleCompressedTimeline(context);
     }
 
     @GameTest(environment = "accelerateddamage:effect_cadence")
-    public void effectCadenceDurationAndTransitions(GameTestHelper context) {
+    public void effectCadenceDurationAndTransitions(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.effectCadenceDurationAndTransitions(context);
     }
 
     @GameTest(environment = "accelerateddamage:mob_attacks")
-    public void mobAttacksUseCompressedTimeline(GameTestHelper context) {
+    public void mobAttacksUseCompressedTimeline(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.mobAttacksUseCompressedTimeline(context);
     }
 
     @GameTest(environment = "accelerateddamage:attack_cooldown")
-    public void attackCooldownIsImmediateForExistingAndJoiningPlayers(GameTestHelper context) {
+    public void attackCooldownIsImmediateForExistingAndJoiningPlayers(
+            final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.attackCooldownIsImmediateForExistingAndJoiningPlayers(
                 context);
     }
 
     @GameTest(environment = "accelerateddamage:instant_shoot", maxTicks = 100)
-    public void instantShootFiresBowCrossbowAndTrident(GameTestHelper context) {
+    public void instantShootFiresBowCrossbowAndTrident(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.instantShootFiresBowCrossbowAndTrident(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void airDryingHealingAndMobWeapons(GameTestHelper context) {
+    public void airDryingHealingAndMobWeapons(final GameTestHelper context) {
         AcceleratedDamageTimerScenarios.airDryingHealingAndMobWeapons(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void hungerAndStingingAndCreeperFuses(GameTestHelper context) {
+    public void hungerAndStingingAndCreeperFuses(final GameTestHelper context) {
         AcceleratedDamageTimerScenarios.hungerAndStingingAndCreeperFuses(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void lingeringCloudsExpireOnTheSelectedTimeline(GameTestHelper context) {
+    public void lingeringCloudsExpireOnTheSelectedTimeline(final GameTestHelper context) {
         AcceleratedDamageTimerScenarios.lingeringCloudsExpireOnTheSelectedTimeline(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze")
-    public void healingMeleeAndRamCooldowns(GameTestHelper context) {
+    public void healingMeleeAndRamCooldowns(final GameTestHelper context) {
         AcceleratedDamageTimerScenarios.healingMeleeAndRamCooldowns(context);
     }
 
     @GameTest(environment = "accelerateddamage:fire_and_freeze", maxTicks = 100)
-    public void beaconAndConduitPulses(GameTestHelper context) {
+    public void beaconAndConduitPulses(final GameTestHelper context) {
         AcceleratedDamageTimerScenarios.beaconAndConduitPulses(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void everyHitKnocksBackWhileIFramesAreDisabled(GameTestHelper context) {
+    public void everyHitKnocksBackWhileIFramesAreDisabled(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.everyHitKnocksBackWhileIFramesAreDisabled(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void fullyBlockedHitsNeverKnockBack(GameTestHelper context) {
+    public void fullyBlockedHitsNeverKnockBack(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.fullyBlockedHitsNeverKnockBack(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void crossbowFireworkRocketsKnockBackOnEveryHit(GameTestHelper context) {
+    public void crossbowFireworkRocketsKnockBackOnEveryHit(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.crossbowFireworkRocketsKnockBackOnEveryHit(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void multishotCrossbowsKnockBackOncePerProjectile(GameTestHelper context) {
+    public void multishotCrossbowsKnockBackOncePerProjectile(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.multishotCrossbowsKnockBackOncePerProjectile(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void windChargesDamageOnEveryHit(GameTestHelper context) {
+    public void windChargesDamageOnEveryHit(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.windChargesDamageOnEveryHit(context);
     }
 
     @GameTest(environment = "accelerateddamage:knockback", maxTicks = 100)
-    public void snowballsKnockBackWithoutDamage(GameTestHelper context) {
+    public void snowballsKnockBackWithoutDamage(final GameTestHelper context) {
         AcceleratedDamageKnockbackScenarios.snowballsKnockBackWithoutDamage(context);
     }
 }

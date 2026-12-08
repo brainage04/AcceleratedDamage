@@ -24,7 +24,9 @@ public abstract class DragonSittingFlamingPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonSittingFlamingPhase;flameTicks:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$up0(DragonSittingFlamingPhase self, int vanillaValue) {
-        flameTicks = VirtualTime.isEnabled() ? flameTicks + VirtualTime.ACCELERATION : vanillaValue;
+    private void acceleratedDamage$up0(
+            final DragonSittingFlamingPhase self, final int vanillaValue) {
+        this.flameTicks =
+                VirtualTime.isEnabled() ? this.flameTicks + VirtualTime.ACCELERATION : vanillaValue;
     }
 }

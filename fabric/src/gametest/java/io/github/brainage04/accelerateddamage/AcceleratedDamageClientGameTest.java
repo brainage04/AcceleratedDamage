@@ -56,15 +56,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final String DROWNING_OFF_TITLE = "The same two seconds, rule off";
 
     @Override
-    public void runTest(ClientGameTestContext context) {
-        Properties serverProperties = ClientGameTestServers.flatServerProperties();
+    public void runTest(final ClientGameTestContext context) {
+        final Properties serverProperties = ClientGameTestServers.flatServerProperties();
 
         ClientGameTestServers.withDedicatedServer(
                 context,
                 serverProperties,
                 "Accelerated Damage complete showcase GameTest",
                 server -> {
-                    int playerId;
+                    final int playerId;
                     try {
                         playerId =
                                 server.computeOnServer(
@@ -99,8 +99,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
     }
 
-    private static void prepareArena(MinecraftServer server) {
-        ServerLevel level = server.overworld();
+    private static void prepareArena(final MinecraftServer server) {
+        final ServerLevel level = server.overworld();
         restoreRules(server);
         // Every target is a player, and a server whose PvP game rule is off rejects all
         // player-versus-player damage in
@@ -131,7 +131,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         for (int y = ARENA_Y; y <= ARENA_Y + 3; y++) {
             for (int x = 6; x <= 12; x++) {
                 for (int z = -10; z <= -3; z++) {
-                    boolean wall = x == 6 || x == 12 || z == -10 || z == -3 || y == ARENA_Y + 3;
+                    final boolean wall =
+                            x == 6 || x == 12 || z == -10 || z == -3 || y == ARENA_Y + 3;
                     level.setBlockAndUpdate(
                             new BlockPos(x, y, z),
                             wall
@@ -141,7 +142,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
 
-        ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+        final ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
         player.teleportTo(level, 0.5, ARENA_Y, 0.5, Set.of(), 0.0F, 0.0F, false);
         player.setHealth(player.getMaxHealth());
         player.getInventory().clearContent();
@@ -149,20 +150,22 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void recordMelee(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.melee",
                 "Rapid melee: every hit lands",
                 "Five hits, health printed after each");
-        int targetId =
+        final int targetId =
                 server.computeOnServer(
                         current -> {
-                            ServerLevel level = current.overworld();
-                            GameRules rules = level.getGameRules();
+                            final ServerLevel level = current.overworld();
+                            final GameRules rules = level.getGameRules();
                             rules.set(ModGameRules.DISABLE_IFRAMES, true, current);
                             rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, true, current);
-                            ServerPlayer player = player(current, playerId);
+                            final ServerPlayer player = player(current, playerId);
                             giveSword(player);
                             player.teleportTo(
                                     level, 0.5, ARENA_Y, 1.5, Set.of(), 0.0F, 0.0F, false);
@@ -186,13 +189,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "showcase.melee-off",
                 "The same hits, rule off",
                 "Vanilla rejects every repeat hit");
-        int vanillaTargetId =
+        final int vanillaTargetId =
                 server.computeOnServer(
                         current -> {
-                            GameRules rules = current.overworld().getGameRules();
+                            final GameRules rules = current.overworld().getGameRules();
                             rules.set(ModGameRules.DISABLE_IFRAMES, false, current);
                             rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, false, current);
-                            ServerPlayer player = player(current, playerId);
+                            final ServerPlayer player = player(current, playerId);
                             player.teleportTo(
                                     current.overworld(),
                                     0.5,
@@ -223,19 +226,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// and checks the pattern the rule promises: every hit lands when it is on, only the first one
     /// of the window when it is off.
     private static void strikeRepeatedly(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            int playerId,
-            int targetId,
-            int hits,
-            boolean accelerated,
-            boolean chase,
-            String stepId,
-            String stepTitle) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId,
+            final int targetId,
+            final int hits,
+            final boolean accelerated,
+            final boolean chase,
+            final String stepId,
+            final String stepTitle) {
         float previous = server.computeOnServer(current -> living(current, targetId).getHealth());
         for (int hit = 1; hit <= hits; hit++) {
             if (chase || hit == 1) {
-                Vec3 position =
+                final Vec3 position =
                         server.computeOnServer(current -> entity(current, targetId).position());
                 // A sword sets no minimum attack range (ToolMaterial.applySwordProperties), so the
                 // player stands 2.6 blocks out, inside the 3.0-block entity interaction range
@@ -245,7 +248,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             ClientGameTestPlayerActions.lookAt(context, chest(server, targetId));
             ClientGameTestPlayerActions.attackEntity(context, targetId);
             context.waitTicks(3);
-            float health = server.computeOnServer(current -> living(current, targetId).getHealth());
+            final float health =
+                    server.computeOnServer(current -> living(current, targetId).getHealth());
             ClientGameTestRecorder.showStep(
                     context, stepId, stepTitle, "hit " + hit + ", health " + health);
             ClientGameTestRecorder.log(context, "hit " + hit + "  target health " + health);
@@ -276,7 +280,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void recordDrowning(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.drowning",
@@ -284,9 +290,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "Air empties ten times faster");
         server.runOnServer(
                 current -> {
-                    GameRules rules = current.overworld().getGameRules();
+                    final GameRules rules = current.overworld().getGameRules();
                     rules.set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
-                    ServerPlayer player = player(current, playerId);
+                    final ServerPlayer player = player(current, playerId);
                     player.teleportTo(
                             current.overworld(), 9.5, ARENA_Y, -6.5, Set.of(), 0.0F, 0.0F, false);
                     player.setAirSupply(player.getMaxAirSupply());
@@ -299,7 +305,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         context.waitTicks(10);
         reportAir(context, server, playerId, DROWNING_STEP, DROWNING_TITLE, "20 ticks");
         context.waitTicks(20);
-        int[] drowned =
+        final int[] drowned =
                 reportAir(context, server, playerId, DROWNING_STEP, DROWNING_TITLE, "40 ticks");
         if (drowned[0] > 0 || drowned[1] >= 20) {
             throw new AssertionError(
@@ -319,14 +325,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
-                    ServerPlayer player = player(current, playerId);
+                    final ServerPlayer player = player(current, playerId);
                     player.setAirSupply(player.getMaxAirSupply());
                     player.setHealth(player.getMaxHealth());
                 });
         context.waitTicks(4);
         reportAir(context, server, playerId, DROWNING_OFF_STEP, DROWNING_OFF_TITLE, "start");
         context.waitTicks(40);
-        int[] vanillaAir =
+        final int[] vanillaAir =
                 reportAir(
                         context,
                         server,
@@ -348,34 +354,36 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static int[] reportAir(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            int playerId,
-            String stepId,
-            String stepTitle,
-            String label) {
-        int[] state =
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId,
+            final String stepId,
+            final String stepTitle,
+            final String label) {
+        final int[] state =
                 server.computeOnServer(
                         current -> {
-                            ServerPlayer player = player(current, playerId);
+                            final ServerPlayer player = player(current, playerId);
                             return new int[] {
                                 player.getAirSupply(), Math.round(player.getHealth())
                             };
                         });
-        String reading = label + ": air " + state[0] + ", health " + state[1];
+        final String reading = label + ": air " + state[0] + ", health " + state[1];
         ClientGameTestRecorder.showStep(context, stepId, stepTitle, reading);
         ClientGameTestRecorder.log(context, reading);
         return state;
     }
 
     private static void recordBow(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.bow",
                 "Bow: five arrows in one second",
                 "One tick of draw, a full-power arrow");
-        int targetId =
+        final int targetId =
                 shootStage(
                         context,
                         server,
@@ -393,7 +401,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "showcase.bow-off",
                 "The same shots, rule off",
                 "Only the first arrow lands in full");
-        int vanillaTargetId =
+        final int vanillaTargetId =
                 shootStage(
                         context,
                         server,
@@ -409,13 +417,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void recordCrossbow(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.crossbow",
                 "Crossbow: five shots",
                 "One-tick load, every bolt lands");
-        int targetId =
+        final int targetId =
                 shootStage(
                         context,
                         server,
@@ -433,7 +443,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "showcase.crossbow-off",
                 "The same shots, rule off",
                 "Only the first bolt lands in full");
-        int vanillaTargetId =
+        final int vanillaTargetId =
                 shootStage(
                         context,
                         server,
@@ -449,13 +459,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void recordTrident(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.trident",
                 "Trident: five throws",
                 "The ten-tick wind-up is gone");
-        int targetId =
+        final int targetId =
                 shootStage(
                         context,
                         server,
@@ -473,7 +485,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "showcase.trident-off",
                 "The same throws, rule off",
                 "Only the first trident lands");
-        int vanillaTargetId =
+        final int vanillaTargetId =
                 shootStage(
                         context,
                         server,
@@ -492,15 +504,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// fires with the real use key until the target dies or the shot budget runs out, printing the
     /// target's health after every shot.
     private static int shootStage(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            int playerId,
-            String targetName,
-            Item weapon,
-            Item ammunition,
-            int shots,
-            String stepId,
-            String stepTitle) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId,
+            final String targetName,
+            final Item weapon,
+            final Item ammunition,
+            final int shots,
+            final String stepId,
+            final String stepTitle) {
         return shootStage(
                 context,
                 server,
@@ -515,23 +527,23 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static int shootStage(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            int playerId,
-            String targetName,
-            Item weapon,
-            Item ammunition,
-            int shots,
-            boolean accelerated,
-            String stepId,
-            String stepTitle) {
-        int targetId =
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId,
+            final String targetName,
+            final Item weapon,
+            final Item ammunition,
+            final int shots,
+            final boolean accelerated,
+            final String stepId,
+            final String stepTitle) {
+        final int targetId =
                 server.computeOnServer(
                         current -> {
-                            GameRules rules = current.overworld().getGameRules();
+                            final GameRules rules = current.overworld().getGameRules();
                             rules.set(ModGameRules.INSTANT_SHOOT, true, current);
                             rules.set(ModGameRules.DISABLE_IFRAMES, accelerated, current);
-                            ServerPlayer player = player(current, playerId);
+                            final ServerPlayer player = player(current, playerId);
                             // The ranged lane runs beside the melee wall, so a rocket that
                             // overshoots explodes in open air and still
                             // covers the target in its blast.
@@ -563,13 +575,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         context.waitTicks(4);
         ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
         ClientGameTestPlayerActions.lookAt(context, chest(server, targetId));
-        float[] previous = {
+        final float[] previous = {
             server.computeOnServer(current -> living(current, targetId).getHealth())
         };
-        float[] firstDrop = {0.0F};
+        final float[] firstDrop = {0.0F};
 
         for (int shot = 1; shot <= shots; shot++) {
-            int hotbarSlot = shot - 1;
+            final int hotbarSlot = shot - 1;
             if (weapon == Items.TRIDENT) {
                 context.getInput().pressKey(options -> options.keyHotbarSlots[hotbarSlot]);
                 context.waitTicks(2);
@@ -582,8 +594,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.getInput().holdKeyFor(options -> options.keyUse, 1);
             }
             context.waitTicks(3);
-            float health = server.computeOnServer(current -> living(current, targetId).getHealth());
-            float drop = previous[0] - health;
+            final float health =
+                    server.computeOnServer(current -> living(current, targetId).getHealth());
+            final float drop = previous[0] - health;
             ClientGameTestRecorder.showStep(
                     context, stepId, stepTitle, "shot " + shot + ", health " + health);
             ClientGameTestRecorder.log(context, "shot " + shot + "  target health " + health);
@@ -628,26 +641,28 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void recordEffects(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.effects",
                 "Fire and poison, ten times faster",
                 "Health falls every couple of ticks");
-        List<Integer> targets =
+        final List<Integer> targets =
                 server.computeOnServer(
                         current -> {
-                            ServerLevel level = current.overworld();
-                            GameRules rules = level.getGameRules();
+                            final ServerLevel level = current.overworld();
+                            final GameRules rules = level.getGameRules();
                             rules.set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
                             rules.set(ModGameRules.DISABLE_IFRAMES, false, current);
-                            ServerPlayer player = player(current, playerId);
+                            final ServerPlayer player = player(current, playerId);
                             player.teleportTo(
                                     level, 0.5, ARENA_Y, -1.5, Set.of(), 0.0F, 10.0F, false);
                             player.setHealth(player.getMaxHealth());
                             player.getInventory().clearContent();
-                            int burning = spawnMobTarget(current, "BurningDummy", -1.5, 3.5);
-                            int poisoned = spawnMobTarget(current, "PoisonedDummy", 2.5, 3.5);
+                            final int burning = spawnMobTarget(current, "BurningDummy", -1.5, 3.5);
+                            final int poisoned = spawnMobTarget(current, "PoisonedDummy", 2.5, 3.5);
                             living(current, burning).setRemainingFireTicks(400);
                             living(current, poisoned)
                                     .addEffect(new MobEffectInstance(MobEffects.POISON, 400, 2));
@@ -655,7 +670,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         });
         for (int tick = 1; tick <= 4; tick++) {
             context.waitTicks(5);
-            String reading = server.computeOnServer(current -> effectsLabel(current, targets));
+            final String reading =
+                    server.computeOnServer(current -> effectsLabel(current, targets));
             ClientGameTestRecorder.showStep(
                     context, "showcase.effects", "Fire and poison, ten times faster", reading);
             ClientGameTestRecorder.log(context, reading);
@@ -663,9 +679,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.runOnServer(
                 current -> {
                     for (int target : targets) {
-                        LivingEntity damaged = living(current, target);
+                        final LivingEntity damaged = living(current, target);
                         if (damaged.getHealth() > damaged.getMaxHealth() - 6.0F) {
-                            MobEffectInstance poison = damaged.getEffect(MobEffects.POISON);
+                            final MobEffectInstance poison = damaged.getEffect(MobEffects.POISON);
                             throw new AssertionError(
                                     "Expected accelerated fire and poison to take more than six health in twenty ticks: health "
                                             + damaged.getHealth()
@@ -683,10 +699,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
     }
 
-    private static String effectsLabel(MinecraftServer server, List<Integer> targets) {
-        StringBuilder label = new StringBuilder("health now");
+    private static String effectsLabel(final MinecraftServer server, final List<Integer> targets) {
+        final StringBuilder label = new StringBuilder("health now");
         for (int target : targets) {
-            Entity entity = server.overworld().getEntity(target);
+            final Entity entity = server.overworld().getEntity(target);
             if (entity instanceof LivingEntity living) {
                 label.append("  ").append(living.getHealth());
             }
@@ -698,20 +714,22 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// test the client runs the mod too, so its own countdown is accelerated as well and a missing
     /// resend is invisible here; `EffectSyncTickerTest` covers the resend cadence itself.
     private static void assertClientEffectDurationSynchronized(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
         server.runOnServer(
                 current -> {
-                    ServerPlayer player = player(current, playerId);
+                    final ServerPlayer player = player(current, playerId);
                     player.addEffect(new MobEffectInstance(MobEffects.SPEED, 600, 0));
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
                 });
         context.waitTicks(40);
-        int serverDuration =
+        final int serverDuration =
                 server.computeOnServer(
                         current -> {
-                            MobEffectInstance effect =
+                            final MobEffectInstance effect =
                                     player(current, playerId).getEffect(MobEffects.SPEED);
                             if (effect == null) {
                                 throw new AssertionError(
@@ -719,14 +737,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             }
                             return effect.getDuration();
                         });
-        int clientDuration =
+        final int clientDuration =
                 context.computeOnClient(
                         client -> {
                             if (client.player == null) {
                                 throw new AssertionError(
                                         "Expected the client player to be available");
                             }
-                            MobEffectInstance effect = client.player.getEffect(MobEffects.SPEED);
+                            final MobEffectInstance effect =
+                                    client.player.getEffect(MobEffects.SPEED);
                             if (effect == null) {
                                 throw new AssertionError(
                                         "Expected the vanilla client to receive the speed effect");
@@ -750,29 +769,31 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static void assertEffectsOff(
-            ClientGameTestContext context, TestDedicatedServerContext server, int playerId) {
-        int[] slow =
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int playerId) {
+        final int[] slow =
                 server.computeOnServer(
                         current -> {
-                            ServerLevel level = current.overworld();
-                            GameRules rules = level.getGameRules();
+                            final ServerLevel level = current.overworld();
+                            final GameRules rules = level.getGameRules();
                             rules.set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
-                            int target = spawnMobTarget(current, "SlowDummy", 0.5, 3.5);
-                            LivingEntity living = living(current, target);
+                            final int target = spawnMobTarget(current, "SlowDummy", 0.5, 3.5);
+                            final LivingEntity living = living(current, target);
                             living.setHealth(living.getMaxHealth());
                             living.setRemainingFireTicks(400);
                             living.addEffect(new MobEffectInstance(MobEffects.POISON, 400, 2));
                             return new int[] {target};
                         });
         context.waitTicks(20);
-        float[] readings =
+        final float[] readings =
                 server.computeOnServer(
                         current -> {
-                            LivingEntity damaged = living(current, slow[0]);
+                            final LivingEntity damaged = living(current, slow[0]);
                             return new float[] {damaged.getHealth(), damaged.getMaxHealth()};
                         });
-        float health = readings[0];
-        float maxHealth = readings[1];
+        final float health = readings[0];
+        final float maxHealth = readings[1];
         server.runOnServer(
                 current -> {
                     removeTarget(current, slow[0]);
@@ -789,10 +810,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
     }
 
-    private static String describeTarget(MinecraftServer server, int targetId, int playerId) {
-        LivingEntity target = living(server, targetId);
-        ServerPlayer player = player(server, playerId);
-        StringBuilder state = new StringBuilder();
+    private static String describeTarget(
+            final MinecraftServer server, final int targetId, final int playerId) {
+        final LivingEntity target = living(server, targetId);
+        final ServerPlayer player = player(server, playerId);
+        final StringBuilder state = new StringBuilder();
         state.append("target=")
                 .append(target.getType())
                 .append(" health=")
@@ -853,7 +875,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return state.toString();
     }
 
-    private static void giveSword(ServerPlayer player) {
+    private static void giveSword(final ServerPlayer player) {
         player.getInventory().clearContent();
         player.getInventory().setSelectedSlot(0);
         player.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
@@ -866,9 +888,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// zombie also burns in daylight, which would pass the fire stage without the rule. Its 100
     /// health (IronGolem.java:94) outlasts the accelerated stage, so the target is still there to
     /// read.
-    private static int spawnMobTarget(MinecraftServer server, String name, double x, double z) {
-        ServerLevel level = server.overworld();
-        net.minecraft.world.entity.Mob target =
+    private static int spawnMobTarget(
+            final MinecraftServer server, final String name, final double x, final double z) {
+        final ServerLevel level = server.overworld();
+        final net.minecraft.world.entity.Mob target =
                 (net.minecraft.world.entity.Mob)
                         EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.COMMAND);
         if (target == null) {
@@ -883,29 +906,29 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return target.getId();
     }
 
-    private static Vec3 chest(TestDedicatedServerContext server, int entityId) {
+    private static Vec3 chest(final TestDedicatedServerContext server, final int entityId) {
         return server.computeOnServer(
                 current -> entity(current, entityId).getBoundingBox().getCenter());
     }
 
-    private static Entity entity(MinecraftServer server, int entityId) {
-        Entity entity = server.overworld().getEntity(entityId);
+    private static Entity entity(final MinecraftServer server, final int entityId) {
+        final Entity entity = server.overworld().getEntity(entityId);
         if (entity == null) {
             throw new AssertionError("Expected entity " + entityId + " in the showcase arena");
         }
         return entity;
     }
 
-    private static LivingEntity living(MinecraftServer server, int entityId) {
-        Entity entity = entity(server, entityId);
+    private static LivingEntity living(final MinecraftServer server, final int entityId) {
+        final Entity entity = entity(server, entityId);
         if (!(entity instanceof LivingEntity living)) {
             throw new AssertionError("Expected a living entity at " + entityId);
         }
         return living;
     }
 
-    private static ServerPlayer player(MinecraftServer server, int playerId) {
-        Entity entity = server.overworld().getEntity(playerId);
+    private static ServerPlayer player(final MinecraftServer server, final int playerId) {
+        final Entity entity = server.overworld().getEntity(playerId);
         if (!(entity instanceof ServerPlayer player)) {
             throw new AssertionError("Expected the showcase player at entity id " + playerId);
         }
@@ -914,13 +937,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Connects a player-shaped, survival target the way a vanilla GameTest does, so the vanilla
     /// client renders it as a player the mod's damage applies to.
-    private static int spawnTarget(MinecraftServer server, String name, Vec3 position) {
-        ServerLevel level = server.overworld();
-        CommonListenerCookie cookie =
+    private static int spawnTarget(
+            final MinecraftServer server, final String name, final Vec3 position) {
+        final ServerLevel level = server.overworld();
+        final CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
-        ServerPlayer target =
+        final ServerPlayer target =
                 new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
-        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        final Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         server.getPlayerList().placeNewPlayer(connection, target, cookie);
         // ServerPlayer#isInvulnerableTo rejects every damage source until the client acknowledges
@@ -936,8 +960,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return target.getId();
     }
 
-    private static void removeTarget(MinecraftServer server, int entityId) {
-        Entity target = server.overworld().getEntity(entityId);
+    private static void removeTarget(final MinecraftServer server, final int entityId) {
+        final Entity target = server.overworld().getEntity(entityId);
         if (target instanceof ServerPlayer player) {
             server.getPlayerList().remove(player);
         } else if (target != null) {
@@ -945,7 +969,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    private static void restoreState(MinecraftServer server) {
+    private static void restoreState(final MinecraftServer server) {
         restoreRules(server);
         for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
             if (player.getCustomName() != null) {
@@ -953,13 +977,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
         if (!server.getPlayerList().getPlayers().isEmpty()) {
-            ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
+            final ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
             player.setAirSupply(player.getMaxAirSupply());
         }
     }
 
-    private static void restoreRules(MinecraftServer server) {
-        GameRules rules = server.overworld().getGameRules();
+    private static void restoreRules(final MinecraftServer server) {
+        final GameRules rules = server.overworld().getGameRules();
         rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
         rules.set(ModGameRules.FASTER_EFFECT_TICKING, false, server);
         rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, false, server);

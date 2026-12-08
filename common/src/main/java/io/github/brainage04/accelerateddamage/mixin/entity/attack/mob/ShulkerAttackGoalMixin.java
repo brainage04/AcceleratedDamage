@@ -22,8 +22,9 @@ public abstract class ShulkerAttackGoalMixin {
                                     "Lnet/minecraft/world/entity/monster/Shulker$ShulkerAttackGoal;attackTime:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$countDownFaster(@Coerce Object self, int vanillaValue) {
-        attackTime =
+    private void acceleratedDamage$countDownFaster(
+            @Coerce final Object self, final int vanillaValue) {
+        this.attackTime =
                 VirtualTime.isEnabled() ? vanillaValue - VirtualTime.LAST_OFFSET : vanillaValue;
     }
 }

@@ -24,15 +24,15 @@ public abstract class AgeableWaterCreatureMixin {
                             target =
                                     "Lnet/minecraft/world/entity/animal/AgeableWaterCreature;handleAirSupply(I)V"))
     private void acceleratedDamage$handleAirSupplyFaster(
-            AgeableWaterCreature self, int preTickAirSupply) {
+            final AgeableWaterCreature self, int preTickAirSupply) {
         if (!VirtualTime.isEnabled(self.level())) {
-            handleAirSupply(preTickAirSupply);
+            this.handleAirSupply(preTickAirSupply);
             return;
         }
         for (int offset = 0; offset < VirtualTime.ACCELERATION; offset++) {
-            int previousOffset = VirtualTime.enter(offset);
+            final int previousOffset = VirtualTime.enter(offset);
             try {
-                handleAirSupply(preTickAirSupply);
+                this.handleAirSupply(preTickAirSupply);
             } finally {
                 VirtualTime.exit(previousOffset);
             }

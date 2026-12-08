@@ -22,7 +22,7 @@ public abstract class BreezeShootMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/Brain;setMemoryWithExpiry(Lnet/minecraft/world/entity/ai/memory/MemoryModuleType;Ljava/lang/Object;J)V"),
             index = 2)
-    private long acceleratedDamage$shortenShootCharging(long vanillaTicks) {
+    private long acceleratedDamage$shortenShootCharging(final long vanillaTicks) {
         return VirtualTime.isEnabled()
                 ? Math.max(0L, (vanillaTicks + 1) / VirtualTime.ACCELERATION - 1)
                 : vanillaTicks;
@@ -43,8 +43,8 @@ public abstract class BreezeShootMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/Brain;setMemoryWithExpiry(Lnet/minecraft/world/entity/ai/memory/MemoryModuleType;Ljava/lang/Object;J)V"),
             index = 2)
-    private long acceleratedDamage$shortenShootRecovery(long vanillaTicks) {
-        return VirtualTime.isEnabled() ? acceleratedDamage$scaleTimer(vanillaTicks) : vanillaTicks;
+    private long acceleratedDamage$shortenShootRecovery(final long vanillaTicks) {
+        return VirtualTime.isEnabled() ? accelerateddamage$scaleTimer(vanillaTicks) : vanillaTicks;
     }
 
     /**
@@ -53,7 +53,7 @@ public abstract class BreezeShootMixin {
      * a tenth of that.
      */
     @Unique
-    private static long acceleratedDamage$scaleTimer(long vanillaTicks) {
+    private static long accelerateddamage$scaleTimer(final long vanillaTicks) {
         return Math.max(
                 0L,
                 (vanillaTicks + 1 + VirtualTime.ACCELERATION / 2) / VirtualTime.ACCELERATION - 1);

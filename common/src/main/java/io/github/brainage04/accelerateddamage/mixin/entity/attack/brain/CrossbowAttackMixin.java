@@ -28,12 +28,12 @@ public abstract class CrossbowAttackMixin {
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 1))
     private void acceleratedDamage$countDownAttackDelayFaster(
-            CrossbowAttack<?, ?> self, int vanillaValue) {
+            final CrossbowAttack<?, ?> self, final int vanillaValue) {
         if (!VirtualTime.isEnabled()) {
-            attackDelay = vanillaValue;
+            this.attackDelay = vanillaValue;
             return;
         }
-        int remaining = vanillaValue - VirtualTime.LAST_OFFSET;
-        attackDelay = remaining >= VirtualTime.ACCELERATION ? remaining : 0;
+        final int remaining = vanillaValue - VirtualTime.LAST_OFFSET;
+        this.attackDelay = remaining >= VirtualTime.ACCELERATION ? remaining : 0;
     }
 }

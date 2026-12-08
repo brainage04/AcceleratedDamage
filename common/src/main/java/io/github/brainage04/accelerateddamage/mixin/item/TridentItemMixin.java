@@ -14,8 +14,8 @@ public abstract class TridentItemMixin {
             method =
                     "releaseUsing(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)Z",
             constant = @Constant(intValue = 10))
-    private int acceleratedDamage$useConfiguredThrowThreshold(int original) {
-        MinecraftServer server = ServerContext.get();
+    private int acceleratedDamage$useConfiguredThrowThreshold(final int original) {
+        final MinecraftServer server = ServerContext.get();
         return server != null && server.getGameRules().get(ModGameRules.INSTANT_SHOOT)
                 ? 0
                 : original;

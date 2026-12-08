@@ -16,7 +16,7 @@ public final class ModGameRules {
 
     private ModGameRules() {}
 
-    public static void initialize(AcceleratedDamagePlatform platform) {
+    public static void initialize(final AcceleratedDamagePlatform platform) {
         DISABLE_IFRAMES = platform.registerBooleanGameRule("disable_i_frames");
         FASTER_EFFECT_TICKING = platform.registerBooleanGameRule("faster_effect_ticking");
         DISABLE_ATTACK_COOLDOWN = platform.registerBooleanGameRule("disable_attack_cooldown");

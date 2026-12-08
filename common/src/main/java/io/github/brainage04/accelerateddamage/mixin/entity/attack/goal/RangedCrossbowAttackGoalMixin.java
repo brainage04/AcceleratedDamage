@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class RangedCrossbowAttackGoalMixin {
     @Shadow private int attackDelay;
 
-    @Unique private int acceleratedDamage$chargeOverrun;
+    @Unique private int accelerateddamage$chargeOverrun;
 
     /**
      * Charge check {@code pullTime >= getChargeDuration}: records the overrun for the aim delay.
@@ -34,9 +34,10 @@ public abstract class RangedCrossbowAttackGoalMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/item/CrossbowItem;getChargeDuration(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)I"))
-    private int acceleratedDamage$measureChargeOverrun(ItemStack crossbow, LivingEntity user) {
-        int chargeDuration = CrossbowItem.getChargeDuration(crossbow, user);
-        this.acceleratedDamage$chargeOverrun =
+    private int acceleratedDamage$measureChargeOverrun(
+            final ItemStack crossbow, final LivingEntity user) {
+        final int chargeDuration = CrossbowItem.getChargeDuration(crossbow, user);
+        this.accelerateddamage$chargeOverrun =
                 Math.max(0, user.getTicksUsingItem() - chargeDuration);
         return chargeDuration;
     }
@@ -57,14 +58,14 @@ public abstract class RangedCrossbowAttackGoalMixin {
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
     private void acceleratedDamage$shortenAimDelay(
-            RangedCrossbowAttackGoal<?> self, int vanillaDelay) {
+            final RangedCrossbowAttackGoal<?> self, final int vanillaDelay) {
         this.attackDelay =
                 VirtualTime.isEnabled()
                         ? Math.max(
                                 1,
                                 vanillaDelay
                                         - 2 * VirtualTime.LAST_OFFSET
-                                        - this.acceleratedDamage$chargeOverrun)
+                                        - this.accelerateddamage$chargeOverrun)
                         : vanillaDelay;
     }
 
@@ -81,7 +82,8 @@ public abstract class RangedCrossbowAttackGoalMixin {
                                     "Lnet/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal;attackDelay:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 1))
-    private void acceleratedDamage$aimFaster(RangedCrossbowAttackGoal<?> self, int vanillaValue) {
+    private void acceleratedDamage$aimFaster(
+            final RangedCrossbowAttackGoal<?> self, final int vanillaValue) {
         this.attackDelay =
                 vanillaValue > 0 && VirtualTime.isEnabled()
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)

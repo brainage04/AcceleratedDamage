@@ -18,7 +18,11 @@ public abstract class ConduitBlockEntityMixin {
      */
     @ModifyConstant(method = "serverTick", constant = @Constant(longValue = 40L))
     private static long acceleratedDamage$pulseFaster(
-            long original, Level level, BlockPos pos, BlockState state, ConduitBlockEntity entity) {
+            final long original,
+            final Level level,
+            final BlockPos pos,
+            final BlockState state,
+            final ConduitBlockEntity entity) {
         return VirtualTime.isEnabled(level) ? original / VirtualTime.ACCELERATION : original;
     }
 }

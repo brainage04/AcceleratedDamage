@@ -31,7 +31,8 @@ public abstract class MeleeAttackGoalMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/goal/MeleeAttackGoal;ticksUntilNextAttack:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$coolDownFaster(MeleeAttackGoal self, int vanillaValue) {
+    private void acceleratedDamage$coolDownFaster(
+            final MeleeAttackGoal self, final int vanillaValue) {
         this.ticksUntilNextAttack =
                 VirtualTime.isEnabled(this.mob.level())
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)
@@ -44,7 +45,7 @@ public abstract class MeleeAttackGoalMixin {
      * swing, so it spaces their attacks just like the 20-tick cooldown does.
      */
     @ModifyConstant(method = "canUse", constant = @Constant(longValue = 20L))
-    private long acceleratedDamage$reengageSooner(long original) {
+    private long acceleratedDamage$reengageSooner(final long original) {
         return VirtualTime.isEnabled(this.mob.level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

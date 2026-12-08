@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class AbstractHorseMixin {
     /** Natural regeneration with a 1-in-900 chance per tick. */
     @ModifyConstant(method = "aiStep", constant = @Constant(intValue = 900))
-    private int acceleratedDamage$healFaster(int original) {
+    private int acceleratedDamage$healFaster(final int original) {
         return VirtualTime.isEnabled(((AbstractHorse) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

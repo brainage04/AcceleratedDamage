@@ -25,12 +25,13 @@ public abstract class GuardianAttackGoalMixin {
                             target =
                                     "Lnet/minecraft/world/entity/monster/Guardian$GuardianAttackGoal;attackTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$chargeBeamFaster(@Coerce Object self, int vanillaValue) {
+    private void acceleratedDamage$chargeBeamFaster(
+            @Coerce final Object self, final int vanillaValue) {
         if (!VirtualTime.isEnabled()) {
-            attackTime = vanillaValue;
+            this.attackTime = vanillaValue;
             return;
         }
-        int accelerated = attackTime + VirtualTime.ACCELERATION;
-        attackTime = attackTime < 0 ? Math.min(0, accelerated) : accelerated;
+        final int accelerated = this.attackTime + VirtualTime.ACCELERATION;
+        this.attackTime = this.attackTime < 0 ? Math.min(0, accelerated) : accelerated;
     }
 }

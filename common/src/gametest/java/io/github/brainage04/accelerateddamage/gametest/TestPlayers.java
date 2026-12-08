@@ -17,11 +17,11 @@ import net.minecraft.world.level.GameType;
 final class TestPlayers {
     private TestPlayers() {}
 
-    static ServerPlayer join(GameTestHelper helper) {
-        CommonListenerCookie cookie =
+    static ServerPlayer join(final GameTestHelper helper) {
+        final CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(
                         new GameProfile(UUID.randomUUID(), "test-mock-player"), false);
-        ServerPlayer player =
+        final ServerPlayer player =
                 new ServerPlayer(
                         helper.getLevel().getServer(),
                         helper.getLevel(),
@@ -32,7 +32,7 @@ final class TestPlayers {
                         return GameType.CREATIVE;
                     }
                 };
-        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        final Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
         return player;

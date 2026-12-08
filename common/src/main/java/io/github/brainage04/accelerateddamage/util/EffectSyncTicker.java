@@ -10,18 +10,18 @@ import net.minecraft.world.effect.MobEffectInstance;
 public final class EffectSyncTicker {
     private EffectSyncTicker() {}
 
-    public static void initialize(AcceleratedDamagePlatform platform) {
+    public static void initialize(final AcceleratedDamagePlatform platform) {
         platform.registerEndServerTick(EffectSyncTicker::syncEffects);
     }
 
     /// The client counts an effect down once per tick while the accelerated server counts it down
     /// ten times, so between resends the client's copy runs up to 90 ticks ahead of the server's.
     /// Resending every ten server ticks keeps that drift bounded.
-    static boolean shouldSync(int tickCount, boolean fasterEffectTicking) {
+    static boolean shouldSync(final int tickCount, final boolean fasterEffectTicking) {
         return tickCount % 10 == 0 && fasterEffectTicking;
     }
 
-    private static void syncEffects(MinecraftServer server) {
+    private static void syncEffects(final MinecraftServer server) {
         if (!shouldSync(
                 server.getTickCount(),
                 server.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING))) {

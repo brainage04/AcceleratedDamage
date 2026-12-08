@@ -26,18 +26,18 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 public final class AcceleratedDamageNeoForge implements AcceleratedDamagePlatform {
     private final Map<Identifier, GameRule<Boolean>> gameRules = new LinkedHashMap<>();
 
-    public AcceleratedDamageNeoForge(IEventBus modBus) {
+    public AcceleratedDamageNeoForge(final IEventBus modBus) {
         AcceleratedDamage.initialize(this);
         modBus.addListener(
                 (RegisterEvent event) ->
                         event.register(
                                 Registries.GAME_RULE,
-                                helper -> gameRules.forEach(helper::register)));
+                                helper -> this.gameRules.forEach(helper::register)));
     }
 
     @Override
-    public GameRule<Boolean> registerBooleanGameRule(String path) {
-        GameRule<Boolean> rule =
+    public GameRule<Boolean> registerBooleanGameRule(final String path) {
+        final GameRule<Boolean> rule =
                 new GameRule<>(
                         GameRuleCategory.PLAYER,
                         GameRuleType.BOOL,
@@ -47,24 +47,24 @@ public final class AcceleratedDamageNeoForge implements AcceleratedDamagePlatfor
                         value -> value ? 1 : 0,
                         false,
                         FeatureFlagSet.of());
-        gameRules.put(Identifier.fromNamespaceAndPath(AcceleratedDamage.MOD_ID, path), rule);
+        this.gameRules.put(Identifier.fromNamespaceAndPath(AcceleratedDamage.MOD_ID, path), rule);
         return rule;
     }
 
     @Override
-    public void registerServerStarted(Consumer<MinecraftServer> callback) {
+    public void registerServerStarted(final Consumer<MinecraftServer> callback) {
         NeoForge.EVENT_BUS.addListener(
                 (ServerStartedEvent event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerServerStopped(Consumer<MinecraftServer> callback) {
+    public void registerServerStopped(final Consumer<MinecraftServer> callback) {
         NeoForge.EVENT_BUS.addListener(
                 (ServerStoppedEvent event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerEndServerTick(Consumer<MinecraftServer> callback) {
+    public void registerEndServerTick(final Consumer<MinecraftServer> callback) {
         NeoForge.EVENT_BUS.addListener(
                 (ServerTickEvent.Post event) -> callback.accept(event.getServer()));
     }

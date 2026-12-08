@@ -13,7 +13,7 @@ public final class AcceleratedDamage {
 
     private AcceleratedDamage() {}
 
-    public static void initialize(AcceleratedDamagePlatform platform) {
+    public static void initialize(final AcceleratedDamagePlatform platform) {
         LOGGER.info("{} initialising...", MOD_NAME);
         ModGameRules.initialize(platform);
         EffectSyncTicker.initialize(platform);

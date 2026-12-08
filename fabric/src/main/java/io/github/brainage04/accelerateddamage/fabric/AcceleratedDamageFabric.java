@@ -19,24 +19,24 @@ public final class AcceleratedDamageFabric implements ModInitializer, Accelerate
     }
 
     @Override
-    public GameRule<Boolean> registerBooleanGameRule(String path) {
+    public GameRule<Boolean> registerBooleanGameRule(final String path) {
         return GameRuleBuilder.forBoolean(false)
                 .category(GameRuleCategory.PLAYER)
                 .buildAndRegister(Identifier.fromNamespaceAndPath(AcceleratedDamage.MOD_ID, path));
     }
 
     @Override
-    public void registerServerStarted(Consumer<MinecraftServer> callback) {
+    public void registerServerStarted(final Consumer<MinecraftServer> callback) {
         ServerLifecycleEvents.SERVER_STARTED.register(callback::accept);
     }
 
     @Override
-    public void registerServerStopped(Consumer<MinecraftServer> callback) {
+    public void registerServerStopped(final Consumer<MinecraftServer> callback) {
         ServerLifecycleEvents.SERVER_STOPPED.register(callback::accept);
     }
 
     @Override
-    public void registerEndServerTick(Consumer<MinecraftServer> callback) {
+    public void registerEndServerTick(final Consumer<MinecraftServer> callback) {
         ServerTickEvents.END_SERVER_TICK.register(callback::accept);
     }
 }

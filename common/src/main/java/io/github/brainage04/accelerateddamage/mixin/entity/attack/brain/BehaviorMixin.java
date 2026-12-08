@@ -32,13 +32,14 @@ public abstract class BehaviorMixin {
                             opcode = Opcodes.PUTFIELD,
                             shift = At.Shift.AFTER))
     private void acceleratedDamage$shortenAttackDuration(
-            ServerLevel level,
-            LivingEntity body,
-            long timestamp,
-            CallbackInfoReturnable<Boolean> cir) {
-        Object self = this;
+            final ServerLevel level,
+            final LivingEntity body,
+            final long timestamp,
+            final CallbackInfoReturnable<Boolean> cir) {
+        final Object self = this;
         if ((self instanceof SonicBoom || self instanceof Shoot) && VirtualTime.isEnabled(level)) {
-            endTimestamp = timestamp + acceleratedDamage$scaleTimer(endTimestamp - timestamp);
+            this.endTimestamp =
+                    timestamp + accelerateddamage$scaleTimer(this.endTimestamp - timestamp);
         }
     }
 
@@ -48,7 +49,7 @@ public abstract class BehaviorMixin {
      * a tenth of that.
      */
     @Unique
-    private static long acceleratedDamage$scaleTimer(long vanillaTicks) {
+    private static long accelerateddamage$scaleTimer(final long vanillaTicks) {
         return Math.max(
                 0L,
                 (vanillaTicks + 1 + VirtualTime.ACCELERATION / 2) / VirtualTime.ACCELERATION - 1);

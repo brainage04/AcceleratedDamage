@@ -11,7 +11,7 @@ public abstract class VexChargeAttackGoalMixin {
     @ModifyArg(
             method = "canUse",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/RandomSource;nextInt(I)I"))
-    private int acceleratedDamage$chargeSooner(int bound) {
+    private int acceleratedDamage$chargeSooner(final int bound) {
         return VirtualTime.isEnabled()
                 ? Math.max(1, (bound + VirtualTime.LAST_OFFSET) / VirtualTime.ACCELERATION)
                 : bound;

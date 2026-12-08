@@ -8,11 +8,11 @@ public final class ServerContext {
 
     private ServerContext() {}
 
-    public static void set(MinecraftServer currentServer) {
+    public static void set(final MinecraftServer currentServer) {
         server = currentServer;
     }
 
-    public static void clear(MinecraftServer stoppedServer) {
+    public static void clear(final MinecraftServer stoppedServer) {
         if (server == stoppedServer) {
             server = null;
         }

@@ -25,15 +25,15 @@ public abstract class NautilusMixin {
                             target =
                                     "Lnet/minecraft/world/entity/animal/nautilus/Nautilus;handleAirSupply(Lnet/minecraft/server/level/ServerLevel;I)V"))
     private void acceleratedDamage$handleAirSupplyFaster(
-            Nautilus self, ServerLevel level, int preTickAirSupply) {
+            final Nautilus self, final ServerLevel level, int preTickAirSupply) {
         if (!VirtualTime.isEnabled(self.level())) {
-            handleAirSupply(level, preTickAirSupply);
+            this.handleAirSupply(level, preTickAirSupply);
             return;
         }
         for (int offset = 0; offset < VirtualTime.ACCELERATION; offset++) {
-            int previousOffset = VirtualTime.enter(offset);
+            final int previousOffset = VirtualTime.enter(offset);
             try {
-                handleAirSupply(level, preTickAirSupply);
+                this.handleAirSupply(level, preTickAirSupply);
             } finally {
                 VirtualTime.exit(previousOffset);
             }

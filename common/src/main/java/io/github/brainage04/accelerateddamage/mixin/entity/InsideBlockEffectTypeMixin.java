@@ -17,7 +17,7 @@ public abstract class InsideBlockEffectTypeMixin {
             method = "lambda$static$0",
             at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"))
     private static int acceleratedDamage$freezeFaster(
-            int ticksRequiredToFreeze, int vanillaTicksFrozen, Entity entity) {
+            final int ticksRequiredToFreeze, final int vanillaTicksFrozen, final Entity entity) {
         if (VirtualTime.isEnabled(entity.level())) {
             return Math.min(ticksRequiredToFreeze, vanillaTicksFrozen + VirtualTime.LAST_OFFSET);
         }

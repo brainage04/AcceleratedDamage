@@ -27,8 +27,9 @@ public abstract class PhantomAttackStrategyGoalMixin {
                                     "Lnet/minecraft/world/entity/monster/Phantom$PhantomAttackStrategyGoal;nextSweepTick:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$countDownFaster(@Coerce Object self, int vanillaValue) {
-        nextSweepTick =
+    private void acceleratedDamage$countDownFaster(
+            @Coerce final Object self, final int vanillaValue) {
+        this.nextSweepTick =
                 VirtualTime.isEnabled() ? vanillaValue - VirtualTime.LAST_OFFSET : vanillaValue;
     }
 }

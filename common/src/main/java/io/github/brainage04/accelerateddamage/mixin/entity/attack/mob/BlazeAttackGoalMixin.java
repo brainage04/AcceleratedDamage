@@ -26,15 +26,16 @@ public abstract class BlazeAttackGoalMixin {
                             target =
                                     "Lnet/minecraft/world/entity/monster/Blaze$BlazeAttackGoal;attackTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$attackFaster(@Coerce Object self, int vanillaValue) {
+    private void acceleratedDamage$attackFaster(@Coerce final Object self, final int vanillaValue) {
         if (!VirtualTime.isEnabled()) {
-            attackTime = vanillaValue;
+            this.attackTime = vanillaValue;
             return;
         }
-        if (vanillaValue == attackTime - 1) {
-            attackTime -= VirtualTime.ACCELERATION;
+        if (vanillaValue == this.attackTime - 1) {
+            this.attackTime -= VirtualTime.ACCELERATION;
             return;
         }
-        attackTime = vanillaValue + Math.max(Math.min(attackTime, 0), -VirtualTime.LAST_OFFSET);
+        this.attackTime =
+                vanillaValue + Math.max(Math.min(this.attackTime, 0), -VirtualTime.LAST_OFFSET);
     }
 }

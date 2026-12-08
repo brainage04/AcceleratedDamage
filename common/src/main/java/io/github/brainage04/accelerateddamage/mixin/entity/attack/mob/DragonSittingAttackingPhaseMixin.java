@@ -22,8 +22,11 @@ public abstract class DragonSittingAttackingPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonSittingAttackingPhase;attackingTicks:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$up0(DragonSittingAttackingPhase self, int vanillaValue) {
-        attackingTicks =
-                VirtualTime.isEnabled() ? attackingTicks + VirtualTime.ACCELERATION : vanillaValue;
+    private void acceleratedDamage$up0(
+            final DragonSittingAttackingPhase self, final int vanillaValue) {
+        this.attackingTicks =
+                VirtualTime.isEnabled()
+                        ? this.attackingTicks + VirtualTime.ACCELERATION
+                        : vanillaValue;
     }
 }

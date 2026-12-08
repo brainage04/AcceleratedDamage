@@ -22,24 +22,24 @@ public final class VirtualTime {
 
     private VirtualTime() {}
 
-    public static boolean isEnabled(Level level) {
+    public static boolean isEnabled(final Level level) {
         return level instanceof ServerLevel serverLevel
                 && serverLevel.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
     }
 
     public static boolean isEnabled() {
-        MinecraftServer server = ServerContext.get();
+        final MinecraftServer server = ServerContext.get();
         return server != null && server.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
     }
 
-    public static int enter(int offset) {
-        int[] current = OFFSET.get();
-        int previous = current[0];
+    public static int enter(final int offset) {
+        final int[] current = OFFSET.get();
+        final int previous = current[0];
         current[0] = offset;
         return previous;
     }
 
-    public static void exit(int previousOffset) {
+    public static void exit(final int previousOffset) {
         OFFSET.get()[0] = previousOffset;
     }
 

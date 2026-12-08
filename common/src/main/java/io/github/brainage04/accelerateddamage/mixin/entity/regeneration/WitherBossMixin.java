@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class WitherBossMixin {
     /** Self-healing every 20 ticks ({@code tickCount % 20}). */
     @ModifyConstant(method = "customServerAiStep", constant = @Constant(intValue = 20, ordinal = 1))
-    private int acceleratedDamage$healFaster(int original) {
+    private int acceleratedDamage$healFaster(final int original) {
         return VirtualTime.isEnabled(((WitherBoss) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

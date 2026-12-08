@@ -28,8 +28,9 @@ public abstract class ShootTongueMixin {
                                     "Lnet/minecraft/world/entity/animal/frog/ShootTongue;eatAnimationTimer:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 1))
-    private void acceleratedDamage$countCatchAnimationFaster(ShootTongue self, int vanillaValue) {
-        eatAnimationTimer =
+    private void acceleratedDamage$countCatchAnimationFaster(
+            final ShootTongue self, final int vanillaValue) {
+        this.eatAnimationTimer =
                 VirtualTime.isEnabled() ? vanillaValue + VirtualTime.LAST_OFFSET : vanillaValue;
     }
 
@@ -42,7 +43,7 @@ public abstract class ShootTongueMixin {
             method =
                     "tick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/animal/frog/Frog;J)V",
             constant = @Constant(intValue = 6))
-    private int acceleratedDamage$shortenCatchWindUp(int vanillaThreshold) {
+    private int acceleratedDamage$shortenCatchWindUp(final int vanillaThreshold) {
         return VirtualTime.isEnabled()
                 ? vanillaThreshold - VirtualTime.LAST_OFFSET
                 : vanillaThreshold;

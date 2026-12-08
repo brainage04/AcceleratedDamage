@@ -15,7 +15,7 @@ public final class NeoForgeAcceleratedDamageGameTests {
     private NeoForgeAcceleratedDamageGameTests() {}
 
     @SubscribeEvent
-    public static void registerTestFunctions(RegisterEvent event) {
+    public static void registerTestFunctions(final RegisterEvent event) {
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("damage_rules_and_source_boundaries"),
@@ -94,7 +94,7 @@ public final class NeoForgeAcceleratedDamageGameTests {
                 () -> AcceleratedDamageKnockbackScenarios::snowballsKnockBackWithoutDamage);
     }
 
-    private static Identifier id(String path) {
+    private static Identifier id(final String path) {
         return Identifier.fromNamespaceAndPath(AcceleratedDamage.MOD_ID, path);
     }
 }

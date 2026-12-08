@@ -38,7 +38,7 @@ public abstract class LivingEntityItemUseMixin {
                             value = "FIELD",
                             target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I",
                             opcode = Opcodes.GETFIELD))
-    private int acceleratedDamage$drawWeaponFaster(LivingEntity self) {
+    private int acceleratedDamage$drawWeaponFaster(final LivingEntity self) {
         if (!(self instanceof Mob)
                 || !(this.useItem.getItem() instanceof ProjectileWeaponItem)
                 || this.useItem.has(DataComponents.KINETIC_WEAPON)

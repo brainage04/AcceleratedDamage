@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class EnderDragonMixin {
     /** End crystal healing every 10 ticks ({@code tickCount % 10}). */
     @ModifyConstant(method = "checkCrystals", constant = @Constant(intValue = 10, ordinal = 0))
-    private int acceleratedDamage$healFaster(int original) {
+    private int acceleratedDamage$healFaster(final int original) {
         return VirtualTime.isEnabled(((EnderDragon) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

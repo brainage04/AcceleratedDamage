@@ -17,7 +17,7 @@ public abstract class DolphinMixin {
                             target =
                                     "Lnet/minecraft/world/entity/animal/dolphin/Dolphin;setMoisntessLevel(I)V",
                             ordinal = 1))
-    private int acceleratedDamage$dryOutFaster(int vanillaMoistness) {
+    private int acceleratedDamage$dryOutFaster(final int vanillaMoistness) {
         return VirtualTime.isEnabled(((Dolphin) (Object) this).level())
                 ? vanillaMoistness - VirtualTime.LAST_OFFSET
                 : vanillaMoistness;

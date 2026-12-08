@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
                 "net.minecraft.world.entity.monster.illager.SpellcasterIllager$SpellcasterUseSpellGoal")
 public abstract class SpellcasterUseSpellGoalMixin {
     @Unique
-    private static final String ACCELERATED_DAMAGE$EVOKER =
+    private static final String accelerateddamage$EVOKER =
             "net.minecraft.world.entity.monster.illager.Evoker$";
 
     /** Warm-up before the spell lands (evoker fangs 20, vex summoning 20). */
@@ -23,8 +23,8 @@ public abstract class SpellcasterUseSpellGoalMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/monster/illager/SpellcasterIllager$SpellcasterUseSpellGoal;getCastWarmupTime()I"))
-    private int acceleratedDamage$warmUpFaster(@Coerce Object self) {
-        return acceleratedDamage$scale(
+    private int acceleratedDamage$warmUpFaster(@Coerce final Object self) {
+        return accelerateddamage$scale(
                 self,
                 ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastWarmupTime());
     }
@@ -37,8 +37,8 @@ public abstract class SpellcasterUseSpellGoalMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/monster/illager/SpellcasterIllager$SpellcasterUseSpellGoal;getCastingTime()I"))
-    private int acceleratedDamage$castFaster(@Coerce Object self) {
-        return acceleratedDamage$scale(
+    private int acceleratedDamage$castFaster(@Coerce final Object self) {
+        return accelerateddamage$scale(
                 self, ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastingTime());
     }
 
@@ -50,8 +50,8 @@ public abstract class SpellcasterUseSpellGoalMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/monster/illager/SpellcasterIllager$SpellcasterUseSpellGoal;getCastingInterval()I"))
-    private int acceleratedDamage$recastSooner(@Coerce Object self) {
-        return acceleratedDamage$scale(
+    private int acceleratedDamage$recastSooner(@Coerce final Object self) {
+        return accelerateddamage$scale(
                 self,
                 ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastingInterval());
     }
@@ -61,11 +61,11 @@ public abstract class SpellcasterUseSpellGoalMixin {
      * deal no damage.
      */
     @Unique
-    private static int acceleratedDamage$scale(Object goal, int ticks) {
-        String name = goal.getClass().getName();
-        boolean attackSpell =
-                name.equals(ACCELERATED_DAMAGE$EVOKER + "EvokerAttackSpellGoal")
-                        || name.equals(ACCELERATED_DAMAGE$EVOKER + "EvokerSummonSpellGoal");
+    private static int accelerateddamage$scale(final Object goal, final int ticks) {
+        final String name = goal.getClass().getName();
+        final boolean attackSpell =
+                name.equals(accelerateddamage$EVOKER + "EvokerAttackSpellGoal")
+                        || name.equals(accelerateddamage$EVOKER + "EvokerSummonSpellGoal");
         return attackSpell && VirtualTime.isEnabled()
                 ? Math.max(1, (ticks + VirtualTime.ACCELERATION / 2) / VirtualTime.ACCELERATION)
                 : ticks;
