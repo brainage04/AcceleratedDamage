@@ -466,7 +466,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context,
                 "showcase.trident",
                 "Trident: five throws",
-                "Tridents release at once, with no wind-up");
+                "The ten-tick wind-up is skipped");
         final int targetId =
                 shootStage(
                         context,
