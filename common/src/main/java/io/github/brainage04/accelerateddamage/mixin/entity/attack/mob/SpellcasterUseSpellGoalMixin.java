@@ -26,7 +26,7 @@ public abstract class SpellcasterUseSpellGoalMixin {
     private int acceleratedDamage$warmUpFaster(@Coerce final Object self) {
         return accelerateddamage$scale(
                 self,
-                ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastWarmupTime());
+                ((SpellcasterUseSpellGoalInvokerMixin) self).acceleratedDamage$getCastWarmupTime());
     }
 
     /** Time the illager stays in its casting pose (fangs 40, vex summoning 100). */
@@ -39,7 +39,8 @@ public abstract class SpellcasterUseSpellGoalMixin {
                                     "Lnet/minecraft/world/entity/monster/illager/SpellcasterIllager$SpellcasterUseSpellGoal;getCastingTime()I"))
     private int acceleratedDamage$castFaster(@Coerce final Object self) {
         return accelerateddamage$scale(
-                self, ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastingTime());
+                self,
+                ((SpellcasterUseSpellGoalInvokerMixin) self).acceleratedDamage$getCastingTime());
     }
 
     /** Cooldown until the same spell may be cast again (fangs 100, vex summoning 340). */
@@ -53,7 +54,8 @@ public abstract class SpellcasterUseSpellGoalMixin {
     private int acceleratedDamage$recastSooner(@Coerce final Object self) {
         return accelerateddamage$scale(
                 self,
-                ((SpellcasterUseSpellGoalInvoker) self).acceleratedDamage$getCastingInterval());
+                ((SpellcasterUseSpellGoalInvokerMixin) self)
+                        .acceleratedDamage$getCastingInterval());
     }
 
     /**

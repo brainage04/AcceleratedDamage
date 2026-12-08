@@ -4,12 +4,15 @@ import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(targets = "net.minecraft.world.entity.monster.Ghast$GhastShootFireballGoal")
 public abstract class GhastShootFireballGoalMixin {
+    @Unique private static final int accelerateddamage$CHARGE_TIME_LIMIT_TICKS = 20;
+
     @Shadow public int chargeTime;
 
     /**
@@ -26,8 +29,11 @@ public abstract class GhastShootFireballGoalMixin {
                             ordinal = 0))
     private void acceleratedDamage$chargeFaster(@Coerce final Object self, final int vanillaValue) {
         this.chargeTime =
-                VirtualTime.isEnabled() && this.chargeTime < 20
-                        ? Math.min(20, this.chargeTime + VirtualTime.ACCELERATION)
+                VirtualTime.isEnabled()
+                                && this.chargeTime < accelerateddamage$CHARGE_TIME_LIMIT_TICKS
+                        ? Math.min(
+                                accelerateddamage$CHARGE_TIME_LIMIT_TICKS,
+                                this.chargeTime + VirtualTime.ACCELERATION)
                         : vanillaValue;
     }
 

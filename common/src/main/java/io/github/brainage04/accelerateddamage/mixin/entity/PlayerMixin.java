@@ -16,7 +16,7 @@ public abstract class PlayerMixin {
             final float partialTick, final CallbackInfoReturnable<Float> cir) {
         final Player self = (Player) (Object) this;
         if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
+                && level.getGameRules().get(ModGameRules.disableAttackCooldown)) {
             cir.setReturnValue(1.0F);
         }
     }
@@ -28,7 +28,7 @@ public abstract class PlayerMixin {
             final CallbackInfoReturnable<Boolean> cir) {
         final Player self = (Player) (Object) this;
         if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.DISABLE_ATTACK_COOLDOWN)) {
+                && level.getGameRules().get(ModGameRules.disableAttackCooldown)) {
             cir.setReturnValue(false);
         }
     }

@@ -16,7 +16,7 @@ public abstract class TridentItemMixin {
             constant = @Constant(intValue = 10))
     private int acceleratedDamage$useConfiguredThrowThreshold(final int original) {
         final MinecraftServer server = ServerContext.get();
-        return server != null && server.getGameRules().get(ModGameRules.INSTANT_SHOOT)
+        return server != null && server.getGameRules().get(ModGameRules.instantShoot)
                 ? 0
                 : original;
     }

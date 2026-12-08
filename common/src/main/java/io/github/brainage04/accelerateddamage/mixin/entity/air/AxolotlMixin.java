@@ -25,19 +25,20 @@ public abstract class AxolotlMixin {
                             target =
                                     "Lnet/minecraft/world/entity/animal/axolotl/Axolotl;handleAirSupply(Lnet/minecraft/server/level/ServerLevel;I)V"))
     private void acceleratedDamage$handleAirSupplyFaster(
-            final Axolotl self, final ServerLevel level, int preTickAirSupply) {
+            final Axolotl self, final ServerLevel level, final int preTickAirSupply) {
         if (!VirtualTime.isEnabled(self.level())) {
             this.handleAirSupply(level, preTickAirSupply);
             return;
         }
+        int airSupply = preTickAirSupply;
         for (int offset = 0; offset < VirtualTime.ACCELERATION; offset++) {
             final int previousOffset = VirtualTime.enter(offset);
             try {
-                this.handleAirSupply(level, preTickAirSupply);
+                this.handleAirSupply(level, airSupply);
             } finally {
                 VirtualTime.exit(previousOffset);
             }
-            preTickAirSupply = self.getAirSupply();
+            airSupply = self.getAirSupply();
         }
     }
 }

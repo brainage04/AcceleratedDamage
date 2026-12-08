@@ -17,6 +17,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(WitherBoss.class)
 public abstract class WitherBossHeadMixin {
+    @Unique private static final int accelerateddamage$IDLE_BASE_DELAY_TICKS = 10;
+
+    @Unique private static final int accelerateddamage$SHOT_BASE_DELAY_TICKS = 40;
+
     @ModifyConstant(method = "customServerAiStep", constant = @Constant(intValue = 10, ordinal = 1))
     private int acceleratedDamage$dropIdleBase(final int original) {
         return VirtualTime.isEnabled(((WitherBoss) (Object) this).level()) ? 0 : original;
@@ -30,7 +34,7 @@ public abstract class WitherBossHeadMixin {
                             target = "Lnet/minecraft/util/RandomSource;nextInt(I)I",
                             ordinal = 0))
     private int acceleratedDamage$idleDelay(final RandomSource random, final int bound) {
-        return this.accelerateddamage$delay(random, 10, bound);
+        return this.accelerateddamage$delay(random, accelerateddamage$IDLE_BASE_DELAY_TICKS, bound);
     }
 
     @ModifyConstant(method = "customServerAiStep", constant = @Constant(intValue = 40, ordinal = 0))
@@ -46,7 +50,7 @@ public abstract class WitherBossHeadMixin {
                             target = "Lnet/minecraft/util/RandomSource;nextInt(I)I",
                             ordinal = 1))
     private int acceleratedDamage$shotDelay(final RandomSource random, final int bound) {
-        return this.accelerateddamage$delay(random, 40, bound);
+        return this.accelerateddamage$delay(random, accelerateddamage$SHOT_BASE_DELAY_TICKS, bound);
     }
 
     @Unique

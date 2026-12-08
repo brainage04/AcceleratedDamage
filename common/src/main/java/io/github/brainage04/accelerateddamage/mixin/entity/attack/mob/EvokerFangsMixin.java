@@ -5,11 +5,14 @@ import net.minecraft.world.entity.projectile.EvokerFangs;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(EvokerFangs.class)
 public abstract class EvokerFangsMixin {
+    @Unique private static final int accelerateddamage$MIN_WARMUP_DELAY_TICKS = -8;
+
     @Shadow private int warmupDelayTicks;
 
     @Shadow private int lifeTicks;
@@ -33,7 +36,9 @@ public abstract class EvokerFangsMixin {
         }
         final int accelerated = this.warmupDelayTicks - VirtualTime.ACCELERATION;
         this.warmupDelayTicks =
-                this.warmupDelayTicks > -8 ? Math.max(-8, accelerated) : accelerated;
+                this.warmupDelayTicks > accelerateddamage$MIN_WARMUP_DELAY_TICKS
+                        ? Math.max(accelerateddamage$MIN_WARMUP_DELAY_TICKS, accelerated)
+                        : accelerated;
     }
 
     /** Server-side lifetime {@code --lifeTicks} (22) after the bite starts. */

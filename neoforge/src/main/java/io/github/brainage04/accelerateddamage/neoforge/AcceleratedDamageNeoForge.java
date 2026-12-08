@@ -3,7 +3,7 @@ package io.github.brainage04.accelerateddamage.neoforge;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.serialization.Codec;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
-import io.github.brainage04.accelerateddamage.platform.AcceleratedDamagePlatform;
+import io.github.brainage04.accelerateddamage.platform.IAcceleratedDamagePlatform;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -23,7 +23,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 @Mod(AcceleratedDamage.MOD_ID)
-public final class AcceleratedDamageNeoForge implements AcceleratedDamagePlatform {
+public final class AcceleratedDamageNeoForge implements IAcceleratedDamagePlatform {
     private final Map<Identifier, GameRule<Boolean>> gameRules = new LinkedHashMap<>();
 
     public AcceleratedDamageNeoForge(final IEventBus modBus) {

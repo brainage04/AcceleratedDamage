@@ -15,7 +15,7 @@ public class BowItemMixin {
     private static void acceleratedDamage$chargeImmediately(
             final int useTicks, final CallbackInfoReturnable<Float> cir) {
         final MinecraftServer server = ServerContext.get();
-        if (server != null && server.getGameRules().get(ModGameRules.INSTANT_SHOOT)) {
+        if (server != null && server.getGameRules().get(ModGameRules.instantShoot)) {
             cir.setReturnValue(1.0F);
         }
     }

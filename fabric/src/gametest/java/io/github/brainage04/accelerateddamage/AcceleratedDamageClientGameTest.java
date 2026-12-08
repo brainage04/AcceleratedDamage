@@ -163,8 +163,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         current -> {
                             final ServerLevel level = current.overworld();
                             final GameRules rules = level.getGameRules();
-                            rules.set(ModGameRules.DISABLE_IFRAMES, true, current);
-                            rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, true, current);
+                            rules.set(ModGameRules.disableIframes, true, current);
+                            rules.set(ModGameRules.disableAttackCooldown, true, current);
                             final ServerPlayer player = player(current, playerId);
                             giveSword(player);
                             player.teleportTo(
@@ -193,8 +193,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 server.computeOnServer(
                         current -> {
                             final GameRules rules = current.overworld().getGameRules();
-                            rules.set(ModGameRules.DISABLE_IFRAMES, false, current);
-                            rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, false, current);
+                            rules.set(ModGameRules.disableIframes, false, current);
+                            rules.set(ModGameRules.disableAttackCooldown, false, current);
                             final ServerPlayer player = player(current, playerId);
                             player.teleportTo(
                                     current.overworld(),
@@ -291,7 +291,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.runOnServer(
                 current -> {
                     final GameRules rules = current.overworld().getGameRules();
-                    rules.set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
+                    rules.set(ModGameRules.fasterEffectTicking, true, current);
                     final ServerPlayer player = player(current, playerId);
                     player.teleportTo(
                             current.overworld(), 9.5, ARENA_Y, -6.5, Set.of(), 0.0F, 0.0F, false);
@@ -324,7 +324,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 current -> {
                     current.overworld()
                             .getGameRules()
-                            .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                            .set(ModGameRules.fasterEffectTicking, false, current);
                     final ServerPlayer player = player(current, playerId);
                     player.setAirSupply(player.getMaxAirSupply());
                     player.setHealth(player.getMaxHealth());
@@ -541,8 +541,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 server.computeOnServer(
                         current -> {
                             final GameRules rules = current.overworld().getGameRules();
-                            rules.set(ModGameRules.INSTANT_SHOOT, true, current);
-                            rules.set(ModGameRules.DISABLE_IFRAMES, accelerated, current);
+                            rules.set(ModGameRules.instantShoot, true, current);
+                            rules.set(ModGameRules.disableIframes, accelerated, current);
                             final ServerPlayer player = player(current, playerId);
                             // The ranged lane runs beside the melee wall, so a rocket that
                             // overshoots explodes in open air and still
@@ -654,8 +654,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         current -> {
                             final ServerLevel level = current.overworld();
                             final GameRules rules = level.getGameRules();
-                            rules.set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
-                            rules.set(ModGameRules.DISABLE_IFRAMES, false, current);
+                            rules.set(ModGameRules.fasterEffectTicking, true, current);
+                            rules.set(ModGameRules.disableIframes, false, current);
                             final ServerPlayer player = player(current, playerId);
                             player.teleportTo(
                                     level, 0.5, ARENA_Y, -1.5, Set.of(), 0.0F, 10.0F, false);
@@ -723,7 +723,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     player.addEffect(new MobEffectInstance(MobEffects.SPEED, 600, 0));
                     current.overworld()
                             .getGameRules()
-                            .set(ModGameRules.FASTER_EFFECT_TICKING, true, current);
+                            .set(ModGameRules.fasterEffectTicking, true, current);
                 });
         context.waitTicks(40);
         final int serverDuration =
@@ -764,7 +764,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     player(current, playerId).removeEffect(MobEffects.SPEED);
                     current.overworld()
                             .getGameRules()
-                            .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                            .set(ModGameRules.fasterEffectTicking, false, current);
                 });
     }
 
@@ -777,7 +777,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         current -> {
                             final ServerLevel level = current.overworld();
                             final GameRules rules = level.getGameRules();
-                            rules.set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                            rules.set(ModGameRules.fasterEffectTicking, false, current);
                             final int target = spawnMobTarget(current, "SlowDummy", 0.5, 3.5);
                             final LivingEntity living = living(current, target);
                             living.setHealth(living.getMaxHealth());
@@ -984,9 +984,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static void restoreRules(final MinecraftServer server) {
         final GameRules rules = server.overworld().getGameRules();
-        rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
-        rules.set(ModGameRules.FASTER_EFFECT_TICKING, false, server);
-        rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, false, server);
-        rules.set(ModGameRules.INSTANT_SHOOT, false, server);
+        rules.set(ModGameRules.disableIframes, false, server);
+        rules.set(ModGameRules.fasterEffectTicking, false, server);
+        rules.set(ModGameRules.disableAttackCooldown, false, server);
+        rules.set(ModGameRules.instantShoot, false, server);
     }
 }

@@ -22,7 +22,7 @@ public class CrossbowItemMixin {
             final LivingEntity user,
             final CallbackInfoReturnable<Integer> cir) {
         if (user.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.INSTANT_SHOOT)) {
+                && level.getGameRules().get(ModGameRules.instantShoot)) {
             cir.setReturnValue(0);
         }
     }

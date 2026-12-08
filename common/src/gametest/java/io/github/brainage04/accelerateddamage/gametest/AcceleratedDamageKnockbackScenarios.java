@@ -63,7 +63,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim, "Expected vanilla invincibility to skip the second hit's knockback");
 
             victim.discard();
-            rules.set(ModGameRules.DISABLE_IFRAMES, true, server);
+            rules.set(ModGameRules.disableIframes, true, server);
             final Zombie repeated = spawnZombie(context, 4.5, 5.5);
             for (int hit = 1; hit <= 3; hit++) {
                 assertTrue(
@@ -153,7 +153,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim,
                     "Expected the second crossbow firework rocket to knock its target back too");
 
-            rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
+            rules.set(ModGameRules.disableIframes, false, server);
             reset(victim);
             assertTrue(
                     landFireworkRocket(level, shooter, victim) > 0.0F,
@@ -192,7 +192,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     landEveryProjectile(level, victim),
                     "Expected every multishot projectile to land while invincibility is disabled");
 
-            rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
+            rules.set(ModGameRules.disableIframes, false, server);
             victim.discard();
             victim = spawnZombie(context, 4.5, 5.5);
             assertEquals(
@@ -227,7 +227,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                         "Expected wind charge " + charge + " to damage its target");
             }
 
-            rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
+            rules.set(ModGameRules.disableIframes, false, server);
             reset(victim);
             final float before = victim.getHealth();
             burstWindCharge(level, victim);
@@ -268,7 +268,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                         victim, "Expected snowball " + snowball + " to knock its target back");
             }
 
-            rules.set(ModGameRules.DISABLE_IFRAMES, false, server);
+            rules.set(ModGameRules.disableIframes, false, server);
             reset(victim);
             landSnowball(level, victim);
             assertKnockedBack(
@@ -493,10 +493,10 @@ public final class AcceleratedDamageKnockbackScenarios {
             final boolean fasterEffects,
             final boolean disableAttackCooldown,
             final boolean instantShoot) {
-        rules.set(ModGameRules.DISABLE_IFRAMES, disableIFrames, server);
-        rules.set(ModGameRules.FASTER_EFFECT_TICKING, fasterEffects, server);
-        rules.set(ModGameRules.DISABLE_ATTACK_COOLDOWN, disableAttackCooldown, server);
-        rules.set(ModGameRules.INSTANT_SHOOT, instantShoot, server);
+        rules.set(ModGameRules.disableIframes, disableIFrames, server);
+        rules.set(ModGameRules.fasterEffectTicking, fasterEffects, server);
+        rules.set(ModGameRules.disableAttackCooldown, disableAttackCooldown, server);
+        rules.set(ModGameRules.instantShoot, instantShoot, server);
     }
 
     private static void assertTrue(final boolean condition, final String message) {

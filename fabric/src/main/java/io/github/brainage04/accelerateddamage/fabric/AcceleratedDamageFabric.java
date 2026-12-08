@@ -1,7 +1,7 @@
 package io.github.brainage04.accelerateddamage.fabric;
 
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
-import io.github.brainage04.accelerateddamage.platform.AcceleratedDamagePlatform;
+import io.github.brainage04.accelerateddamage.platform.IAcceleratedDamagePlatform;
 import java.util.function.Consumer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -12,7 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 
-public final class AcceleratedDamageFabric implements ModInitializer, AcceleratedDamagePlatform {
+public final class AcceleratedDamageFabric implements ModInitializer, IAcceleratedDamagePlatform {
     @Override
     public void onInitialize() {
         AcceleratedDamage.initialize(this);

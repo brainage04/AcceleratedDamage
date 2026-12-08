@@ -6,11 +6,14 @@ import net.minecraft.world.entity.Entity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin {
+    @Unique private static final int accelerateddamage$FIRE_DAMAGE_INTERVAL_TICKS = 20;
+
     @Shadow private int remainingFireTicks;
 
     @Shadow
@@ -27,8 +30,12 @@ public abstract class EntityMixin {
     private int acceleratedDamage$includeCrossedFireDamageTick(final Entity entity) {
         if (VirtualTime.isEnabled(entity.level())
                 && EffectTickCadence.crossesScheduledTick(
-                        this.remainingFireTicks, 20, VirtualTime.ACCELERATION)) {
-            return this.remainingFireTicks - Math.floorMod(this.remainingFireTicks, 20);
+                        this.remainingFireTicks,
+                        accelerateddamage$FIRE_DAMAGE_INTERVAL_TICKS,
+                        VirtualTime.ACCELERATION)) {
+            return this.remainingFireTicks
+                    - Math.floorMod(
+                            this.remainingFireTicks, accelerateddamage$FIRE_DAMAGE_INTERVAL_TICKS);
         }
         return this.remainingFireTicks;
     }

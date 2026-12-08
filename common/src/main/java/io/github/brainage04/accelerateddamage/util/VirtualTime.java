@@ -24,12 +24,12 @@ public final class VirtualTime {
 
     public static boolean isEnabled(final Level level) {
         return level instanceof ServerLevel serverLevel
-                && serverLevel.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
+                && serverLevel.getGameRules().get(ModGameRules.fasterEffectTicking);
     }
 
     public static boolean isEnabled() {
         final MinecraftServer server = ServerContext.get();
-        return server != null && server.getGameRules().get(ModGameRules.FASTER_EFFECT_TICKING);
+        return server != null && server.getGameRules().get(ModGameRules.fasterEffectTicking);
     }
 
     public static int enter(final int offset) {

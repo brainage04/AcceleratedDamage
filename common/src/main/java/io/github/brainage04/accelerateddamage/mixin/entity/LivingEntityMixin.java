@@ -7,6 +7,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
@@ -14,6 +15,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+    @Unique private static final int accelerateddamage$VANILLA_INVULNERABILITY_TICKS = 10;
+
+    @Unique private static final int accelerateddamage$DROWNING_EVENT_ID = 67;
+
     @Shadow
     protected abstract int decreaseAirSupply(int currentSupply);
 
@@ -40,8 +45,11 @@ public abstract class LivingEntityMixin {
                             opcode = Opcodes.GETFIELD))
     private int acceleratedDamage$readInvulnerability(final LivingEntity self) {
         if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.DISABLE_IFRAMES)) {
-            self.damageCooldownTime = Math.min(self.damageCooldownTime, 10);
+                && level.getGameRules().get(ModGameRules.disableIframes)) {
+            self.damageCooldownTime =
+                    Math.min(
+                            self.damageCooldownTime,
+                            accelerateddamage$VANILLA_INVULNERABILITY_TICKS);
             self.hurtDuration = 0;
             self.hurtTime = 0;
             return self.damageCooldownTime;
@@ -89,19 +97,20 @@ public abstract class LivingEntityMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;decreaseAirSupply(I)I"))
-    private int acceleratedDamage$drownFaster(final LivingEntity self, int supply) {
+    private int acceleratedDamage$drownFaster(final LivingEntity self, final int supply) {
         if (!(self.level() instanceof ServerLevel level) || !VirtualTime.isEnabled(level)) {
             return this.decreaseAirSupply(supply);
         }
         // Replays the vanilla drowning step for all but the last virtual tick, which vanilla runs
         // itself.
+        int air = supply;
         for (int offset = 0; offset < VirtualTime.LAST_OFFSET; offset++) {
-            supply = this.decreaseAirSupply(supply);
-            self.setAirSupply(supply);
+            air = this.decreaseAirSupply(air);
+            self.setAirSupply(air);
             if (this.shouldTakeDrowningDamage()) {
-                supply = 0;
+                air = 0;
                 self.setAirSupply(0);
-                level.broadcastEntityEvent(self, (byte) 67);
+                level.broadcastEntityEvent(self, (byte) accelerateddamage$DROWNING_EVENT_ID);
                 final int previousOffset = VirtualTime.enter(offset);
                 try {
                     self.hurtServer(level, self.damageSources().drown(), 2.0F);
@@ -110,7 +119,7 @@ public abstract class LivingEntityMixin {
                 }
             }
         }
-        return this.decreaseAirSupply(supply);
+        return this.decreaseAirSupply(air);
     }
 
     @Redirect(
@@ -120,14 +129,15 @@ public abstract class LivingEntityMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;increaseAirSupply(I)I"))
-    private int acceleratedDamage$refillAirFaster(final LivingEntity self, int supply) {
+    private int acceleratedDamage$refillAirFaster(final LivingEntity self, final int supply) {
         if (!VirtualTime.isEnabled(self.level())) {
             return this.increaseAirSupply(supply);
         }
+        int air = supply;
         for (int tick = 0; tick < VirtualTime.ACCELERATION; tick++) {
-            supply = this.increaseAirSupply(supply);
+            air = this.increaseAirSupply(air);
         }
-        return supply;
+        return air;
     }
 
     @ModifyConstant(method = "aiStep", constant = @Constant(intValue = 40))

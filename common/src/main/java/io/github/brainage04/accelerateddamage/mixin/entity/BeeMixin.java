@@ -7,11 +7,16 @@ import net.minecraft.world.entity.animal.bee.Bee;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(Bee.class)
 public abstract class BeeMixin {
+    @Unique private static final int accelerateddamage$STING_DEATH_CHECK_INTERVAL_TICKS = 5;
+
+    @Unique private static final int accelerateddamage$STING_DEATH_DELAY_TICKS = 1200;
+
     @Shadow private int underWaterTicks;
 
     @Shadow private int timeSinceSting;
@@ -52,7 +57,15 @@ public abstract class BeeMixin {
         int ticks = vanillaValue - 1;
         for (int offset = 0; offset < VirtualTime.LAST_OFFSET; offset++) {
             ticks++;
-            if (ticks % 5 == 0 && self.getRandom().nextInt(Mth.clamp(1200 - ticks, 1, 1200)) == 0) {
+            if (ticks % accelerateddamage$STING_DEATH_CHECK_INTERVAL_TICKS == 0
+                    && self.getRandom()
+                                    .nextInt(
+                                            Mth.clamp(
+                                                    accelerateddamage$STING_DEATH_DELAY_TICKS
+                                                            - ticks,
+                                                    1,
+                                                    accelerateddamage$STING_DEATH_DELAY_TICKS))
+                            == 0) {
                 final int previousOffset = VirtualTime.enter(offset);
                 try {
                     self.hurtServer(level, self.damageSources().generic(), self.getHealth());
