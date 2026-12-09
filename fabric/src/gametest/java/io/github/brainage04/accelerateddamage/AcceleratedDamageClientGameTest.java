@@ -457,7 +457,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// action follows the card by half a second ({@link #GAP_TICKS}): this wait, the {@link
     /// ClientGameTestStages#STAGE_TAIL_TICKS} the card's marker keeps the scene as it is, and the
     /// ticks the first half needs to reach its first attack.
-    private static final int TITLE_CARD_TICKS = 4;
+    private static final int TITLE_CARD_TICKS = 8;
 
     /// Half a second at 20 ticks a second: the pause the owner asked for from the title to the
     /// first action, between the two cases of a scenario and between scenarios. The film cuts a
@@ -476,6 +476,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// How long an overview of a pair stays up: the pacing rule's reading time for its four lines
     /// (0.5 s and 0.5 s a line, {@code StepPacing.holdTicks}).
     private static final int OVERVIEW_TICKS = 50;
+
+    /// Ticks from an overview's caption to its table, which is the stage's first action.
+    private static final int OVERVIEW_LEAD_TICKS = 2;
 
     /// Ticks the client holds a spear before its own stab gate is read. The accelerated delay is
     /// 2.3 ticks, so the gate accepts the stab well inside this. The vanilla 23-tick delay would
@@ -3670,7 +3673,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         float[] bars = new float[MACE_SMASH_COUNT];
         for (int smash = 1; smash <= MACE_SMASH_COUNT; smash++) {
             int index = smash - 1;
-            cycleApex[index] = ceilingFeet;
+            cycleApex[index] = ARENA_Y;
             boolean landed = false;
             int priorHits = server.computeOnServer(_ -> hitLog.hits.size());
             for (int tick = 0; tick < MACE_SMASH_WAIT_TICKS; tick++) {
@@ -4949,6 +4952,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.waitTick();
                 pushed[half] = showPush(context, server, targetId, stage, caption, start);
             }
+            context.waitTicks(END_TAIL_TICKS);
             HitLog log = closeHitLog(server);
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage);
@@ -5313,28 +5317,38 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         if (off == null || on == null) {
             throw new AssertionError("Expected both cases of " + prefix + " to have counted hits");
         }
-        ClientGameTestRecorder.showTable(
+        openOverviewStage(
+                context,
+                prefix + "-overview",
+                subject + ", both cases side by side",
+                "Same inputs with " + rule.name() + " " + rule.off() + " and " + rule.on(),
                 subject + ": " + rule.name(),
                 List.of("", rule.off(), rule.on()),
                 List.of(
                         List.of("Hits through / attempted", throughOf(off), throughOf(on)),
-                        List.of(
-                                "Lowest health",
-                                health(off.lowest()),
-                                health(on.lowest())),
-                        List.of("Damage/s now / max", rateOf(off), rateOf(on))),
-                null,
-                true);
-        String stage = prefix + "-overview";
-        openStage(
-                context,
-                stage,
-                StageOptions.DEFAULT,
-                subject + ", both cases side by side",
-                "Same inputs with " + rule.name() + " " + rule.off() + " and " + rule.on());
-        ClientGameTestStages.hold(context, OVERVIEW_TICKS + END_TAIL_TICKS);
-        closeStage(context, stage);
+                        List.of("Lowest health", health(off.lowest()), health(on.lowest())),
+                        List.of("Damage/s now / max", rateOf(off), rateOf(on))));
+    }
+
+    /// The overview stage: the caption comes first and the table {@link #OVERVIEW_LEAD_TICKS}
+    /// later, as the first action of the stage. The table is up for the reading time, then goes,
+    /// and the scene stays {@link #END_TAIL_TICKS} longer, so the pause to the next scenario
+    /// counts from the end of the reading.
+    private static void openOverviewStage(
+            ClientGameTestContext context,
+            String stage,
+            String title,
+            String subtitle,
+            String header,
+            List<String> columns,
+            List<List<String>> rows) {
+        openStage(context, stage, StageOptions.DEFAULT, title, subtitle);
+        context.waitTicks(OVERVIEW_LEAD_TICKS);
+        ClientGameTestRecorder.showTable(header, columns, rows, null, true);
+        ClientGameTestStages.hold(context, OVERVIEW_TICKS);
         ClientGameTestRecorder.clearTable();
+        context.waitTicks(END_TAIL_TICKS);
+        closeStage(context, stage);
     }
 
     /// The overview of a scene with several opponents: one row per opponent, both cases.
@@ -5363,7 +5377,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                     ? "+" + health(on.healingPerSecond()) + " / " + health(on.peakHealingPerSecond())
                                     : rateOf(on)));
         }
-        ClientGameTestRecorder.showTable(
+        openOverviewStage(
+                context,
+                "showcase." + scene.id() + "-overview",
+                "Effects, both cases side by side",
+                "Same targets with effect speed vanilla and faster",
                 scene.subject() == null ? "Damage effects" : scene.subject(),
                 List.of(
                         "",
@@ -5373,19 +5391,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "Lowest " + rule.on(),
                         "/s now / max " + rule.off(),
                         "/s now / max " + rule.on()),
-                rows,
-                null,
-                true);
-        String stage = "showcase." + scene.id() + "-overview";
-        openStage(
-                context,
-                stage,
-                StageOptions.DEFAULT,
-                "Effects, both cases side by side",
-                "Same targets with effect speed vanilla and faster");
-        ClientGameTestStages.hold(context, OVERVIEW_TICKS + END_TAIL_TICKS);
-        closeStage(context, stage);
-        ClientGameTestRecorder.clearTable();
+                rows);
     }
 
     private record Caption(String scene, String words, String healthWord) {
