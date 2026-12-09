@@ -3420,7 +3420,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             CombatRules.getDamageAfterAbsorb(
                                     target,
                                     landed.amount,
-                                    current.damageSources().generic(),
+                                    current.overworld().damageSources().generic(),
                                     target.getArmorValue(),
                                     (float) target.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
                     return String.format(
