@@ -1,66 +1,41 @@
 # Accelerated Damage
 
-Accelerated Damage is a server-side Minecraft 26.3 mod for Fabric and NeoForge that exposes configurable accelerated combat and damage mechanics as gamerules. Clients do not need to install the mod.
+Accelerated Damage is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds gamerules for accelerated combat and damage mechanics.
 
-All rules are disabled by default.
+All rules are off by default.
 
 ## Features
 
-### Damage invincibility
+- **Disable Invincibility Frames**: removes the repeated-damage invincibility window for every damage source, so every hit takes the full-damage path, where vanilla applies knockback, the hurt flash and the hurt sound (a hit that a shield blocks completely still does not). Neither `disable_i_frames` nor `faster_effect_ticking` changes Minecraft 26.3's temporary invulnerability, which rejects all damage except `/kill`, the void and a creative player's attack. Vanilla gives it to the horses and skeletons of a skeleton trap (60 ticks), and a mob that converts into another mob keeps what is left of it
+- **Faster Effect Ticking**: damage and healing over time run 10x faster (status effects, fire, freezing + powder snow, drowning + drying out, hunger regeneration + starvation, Peaceful regeneration, bees dying after a sting, lingering potion + dragon's breath clouds, beacon + conduit pulses, self-healing of allays + horses + happy ghasts + the wither + the ender dragon)
+- **Faster Mob Attacks**: mob attack timers run 10x faster with Faster Effect Ticking (melee cooldowns, ranged attack intervals, bow draw + crossbow charge, guardian beams, blaze + ghast fireballs, shulker bullets, evoker fangs, vex summoning, creeper fuses, ravager roars, phantom swoops, wither skulls, ender dragon fireballs + breath, warden sonic booms, breeze wind charges, goat rams, frog tongues, conduit attacks) while movement, pathfinding, targeting and spear charges stay at normal speed
+- **Shorter Damage Window**: with Faster Effect Ticking the damage invincibility window lasts one server tick, so repeated contact damage (cactus, lava, fire, magma, suffocation, cramming, the world border) lands 10x as often, and melee + projectile hits get the shorter window too
+- **Disable Attack Cooldown**: server-authoritative attacks are fully charged immediately, independent of server tick rate
+- **Instant Shooting**: bows and crossbows charge fully immediately, and tridents have no minimum throw time
 
-Disables the repeated-damage invincibility window for every damage source. Vanilla applies knockback, the hurt flash and the hurt sound only to a hit that takes the full-damage path, so with this rule every hit knocks its target back as well; a hit that a shield blocks completely still does not.
-
-Minecraft 26.3 separated this window from a new temporary invulnerability that, for a fixed time, rejects all damage except `/kill`, falling into the void and a creative player's attack. Neither `disable_i_frames` nor `faster_effect_ticking` changes it. Vanilla gives it to the horses and skeletons of a skeleton trap (60 ticks), and a mob that converts into another mob keeps what is left of it. In 26.2 those trap mobs used the damage invincibility window instead, so both rules applied to them.
-
-### Faster effect ticking
-
-Runs damage and healing over time ten times faster, as if each server tick were ten vanilla ticks: status effects, fire, freezing (including powder snow build-up), drowning and drying out, hunger-based and Peaceful regeneration, starvation, bees dying after they sting, lingering potion and dragon's breath clouds, beacon and conduit pulses (conduits also attack ten times as often), and the self-healing of allays, horses, happy ghasts, the wither and the ender dragon.
-
-Mob attacks use the same timeline: melee cooldowns, ranged attack intervals, bow draw and crossbow charge for mobs, and the wind-ups and cooldowns of guardian beams, blaze and ghast fireballs, shulker bullets, evoker fangs and vex summoning, creeper fuses, ravager roars, phantom swoops, wither skulls, ender dragon fireballs and breath, warden sonic booms, breeze wind charges, goat rams and frog tongues. Movement, pathfinding and targeting stay at normal speed, and so do spear charges, whose damage depends on speed.
-
-The damage invincibility window gets the same 10× compression and lasts one server tick. As a result, repeated contact damage (cactus, lava, fire, magma, suffocation, cramming, the world border) lands ten times as often, while the vanilla cap on how often damage can land is kept. The shorter window also applies to melee and projectile hits.
-
-### Attack cooldown
-
-Makes server-authoritative attacks fully charged immediately, independently of server tick rate.
-
-### Instant shooting
-
-Fully charges bows and crossbows immediately and removes the trident's minimum throw time.
-
-## Getting started
+## Requirements
 
 - Minecraft 26.3
-- Fabric Loader 0.19.5 or newer with Fabric API, or NeoForge 26.3.0.99 or newer
-- Java 25 or newer
-- Install on the server.
+- Java 25+
+- [Fabric Loader](https://fabricmc.net/use/) 0.19.5+ with [Fabric API](https://modrinth.com/mod/fabric-api) ([download the latest release](https://modrinth.com/mod/fabric-api/versions)), or [NeoForge](https://neoforged.net/) 26.3.0.99+
 
 ## Commands
 
-Use vanilla's gamerule command to query or update a rule:
+- `/gamerule accelerateddamage:<rule>` - shows a rule's value
+- `/gamerule accelerateddamage:<rule> true | false` - turns a rule on or off
 
-```text
-/gamerule accelerateddamage:disable_i_frames
-/gamerule accelerateddamage:disable_i_frames true
-```
+## Config
 
-## Configuration
+Each rule is a gamerule:
 
-| Gamerule | Effect |
-| --- | --- |
-| `accelerateddamage:disable_i_frames` | Disables damage invincibility. |
-| `accelerateddamage:faster_effect_ticking` | Runs damage, healing and mob attack timers ten times faster. |
-| `accelerateddamage:disable_attack_cooldown` | Makes attacks fully charged immediately. |
-| `accelerateddamage:instant_shoot` | Removes bow, crossbow and trident charge time. |
-
-## Compatibility
-
-No known incompatibilities.
+- **Disable Invincibility Frames**: `accelerateddamage:disable_i_frames`
+- **Faster Effect Ticking**: `accelerateddamage:faster_effect_ticking`
+- **Disable Attack Cooldown**: `accelerateddamage:disable_attack_cooldown`
+- **Instant Shooting**: `accelerateddamage:instant_shoot`
 
 ## Documentation
 
-- [Development](docs/DEVELOPMENT.md) - building, tests and client recordings.
-- [Release automation](docs/RELEASE.md)
-- [Optional Modrinth publishing](docs/MODRINTH.md)
-
-Accelerated Damage is available under the MIT License.
+- [Building and GameTests](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/GRADLE_RUN_TASKS.md)
+- [Releases](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/RELEASE.md)
+- [Modrinth and CurseForge publishing](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/MODRINTH.md)
+- [Development](docs/DEVELOPMENT.md) - GameTest coverage and client recordings
