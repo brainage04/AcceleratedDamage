@@ -1246,7 +1246,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 (entity, source, amount) -> {
                     TargetStats stats = LIVE_STATS.get(entity.getId());
                     if (stats != null) {
-                        stats.offer(source);
+                        stats.offer(source, hitLog == null ? 0 : hitLog.lightningBolts);
                     }
                     HitLog log = hitLog;
                     if (log == null) {
@@ -3391,6 +3391,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                                             == skeletonId)
                                             .isEmpty());
             if (!inFlight) {
+                System.out.println(
+                        "AD_SKELETON_TIMING "
+                                + stage
+                                + " ceasefire-loop ended at server tick "
+                                + serverTick
+                                + " after "
+                                + waited
+                                + " waits, "
+                                + System.currentTimeMillis());
                 break;
             }
             if (waited >= INPUT_WAIT_TICKS) {
@@ -3443,6 +3452,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
         // The checks above each cost a tick, so the tail counts from after them: the pause to the
         // next case is measured from the last number on screen.
+        System.out.println(
+                "AD_SKELETON_TIMING " + stage + " tail starts at server tick " + serverTick
+                        + ", " + System.currentTimeMillis());
         context.waitTicks(END_TAIL_TICKS);
         requireLastCaptionShown(stage, log);
         closeStage(context, stage);
@@ -5343,6 +5355,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final Predicate<DamageSource> counts;
         private final String noun;
         private final boolean oncePerSource;
+        private int lastBoltCounted;
         private final Set<Integer> sources = new HashSet<>();
         private final float[] damage = new float[DPS_WINDOW_TICKS];
         private final float[] healing = new float[DPS_WINDOW_TICKS];
@@ -5373,10 +5386,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             this.last = health;
         }
 
-        private void offer(DamageSource source) {
-            Entity direct = source.getDirectEntity();
-            if (oncePerSource && direct != null && !sources.add(direct.getId())) {
-                return;
+        private void offer(DamageSource source, int boltsSoFar) {
+            if (oncePerSource) {
+                Entity direct = source.getDirectEntity();
+                if (direct != null && !sources.add(direct.getId())) {
+                    return;
+                }
+                // A bolt hurts everything near it on every tick of its flashes and its damage
+                // source names no entity, so a bolt counts at its first damage after it appeared.
+                if (direct == null && source.is(DamageTypes.LIGHTNING_BOLT)) {
+                    if (boltsSoFar == lastBoltCounted) {
+                        return;
+                    }
+                    lastBoltCounted = boltsSoFar;
+                }
             }
             if (!frozen && counts.test(source)) {
                 attempts++;
@@ -6216,6 +6239,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         LIVE_STATS.clear();
                     });
         }
+        // The targets stop taking damage before the overview, or a death message from the last
+        // second lands in the chat under the table.
+        List<Integer> shownTargets = targets;
+        server.runOnServer(
+                current -> {
+                    setEffectRules(current, false);
+                    shownTargets.forEach(id -> entity(current, id).setPermanentlyInvulnerable(true));
+                });
         ClientGameTestCommands.clearChat(context);
         showEffectsOverview(context, scene, results, EFFECT_SPEED);
         List<Integer> finished = targets;
