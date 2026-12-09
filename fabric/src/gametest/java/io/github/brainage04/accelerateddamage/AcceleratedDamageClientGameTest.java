@@ -3329,7 +3329,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             showSkeletonCaption(context, server, stage, caption, targetId);
         }
         // Ceasefire: the skeleton stops drawing, and the caption follows the arrows still in the
-        // air until the last one has landed, so the number on screen is the final one.
+        // air until the last one has hit or stuck in the ground, so the number on screen is the final one.
         server.runOnServer(current -> ((Skeleton) entity(current, skeletonId)).setNoAi(true));
         for (int waited = 0; ; waited++) {
             context.waitTick();
@@ -3341,7 +3341,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                             .getEntities(
                                                     EntityTypes.ARROW,
                                                     arrow ->
-                                                            arrow.getOwner() != null
+                                                            !arrow.getDeltaMovement().equals(Vec3.ZERO)
+                                                                    && arrow.getOwner() != null
                                                                     && arrow.getOwner().getId()
                                                                             == skeletonId)
                                             .isEmpty());
