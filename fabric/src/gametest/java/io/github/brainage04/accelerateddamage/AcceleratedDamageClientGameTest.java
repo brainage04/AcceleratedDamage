@@ -4978,11 +4978,18 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.waitTick();
                 showPush(context, server, targetId, stage, caption, start);
             }
-            for (int held = 0; held < KNOCK_HOLD_TICKS; held++) {
-                context.waitTick();
-                pushed[half] = showPush(context, server, targetId, stage, caption, start);
-            }
-            context.waitTicks(Math.max(0, END_TAIL_TICKS - (serverTick - lastCaptionChangeTick)));
+            // The target has come to rest: the picture stands still on purpose, so it is a hold.
+            final int halfIndex = half;
+            ClientGameTestStages.hold(
+                    () -> {
+                        for (int held = 0; held < KNOCK_HOLD_TICKS; held++) {
+                            context.waitTick();
+                            pushed[halfIndex] =
+                                    showPush(context, server, targetId, stage, caption, start);
+                        }
+                        context.waitTicks(
+                                Math.max(0, END_TAIL_TICKS - (serverTick - lastCaptionChangeTick)));
+                    });
             HitLog log = closeHitLog(server);
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage);
