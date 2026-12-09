@@ -662,11 +662,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// half-frame (the frame spans -1 to 1 after the projection's divide).
     private static final float SKELETON_FRAME_MARGIN = 0.05F;
 
-    /// The shooting window ends as the second vanilla arrow lands, so the half has no idle time
-    /// after its last change: the first arrow leaves 33 ticks after the stage opens, the second 60
-    /// ticks later and hits 2 ticks after that (`AD_TICKLOG` of the round 14 takes: inputs +33 and
-    /// +93, hits +35 and +95). The skeleton's arrows still in the air then land during the stop.
-    private static final int SKELETON_HALF_TICKS = 96;
+    /// The longest a skeleton half shoots. The vanilla half ends as soon as its second arrow has
+    /// hit, so it has no idle time after its last change: the second arrow hit 80 to 95 ticks
+    /// after the stage opened in the round 14 takes, and the skeleton's 60 tick interval puts the
+    /// third a minute later. The half with the rule on shoots the whole window.
+    private static final int SKELETON_HALF_TICKS = 120;
 
     /// Arrows the skeleton must land on the dummy with vanilla's pace: its attack interval is 40
     /// ticks and a draw takes 20 ({@code AbstractSkeleton.java:155-157}), so one arrow is 60 ticks
@@ -674,7 +674,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int SKELETON_MIN_VANILLA_ARROWS = 2;
 
     private static final StageOptions SKELETON_STAGE =
-            StageOptions.atLeast(SKELETON_HALF_TICKS).withLiveCaption();
+            StageOptions.DEFAULT.withLiveCaption();
 
     /// The skeleton must shoot at least this many times as many arrows with the rules on.
     private static final int SKELETON_MIN_SPEEDUP = 3;
@@ -3375,6 +3375,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         for (int tick = 0; tick < SKELETON_HALF_TICKS; tick++) {
             context.waitTick();
             showSkeletonCaption(context, server, stage, caption, targetId);
+            if (!rulesOn
+                    && server.computeOnServer(_ -> hitLog.hits.size())
+                            >= SKELETON_MIN_VANILLA_ARROWS) {
+                break;
+            }
         }
         // Ceasefire: the skeleton stops drawing, and the caption follows the arrows still in the
         // air until the last one has hit or stuck in the ground, so the number on screen is the final one.
