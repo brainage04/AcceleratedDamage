@@ -2939,6 +2939,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", on="
                             + smashOn[1]);
         }
+        // The dummy stands 1.2 blocks from the lens, so it leaves before the overview.
+        server.runOnServer(current -> parkTarget(current, targetId));
         showOverview(
                 context, "showcase.mace-smash", "Mace Density V + Wind Burst I", EFFECT_SPEED);
         server.runOnServer(
