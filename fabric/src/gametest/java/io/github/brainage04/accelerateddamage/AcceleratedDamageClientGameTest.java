@@ -3602,6 +3602,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         rulesOn,
                         "Vanilla behaviour (every smash after the first lands on a part-filled bar)",
                         "The bar is full again before the next smash, so every smash lands in full");
+        firstPersonGust = true;
         Vec3 neckPos = neck(server, targetId);
         double ceilingFeet = ARENA_Y + ROOF_HEIGHT - EntityTypes.PLAYER.getHeight();
         // Wait off-camera until smash 1 has a full attack bar in both halves, then put the player
@@ -3667,7 +3668,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
         context.waitTick();
         aimClientAt(context, neckPos);
-        firstPersonGust = true;
         openStage(
                 context,
                 stage,
