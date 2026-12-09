@@ -41,6 +41,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -102,6 +104,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -354,19 +357,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final Vec3 FIREWORK_TARGET = new Vec3(RANGE_X, ARENA_Y, 8.5);
     private static final Vec3 LOYALTY_STAND = new Vec3(RANGE_X, ARENA_Y, 2.0);
 
-    /// Elevated camera stand overlooking the 2x4 effects grid so every target and name tag in the
-    /// back row sits cleanly above the front row.
+    /// Elevated camera stand overlooking the 3x4 effects grid so every target and name tag in the
+    /// back rows sits cleanly above the rows in front.
     private static final int EFFECTS_STAND_BLOCK_X = 0;
 
     private static final int EFFECTS_STAND_BLOCK_Z = -4;
-    private static final int EFFECTS_STAND_HEIGHT = 5;
+    private static final int EFFECTS_STAND_HEIGHT = 7;
     private static final Vec3 EFFECTS_STAND =
             new Vec3(
                     EFFECTS_STAND_BLOCK_X + 0.5,
                     ARENA_Y + EFFECTS_STAND_HEIGHT,
                     EFFECTS_STAND_BLOCK_Z + 0.5);
-    private static final Vec3 EFFECTS_VIEW = new Vec3(0.5, ARENA_Y + 0.6, -12.5);
-    private static final int EFFECT_GRID_ROWS = 2;
+    private static final Vec3 EFFECTS_VIEW = new Vec3(0.5, ARENA_Y + 0.6, -14.5);
+    private static final int EFFECT_GRID_ROWS = 3;
     private static final int EFFECT_GRID_COLUMNS = 4;
     private static final int EFFECT_GRID_FIRST_COL_X = -6;
     private static final int EFFECT_GRID_COL_STEP = 4;
@@ -380,9 +383,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// cell while triggering {@code CactusBlock#entityInside} every tick.
     private static final double CACTUS_COLLISION_HEIGHT = 15.0 / 16.0;
 
-    private static final int HUNGER_GRID_ROWS = 1;
-    private static final int HUNGER_GRID_COLUMNS = 4;
-    private static final Vec3 HUNGER_STAND = new Vec3(0.0, ARENA_Y, -34.5);
+    /// The title of the effects scene and its overview: the scene holds the damage effects and the
+    /// hunger, healing and poison cloud ones.
+    private static final String EFFECTS_TITLE = "Damage, hunger and healing effects";
+
+    /// Where the effects scene's targets sit in its target list, after the twelve it shows comes
+    /// the poison cloud's entity.
+    private static final int FREEZING_INDEX = 4;
+
+    private static final int DRYING_INDEX = 6;
+    private static final int STARVING_INDEX = 8;
+    private static final int REGENERATION_INDEX = 9;
+    private static final int SATURATED_INDEX = 10;
+    private static final int CLOUD_INDEX = 12;
 
     /// Shallow recessed water trough for Riptide, east of the splash pillar and clear of the
     /// knockback lane. Feet sit in water at {@code ARENA_Y - 1} while eyes stay above the surface.
@@ -591,6 +604,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final int LOYALTY_THROWS = 6;
     private static final float CHANNELING_TARGET_HEALTH = 500.0F;
+
+    /// What the Channeling cases count and call it: the trident and the lightning bolt it summons.
+    /// The burning the bolt leaves is not a hit and is not counted.
+    private static final String CHANNELING_NOUN = "trident and bolt hits";
     private static final int WEATHER_DURATION_TICKS = 6000;
     private static final int WEATHER_SYNC_WAIT_TICKS = 20;
     private static final int FIRE_CLEAR_RADIUS = 3;
@@ -645,7 +662,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// half-frame (the frame spans -1 to 1 after the projection's divide).
     private static final float SKELETON_FRAME_MARGIN = 0.05F;
 
-    private static final int SKELETON_HALF_TICKS = 60;
+    private static final int SKELETON_HALF_TICKS = 100;
+
+    /// Arrows the skeleton must land on the dummy with vanilla's pace: its attack interval is 40
+    /// ticks and a draw takes 20 ({@code AbstractSkeleton.java:155-157}), so one arrow is 60 ticks
+    /// and a half has to be long enough for two.
+    private static final int SKELETON_MIN_VANILLA_ARROWS = 2;
 
     private static final StageOptions SKELETON_STAGE =
             StageOptions.atLeast(SKELETON_HALF_TICKS).withLiveCaption();
@@ -854,6 +876,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final boolean thorns;
         private int thornsHits;
         private float thornsDamage;
+        private float attackerLowest = Float.MAX_VALUE;
         private int misdirectedShots;
         private int lightningBolts;
 
@@ -967,13 +990,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// of them stand under water.
     private record EffectScene(
             String id,
-            String subject,
             Vec3 stand,
             Vec3 view,
             int gridRows,
             int gridColumns,
             List<String> names,
-            int titleNames,
             Map<String, Optional<Holder<MobEffect>>> healers,
             Set<String> slowInVanilla,
             Set<String> underWater,
@@ -1101,7 +1122,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                 Items.SPLASH_POTION, Potions.HARMING),
                                 false,
                                 null);
-                        recordEffectScene(context, server, playerId, hungerEffectsScene());
                         ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
                         ClientGameTestCommands.clearChat(context);
                         context.waitTicks(4);
@@ -1139,7 +1159,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 List.of(
                         EFFECTS_STAND,
                         SPLASH_STAND,
-                        HUNGER_STAND,
                         RANGE_STAND,
                         RIPTIDE_STAND,
                         KNOCK_STAND,
@@ -1216,12 +1235,18 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             stats.tick(target.getHealth());
                         }
                     }
+                    HitLog log = hitLog;
+                    if (log != null
+                            && log.thorns
+                            && server.overworld().getEntity(log.playerId) instanceof LivingEntity attacker) {
+                        log.attackerLowest = Math.min(log.attackerLowest, attacker.getHealth());
+                    }
                 });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
                 (entity, source, amount) -> {
                     TargetStats stats = LIVE_STATS.get(entity.getId());
                     if (stats != null) {
-                        stats.offer();
+                        stats.offer(source);
                     }
                     HitLog log = hitLog;
                     if (log == null) {
@@ -2323,7 +2348,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
             target.setCustomName(
                     Component.literal(
-                            tracked.name() + " " + Math.round(Math.max(0.0F, target.getHealth()))));
+                            tracked.name() + " " + health(Math.max(0.0F, target.getHealth()))));
         }
     }
 
@@ -2424,7 +2449,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     Mth.floor(SPLASH_STAND.z),
                     Blocks.STONE_BRICKS);
         }
-        // The elevated camera pillar overlooking the 2x4 effects grid.
+        // The elevated camera pillar overlooking the 3x4 effects grid.
         for (int y = ARENA_Y; y < ARENA_Y + EFFECTS_STAND_HEIGHT; y++) {
             setBlock(level, EFFECTS_STAND_BLOCK_X, y, EFFECTS_STAND_BLOCK_Z, Blocks.STONE_BRICKS);
         }
@@ -2471,7 +2496,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
 
-        // The 2x4 effects grid: uniform 3x3 cell footprints on 4x4 block centres.
+        // The 3x4 effects grid: uniform 3x3 cell footprints on 4x4 block centres.
         plainCell(level, effectGridBlockX(0), effectGridBlockZ(0));
         lavaCell(level, effectGridBlockX(1), effectGridBlockZ(0));
         plainCell(level, effectGridBlockX(2), effectGridBlockZ(0));
@@ -2480,10 +2505,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         cactusCell(level, effectGridBlockX(1), effectGridBlockZ(1));
         plainCell(level, effectGridBlockX(2), effectGridBlockZ(1));
         drowningCell(level, effectGridBlockX(3), effectGridBlockZ(1));
-        plainCell(level, -5, -40);
-        plainCell(level, -2, -40);
-        plainCell(level, 1, -40);
-        plainCell(level, 4, -40);
+        for (int col = 0; col < EFFECT_GRID_COLUMNS; col++) {
+            plainCell(level, effectGridBlockX(col), effectGridBlockZ(2));
+        }
 
         // Every dummy joins here, before the client connects: a join line that is broadcast while
         // nobody is connected can never appear in a recorded frame.
@@ -2997,7 +3021,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 INPUT_WAIT_TICKS);
         thornsHalf(context, server, playerId, targetId, false);
         thornsHalf(context, server, playerId, targetId, true);
-        showOverview(context, "showcase.thorns", "Thorns III", INVINCIBILITY);
+        showOverview(
+                context,
+                "showcase.thorns",
+                "Thorns III",
+                INVINCIBILITY,
+                List.of(
+                        List.of(
+                                "Attacker lowest health",
+                                health(ATTACKER_LOWEST.get("showcase.thorns-off")),
+                                health(ATTACKER_LOWEST.get("showcase.thorns-on")))));
         server.runOnServer(
                 current -> {
                     player(current, targetId).setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -3134,11 +3167,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     setEffectRules(current, false);
                     parkTarget(current, targetId);
                 });
-        if (off < 1 || on < SKELETON_MIN_SPEEDUP * off) {
+        if (off < SKELETON_MIN_VANILLA_ARROWS || on < SKELETON_MIN_SPEEDUP * off) {
             throw new AssertionError(
                     "Expected the skeleton to shoot at least "
+                            + SKELETON_MIN_VANILLA_ARROWS
+                            + " arrows with the rules off and "
                             + SKELETON_MIN_SPEEDUP
-                            + " times as many arrows with the rules on, it shot "
+                            + " times as many with the rules on, it shot "
                             + off
                             + " with them off and "
                             + on
@@ -3151,6 +3186,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// {@code NearestAttackableTargetGoal<Player>} would, {@code AbstractSkeleton.java:84}). It
     /// wears an iron helmet because a skeleton with an empty head slot burns in daylight.
     private static final class FilmSkeleton extends Skeleton {
+        /// A shot with no spread. Vanilla spreads an arrow by {@code 14 - 4 * difficulty}
+        /// ({@code RangedAttackMob.java:9-11}, from {@code AbstractSkeleton.java:170}) and the
+        /// round 13 take of the vanilla half lost its one arrow to it: it flew past the dummy three
+        /// blocks away.
+        @Override
+        public float rangedAttackUncertainty(net.minecraft.world.level.Level level) {
+            return 0.0F;
+        }
+
         private FilmSkeleton(ServerLevel level) {
             super(EntityTypes.SKELETON, level);
             setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
@@ -3370,6 +3414,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + " of "
                             + log.inputTicks.size()
                             + " were not");
+        }
+        if (!rulesOn && log.hits.size() != log.inputTicks.size()) {
+            throw new AssertionError(
+                    "Expected every arrow of "
+                            + stage
+                            + " to reach the dummy, "
+                            + log.hits.size()
+                            + " of "
+                            + log.inputTicks.size()
+                            + " did");
         }
         float playerHealth = healthOf(server, playerId);
         float playerFull =
@@ -4503,7 +4557,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         HALF_STAGE,
                         caption.counter("bolts 0, health " + health(CHANNELING_TARGET_HEALTH)),
                         caption.words(),
-                        idleMetrics(CHANNELING_TARGET_HEALTH));
+                        idleMetrics(CHANNELING_TARGET_HEALTH, CHANNELING_NOUN));
                 ClientGameTestStages.pressCadence(
                         context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
                 openHitLog(
@@ -4511,6 +4565,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         stage,
                         playerId,
                         targetId,
+                        false,
+                        source ->
+                                source.is(DamageTypes.TRIDENT) || source.is(DamageTypes.LIGHTNING_BOLT),
+                        CHANNELING_NOUN,
                         current -> {
                             setDamageRules(current, rulesOn, false);
                             resetTarget(current, targetId, CHANNELING_TARGET_HEALTH);
@@ -5206,13 +5264,27 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             int targetId,
             boolean thorns,
             Consumer<MinecraftServer> prepare) {
+        openHitLog(server, stage, playerId, targetId, thorns, _ -> true, HITS, prepare);
+    }
+
+    /// {@link #openHitLog} for a half that counts only the damage {@code counts} accepts, under
+    /// the word {@code noun} on screen.
+    private static void openHitLog(
+            TestDedicatedServerContext server,
+            String stage,
+            int playerId,
+            int targetId,
+            boolean thorns,
+            Predicate<DamageSource> counts,
+            String noun,
+            Consumer<MinecraftServer> prepare) {
         // Cleared so a half that never pushes a caption cannot be checked against the last half's.
         LAST_CAPTION_HEALTH = null;
         server.runOnServer(
                 current -> {
                     prepare.accept(current);
                     LIVE_STATS.clear();
-                    weaponStats = startStats(current, targetId);
+                    weaponStats = startStats(current, targetId, counts, noun);
                     hitLog = new HitLog(stage, playerId, targetId, serverTick, thorns);
                 });
     }
@@ -5227,6 +5299,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                     serverTick, living(current, closing.targetId).getHealth());
                             weaponStats.frozen = true;
                             RESULTS.put(closing.stage, weaponStats.result());
+                            if (closing.thorns) {
+                                ATTACKER_LOWEST.put(closing.stage, closing.attackerLowest);
+                            }
                             return closing;
                         });
         System.out.println(log.describe());
@@ -5242,12 +5317,25 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// What each closed case counted, by stage id.
     private static final Map<String, Result> RESULTS = new ConcurrentHashMap<>();
 
+    /// The lowest health the attacker reached in each closed Thorns case, by stage id: Thorns hurts
+    /// the attacker, so its overview shows that figure next to the dummy's.
+    private static final Map<String, Float> ATTACKER_LOWEST = new ConcurrentHashMap<>();
+
+    /// The word the metrics line uses for what it counts when a case counts every damage event.
+    private static final String HITS = "hits";
+
     /// What the server counted of one opponent in one filmed case: the hits offered to it ({@code
     /// ServerLivingEntityEvents.ALLOW_DAMAGE} runs for every hit, also one vanilla's damage cooldown
     /// then drops), the ticks on which an offer took health, its lowest health, and the damage and
-    /// healing of the last second and the most of either in any second.
+    /// healing of the last second and the most of either in any second. {@code counts} picks the
+    /// damage the offers count, and {@code noun} is the word that names it on screen: round 13
+    /// counted every damage event, so the fire and lightning ticks of a Channeling case made "4 of
+    /// 73 hits" out of eight tridents and four bolts. The damage and healing figures and the lowest
+    /// health still follow the opponent's health whatever hurt it.
     private static final class TargetStats {
         private final int targetId;
+        private final Predicate<DamageSource> counts;
+        private final String noun;
         private final float[] damage = new float[DPS_WINDOW_TICKS];
         private final float[] healing = new float[DPS_WINDOW_TICKS];
         private int slot;
@@ -5263,14 +5351,17 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private boolean offered;
         private boolean frozen;
 
-        private TargetStats(int targetId, float health) {
+        private TargetStats(
+                int targetId, float health, Predicate<DamageSource> counts, String noun) {
             this.targetId = targetId;
+            this.counts = counts;
+            this.noun = noun;
             this.lowest = health;
             this.last = health;
         }
 
-        private void offer() {
-            if (!frozen) {
+        private void offer(DamageSource source) {
+            if (!frozen && counts.test(source)) {
                 attempts++;
                 offered = true;
             }
@@ -5302,6 +5393,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
         private Result result() {
             return new Result(
+                    noun,
                     attempts,
                     through,
                     heals,
@@ -5314,6 +5406,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private record Result(
+            String noun,
             int attempts,
             int through,
             int heals,
@@ -5324,7 +5417,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             float peakHealingPerSecond) {}
 
     private static TargetStats startStats(MinecraftServer server, int targetId) {
-        TargetStats stats = new TargetStats(targetId, living(server, targetId).getHealth());
+        return startStats(server, targetId, _ -> true, HITS);
+    }
+
+    private static TargetStats startStats(
+            MinecraftServer server, int targetId, Predicate<DamageSource> counts, String noun) {
+        TargetStats stats =
+                new TargetStats(targetId, living(server, targetId).getHealth(), counts, noun);
         LIVE_STATS.put(targetId, stats);
         return stats;
     }
@@ -5334,7 +5433,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return result.through()
                 + " of "
                 + result.attempts()
-                + " hits through, lowest "
+                + " "
+                + result.noun()
+                + " through, lowest "
                 + health(result.lowest())
                 + ", "
                 + health(result.damagePerSecond())
@@ -5344,7 +5445,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     }
 
     private static String idleMetrics(float startHealth) {
-        return metricsLine(new Result(0, 0, 0, startHealth, 0.0F, 0.0F, 0.0F, 0.0F));
+        return idleMetrics(startHealth, HITS);
+    }
+
+    private static String idleMetrics(float startHealth, String noun) {
+        return metricsLine(new Result(noun, 0, 0, 0, startHealth, 0.0F, 0.0F, 0.0F, 0.0F));
     }
 
     private static String throughOf(Result result) {
@@ -5360,6 +5465,17 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// stages ({@code prefix-off} and {@code prefix-on}).
     private static void showOverview(
             ClientGameTestContext context, String prefix, String subject, Rule rule) {
+        showOverview(context, prefix, subject, rule, List.of());
+    }
+
+    /// {@link #showOverview(ClientGameTestContext, String, String, Rule)} with {@code extraRows}
+    /// under the common three.
+    private static void showOverview(
+            ClientGameTestContext context,
+            String prefix,
+            String subject,
+            Rule rule,
+            List<List<String>> extraRows) {
         Result off = RESULTS.get(prefix + "-off");
         Result on = RESULTS.get(prefix + "-on");
         if (off == null || on == null) {
@@ -5371,33 +5487,47 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 subject + ", both cases side by side",
                 "Same inputs with " + rule.name() + " " + rule.off() + " and " + rule.on(),
                 subject + ": " + rule.name(),
+                HITS.equals(off.noun()) ? null : "Counts " + off.noun(),
                 List.of("", rule.off(), rule.on()),
-                List.of(
-                        List.of("Hits through / attempted", throughOf(off), throughOf(on)),
-                        List.of("Lowest health", health(off.lowest()), health(on.lowest())),
-                        List.of("Damage/s now / max", rateOf(off), rateOf(on))));
+                Stream.concat(
+                                Stream.of(
+                                        List.of(
+                                                "Hits through / attempted",
+                                                throughOf(off),
+                                                throughOf(on)),
+                                        List.of(
+                                                "Lowest health",
+                                                health(off.lowest()),
+                                                health(on.lowest())),
+                                        List.of("Damage/s now / max", rateOf(off), rateOf(on))),
+                                extraRows.stream())
+                        .toList());
     }
 
-    /// The overview stage: the table is up with the caption for the reading time, then goes,
-    /// and the scene stays {@link #END_TAIL_TICKS} longer, so the pause to the next scenario
-    /// counts from the end of the reading.
+    /// The overview stage: the table and the caption are up together from the first frame to the
+    /// end marker, the reading time and then {@link #END_TAIL_TICKS} more, so the pause to the next
+    /// scenario counts from the end of the reading. The table goes after the marker, once the cut's
+    /// trail (0.12 s, shorter than the tick `closeStage` waits) is over, so the film never shows
+    /// the caption alone.
     private static void openOverviewStage(
             ClientGameTestContext context,
             String stage,
             String title,
             String subtitle,
             String header,
+            String status,
             List<String> columns,
             List<List<String>> rows) {
-        ClientGameTestRecorder.showTable(header, columns, rows, null, true);
+        ClientGameTestRecorder.showTable(header, columns, rows, status, true);
         openStage(context, stage, StageOptions.DEFAULT, title, subtitle);
-        ClientGameTestStages.hold(context, OVERVIEW_TICKS);
-        ClientGameTestRecorder.clearTable();
-        context.waitTicks(END_TAIL_TICKS);
+        ClientGameTestStages.hold(context, OVERVIEW_TICKS + END_TAIL_TICKS);
         closeStage(context, stage);
+        context.waitTick();
+        ClientGameTestRecorder.clearTable();
     }
 
-    /// The overview of a scene with several opponents: one row per opponent, both cases.
+    /// The overview of a scene with several opponents: a row for each opponent in each case, so
+    /// the five columns fit left of the caption (the recorder's R7 fails a table that does not).
     private static void showEffectsOverview(
             ClientGameTestContext context,
             EffectScene scene,
@@ -5407,37 +5537,36 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         for (int index = 0; index < scene.names().size(); index++) {
             String name = scene.names().get(index);
             boolean heals = scene.healers().containsKey(name);
-            Result off = results.get(0).get(index);
-            Result on = results.get(1).get(index);
-            rows.add(
-                    List.of(
-                            name,
-                            heals ? off.heals() + " heals" : throughOf(off),
-                            heals ? on.heals() + " heals" : throughOf(on),
-                            heals ? "-" : Math.round(off.lowest()) + "",
-                            heals ? "-" : Math.round(on.lowest()) + "",
-                            heals
-                                    ? "+" + health(off.healingPerSecond()) + " / " + health(off.peakHealingPerSecond())
-                                    : rateOf(off),
-                            heals
-                                    ? "+" + health(on.healingPerSecond()) + " / " + health(on.peakHealingPerSecond())
-                                    : rateOf(on)));
+            rows.add(effectsRow(name, rule.off(), heals, results.get(0).get(index)));
+            rows.add(effectsRow(name, rule.on(), heals, results.get(1).get(index)));
         }
         openOverviewStage(
                 context,
                 "showcase." + scene.id() + "-overview",
                 "Effects, both cases side by side",
                 "Same targets with effect speed vanilla and faster",
-                scene.subject() == null ? "Damage effects" : scene.subject(),
-                List.of(
-                        "",
-                        "Hits " + rule.off(),
-                        "Hits " + rule.on(),
-                        "Lowest " + rule.off(),
-                        "Lowest " + rule.on(),
-                        "/s now / max " + rule.off(),
-                        "/s now / max " + rule.on()),
+                EFFECTS_TITLE,
+                null,
+                List.of("", "Hits through", "Lowest", "Now/s", "Max/s"),
                 rows);
+    }
+
+    private static List<String> effectsRow(String name, String rule, boolean heals, Result result) {
+        String label = name + " " + rule;
+        if (heals) {
+            return List.of(
+                    label,
+                    result.heals() + " heals",
+                    "-",
+                    "+" + health(result.healingPerSecond()),
+                    "+" + health(result.peakHealingPerSecond()));
+        }
+        return List.of(
+                label,
+                throughOf(result),
+                health(result.lowest()),
+                health(result.damagePerSecond()),
+                health(result.peakDamagePerSecond()));
     }
 
     private record Caption(String scene, String words, String healthWord) {
@@ -5704,17 +5833,17 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return centers;
     }
 
-    /// Eight effect targets on a regular 2x4 grid (4.0-block column spacing, 4.0-block row spacing,
-    /// uniform 3x3 cell footprints): Fire, Lava, Poison and Wither in the front row, Freezing,
-    /// Cactus, Drying and Drowning in the back row, filmed from an elevated stand so every back-row
-    /// target and name tag clears the front row. The caption panel cuts a line at 360 GUI pixels
-    /// (MinecraftModConventions 3.4.0, ClientGameTestRecordingHud.java:24), short of eight figures
-    /// and the rules, so the title carries the first five figures and the subtitle the other three
-    /// and the rules.
+    /// Twelve effect targets on a regular 3x4 grid (4.0-block column spacing, 4.0-block row
+    /// spacing, uniform 3x3 cell footprints): Fire, Lava, Poison and Wither in the front row,
+    /// Freezing, Cactus, Drying and Drowning in the middle row, and Starving, Regeneration,
+    /// Saturated and PoisonCloud in the back row, filmed from an elevated stand so every target and
+    /// name tag clears the row in front. One healer has Regeneration II and the other keeps a full
+    /// food bar and full saturation for the whole half, so it heals from saturation without running
+    /// dry. The caption is the same on every tick, and the text display over each target carries its
+    /// counts.
     private static EffectScene effectsScene() {
         return new EffectScene(
                 "effects",
-                null,
                 EFFECTS_STAND,
                 EFFECTS_VIEW,
                 EFFECT_GRID_ROWS,
@@ -5727,12 +5856,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "Freezing",
                         "Cactus",
                         "Drying",
-                        "Drowning"),
-                5,
-                Map.of(),
+                        "Drowning",
+                        "Starving",
+                        "Regeneration",
+                        "Saturated",
+                        "PoisonCloud"),
+                Map.of(
+                        "Regeneration",
+                        Optional.of(MobEffects.REGENERATION),
+                        "Saturated",
+                        Optional.empty()),
                 Set.of("Fire", "Poison", "Wither"),
                 Set.of("Drowning"),
                 (current, previous) -> {
+                    ServerLevel level = current.overworld();
                     int fire = placeTarget(current, "Fire", effectGridCenter(0, 0));
                     int lava = placeTarget(current, "Lava", effectGridCenter(0, 1));
                     int poison = placeTarget(current, "Poison", effectGridCenter(0, 2));
@@ -5750,8 +5887,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                             EntityTypes.COD,
                                             "Drying",
                                             effectGridCenter(1, 2))
-                                    : previous.get(6);
+                                    : previous.get(DRYING_INDEX);
                     int drowning = placeTarget(current, "Drowning", effectGridCenter(1, 3));
+                    int starving = placeTarget(current, "Starving", effectGridCenter(2, 0));
+                    int regeneration = placeTarget(current, "Regeneration", effectGridCenter(2, 1));
+                    int saturated = placeTarget(current, "Saturated", effectGridCenter(2, 2));
+                    int clouded = placeTarget(current, "PoisonCloud", effectGridCenter(2, 3));
                     // The camera stands about 14 blocks from the tank, past the default 10 within
                     // which the client draws the below-name line (Attributes.java:22-24).
                     living(current, drowning)
@@ -5765,15 +5906,64 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             effectGridCenter(1, 2).x,
                             effectGridCenter(1, 2).y,
                             effectGridCenter(1, 2).z);
+                    // Saturation, hunger and regeneration start at the marker; until then the
+                    // targets keep the dummies' 17 food, at which neither healing nor starving runs
+                    // (FoodData.java:45-60 in the 26.3 sources).
+                    living(current, regeneration).setHealth(EFFECT_TARGET_HEALTH / 2.0F);
+                    living(current, saturated).setHealth(EFFECT_TARGET_HEALTH / 2.0F);
+                    if (previous.size() > CLOUD_INDEX) {
+                        Entity oldCloud = level.getEntity(previous.get(CLOUD_INDEX));
+                        if (oldCloud != null) {
+                            oldCloud.discard();
+                        }
+                    }
+                    Vec3 cloudCenter = effectGridCenter(2, 3);
+                    AreaEffectCloud cloud =
+                            new AreaEffectCloud(level, cloudCenter.x, ARENA_Y, cloudCenter.z);
+                    cloud.setPotionContents(
+                            new PotionContents(
+                                    Optional.of(Potions.POISON),
+                                    Optional.empty(),
+                                    List.of(),
+                                    Optional.empty()));
+                    cloud.setRadius(2.5F);
+                    // Accelerated ageing must not expire the cloud before its half ends
+                    // (AreaEffectCloud.java:191). Scene cleanup discards it.
+                    cloud.setDuration(AreaEffectCloud.INFINITE_DURATION);
+                    cloud.setWaitTime(0);
+                    level.addFreshEntity(cloud);
                     List<Integer> targets =
-                            List.of(fire, lava, poison, wither, freezing, cactus, drying, drowning);
+                            List.of(
+                                    fire,
+                                    lava,
+                                    poison,
+                                    wither,
+                                    freezing,
+                                    cactus,
+                                    drying,
+                                    drowning,
+                                    starving,
+                                    regeneration,
+                                    saturated,
+                                    clouded,
+                                    cloud.getId());
                     setDamageEffects(current, targets);
                     return targets;
                 },
                 (current, targets) -> {
                     setDamageEffects(current, targets);
-                    living(current, targets.get(4)).setTicksFrozen(0);
-                    living(current, targets.get(6)).setAirSupply(0);
+                    living(current, targets.get(FREEZING_INDEX)).setTicksFrozen(0);
+                    living(current, targets.get(DRYING_INDEX)).setAirSupply(0);
+                    ServerPlayer starving = player(current, targets.get(STARVING_INDEX));
+                    starving.getFoodData().setFoodLevel(0);
+                    starving.getFoodData().setSaturation(0.0F);
+                    player(current, targets.get(REGENERATION_INDEX))
+                            .addEffect(
+                                    new MobEffectInstance(
+                                            MobEffects.REGENERATION,
+                                            REGENERATION_TICKS,
+                                            REGENERATION_AMPLIFIER));
+                    FED.add(targets.get(SATURATED_INDEX));
                 });
     }
 
@@ -5791,76 +5981,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             throw new AssertionError(
                     "Expected to set fire, poison and wither on the effect targets");
         }
-    }
-
-    /// Starving, two kinds of healing and a poison cloud. One healer has Regeneration II; the other
-    /// keeps a full food bar and full saturation for the whole half, so it heals from saturation
-    /// without running dry.
-    private static EffectScene hungerEffectsScene() {
-        return new EffectScene(
-                "effects-hunger",
-                "Starving, healing, poison cloud",
-                HUNGER_STAND,
-                new Vec3(0.0, ARENA_Y + 0.9, -39.5),
-                HUNGER_GRID_ROWS,
-                HUNGER_GRID_COLUMNS,
-                List.of("Starving", "Regeneration", "Saturated", "PoisonCloud"),
-                0,
-                Map.of(
-                        "Regeneration",
-                        Optional.of(MobEffects.REGENERATION),
-                        "Saturated",
-                        Optional.empty()),
-                Set.of(),
-                Set.of(),
-                (current, previous) -> {
-                    ServerLevel level = current.overworld();
-                    int starving = placeTarget(current, "Starving", new Vec3(-4.5, ARENA_Y, -39.5));
-                    int regeneration =
-                            placeTarget(current, "Regeneration", new Vec3(-1.5, ARENA_Y, -39.5));
-                    int saturated =
-                            placeTarget(current, "Saturated", new Vec3(1.5, ARENA_Y, -39.5));
-                    int clouded =
-                            placeTarget(current, "PoisonCloud", new Vec3(4.5, ARENA_Y, -39.5));
-                    // Saturation, hunger and regeneration start at the marker; until then the
-                    // targets keep the dummies' 17 food, at which neither healing nor starving runs
-                    // (FoodData.java:45-60 in the 26.3 sources).
-                    living(current, regeneration).setHealth(EFFECT_TARGET_HEALTH / 2.0F);
-                    living(current, saturated).setHealth(EFFECT_TARGET_HEALTH / 2.0F);
-
-                    if (previous.size() > 4) {
-                        Entity oldCloud = level.getEntity(previous.get(4));
-                        if (oldCloud != null) {
-                            oldCloud.discard();
-                        }
-                    }
-                    AreaEffectCloud cloud = new AreaEffectCloud(level, 4.5, ARENA_Y, -39.5);
-                    cloud.setPotionContents(
-                            new PotionContents(
-                                    Optional.of(Potions.POISON),
-                                    Optional.empty(),
-                                    List.of(),
-                                    Optional.empty()));
-                    cloud.setRadius(2.5F);
-                    // Accelerated ageing must not expire the cloud before its half ends
-                    // (AreaEffectCloud.java:191). Scene cleanup discards it.
-                    cloud.setDuration(AreaEffectCloud.INFINITE_DURATION);
-                    cloud.setWaitTime(0);
-                    level.addFreshEntity(cloud);
-                    return List.of(starving, regeneration, saturated, clouded, cloud.getId());
-                },
-                (current, targets) -> {
-                    ServerPlayer starving = player(current, targets.get(0));
-                    starving.getFoodData().setFoodLevel(0);
-                    starving.getFoodData().setSaturation(0.0F);
-                    player(current, targets.get(1))
-                            .addEffect(
-                                    new MobEffectInstance(
-                                            MobEffects.REGENERATION,
-                                            REGENERATION_TICKS,
-                                            REGENERATION_AMPLIFIER));
-                    FED.add(targets.get(2));
-                });
     }
 
     /// One effect scenario: about two seconds with faster_effect_ticking and disable_i_frames off,
@@ -5929,8 +6049,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             waitForShot(context, stage, shot);
             context.waitTicks(SCENE_SETTLE_TICKS);
             requireShot(context, stage, "at its marker", shot);
-            String[] starting =
-                    server.computeOnServer(current -> caption(current, shown, scene, rulesOn));
+            String[] starting = caption(rulesOn);
             openStage(context, stage, LIVE_STAGE, starting[0], starting[1]);
             float[] start =
                     server.computeOnServer(
@@ -5989,34 +6108,33 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         server.computeOnServer(
                                 current -> {
                                     updateLabels(current, shown, scene, labelIds);
-                                    return caption(current, shown, scene, rulesOn);
+                                    return caption(rulesOn);
                                 });
                 int now = serverTick;
                 requireCaptionIsFresh(stage, now, pushedTick);
-                // The caption carries the health numbers, so it is pushed on every tick: a number
-                // that changes on a tick is on screen on the next frame.
+                // Pushed on every tick, as before the caption became fixed, so the cut and the
+                // freshness check treat this scene like every other live one.
                 context.runOnClient(
                         _ -> ClientGameTestRecordingHud.showStep(stage, label[0], label[1]));
                 pushedTick = now;
                 if (tick % READING_TICKS == 0) {
                     String airLabel =
                             server.computeOnServer(current -> airLine(current, shown, scene));
+                    float[] healths = server.computeOnServer(current -> healthsOf(current, shown));
                     System.out.println(
                             "AD_CURVE "
                                     + stage
                                     + " "
                                     + tick
                                     + " ticks: "
-                                    + String.join(" | ", label)
+                                    + java.util.Arrays.toString(healths)
                                     + airLabel);
                     requireShot(context, stage, "after " + tick + " ticks", shot);
                     if (rulesOn && tick == READING_TICKS) {
                         requireClientEffectDurationSynchronized(context, server, playerId, stage);
                         // The check waits for a resend tick, so the caption it left on screen is
                         // older than the freshness bound allows; push it again from here.
-                        String[] refreshed =
-                                server.computeOnServer(
-                                        current -> caption(current, shown, scene, rulesOn));
+                        String[] refreshed = caption(rulesOn);
                         context.runOnClient(
                                 _ ->
                                         ClientGameTestRecordingHud.showStep(
@@ -6159,7 +6277,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + " of "
                                 + result.attempts()
                                 + " hits through\nlowest "
-                                + Math.round(result.lowest())
+                                + health(result.lowest())
                                 + "\n"
                                 + health(result.damagePerSecond())
                                 + "/s (max "
@@ -6427,22 +6545,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    /// The caption of one effect half. The title names the scene and its rules and the subtitle
-    /// holds every target's health; a scene whose figures do not fit one line puts its first {@code
-    /// titleNames} figures in the title and the rules after the rest.
-    private static String[] caption(
-            MinecraftServer server, List<Integer> targets, EffectScene scene, boolean rulesOn) {
-        String rules = rulesOn ? "much faster" : "Vanilla behaviour (slow)";
-        int split = scene.titleNames();
-        if (split == 0) {
-            return new String[] {
-                scene.subject() + ": " + rules,
-                healthLine(server, targets, scene, 0, targets.size())
-            };
-        }
+    /// The caption of one effect half: the title names the scene and its rules, and the subtitle
+    /// says where the figures are. The figures are on the targets, not in the caption: twelve
+    /// targets' numbers do not fit its half of the screen.
+    private static String[] caption(boolean rulesOn) {
         return new String[] {
-            healthLine(server, targets, scene, 0, split),
-            healthLine(server, targets, scene, split, targets.size()) + ", " + rules
+            EFFECTS_TITLE + ": " + (rulesOn ? "much faster" : "Vanilla behaviour (slow)"),
+            "The text over each target counts its hits, lowest health and damage per second"
         };
     }
 
@@ -6603,23 +6712,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         target.setCustomNameVisible(true);
         level.addFreshEntity(target);
         return target.getId();
-    }
-
-    /// One caption line holding the health of the scenario's targets {@code from} up to {@code to},
-    /// in the order the scenario names them.
-    private static String healthLine(
-            MinecraftServer server, List<Integer> targets, EffectScene scene, int from, int to) {
-        StringBuilder line = new StringBuilder();
-        for (int index = from; index < to; index++) {
-            LivingEntity target = living(server, targets.get(index));
-            if (line.length() > 0) {
-                line.append("   ");
-            }
-            line.append(scene.names().get(index))
-                    .append(' ')
-                    .append(Math.round(Math.max(0.0F, target.getHealth())));
-        }
-        return line.toString();
     }
 
     private static void cellFootprint(ServerLevel level, int x, int z) {
