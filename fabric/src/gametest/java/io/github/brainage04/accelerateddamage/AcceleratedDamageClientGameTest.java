@@ -736,6 +736,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// projectile the player fires is then left out of the frame coverage.
     private static volatile boolean firstPersonProjectiles;
 
+    /// Whether the stage being filmed is the first-person Wind Burst scene. A smash starts a gust
+    /// of particles around the player's own feet, and from the player's eyes that gust is drawn
+    /// across the lens for a few ticks: it is the effect the scene shows, not a body in the way,
+    /// so the frame coverage leaves particles out there. Entities still count.
+    private static volatile boolean firstPersonGust;
+
     /// The sprites of the crit particle, which an arrow drawn in full trails behind it ({@code
     /// AbstractArrow.java:226-238} in the 26.3 sources). A particle quad reaches the frame check
     /// without its particle or its type ({@code QuadParticleRenderState.java:20-39} keeps only
@@ -1737,7 +1743,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
         for (ParticleGroupRenderState group : context.levelState().particlesRenderState.particles) {
-            if (!(group instanceof QuadParticleRenderState quads)) {
+            if (firstPersonGust || !(group instanceof QuadParticleRenderState quads)) {
                 continue;
             }
             for (SingleQuadParticle.Layer layer : quads.layers()) {
@@ -3659,6 +3665,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
         context.waitTick();
         aimClientAt(context, neckPos);
+        firstPersonGust = true;
         openStage(
                 context,
                 stage,
@@ -3785,6 +3792,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         + java.util.Arrays.toString(cycleApex));
         requireLastCaptionShown(stage, log);
         closeStage(context, stage);
+        firstPersonGust = false;
         if (log.hits.size() < MACE_SMASH_COUNT) {
             throw new AssertionError(
                     "Expected "
