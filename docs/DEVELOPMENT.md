@@ -9,7 +9,7 @@ This page covers only what differs from [Building and GameTests](https://github.
 ## Client recordings
 
 ```shell
-GTR_RECORDING_PROFILE=showcase heavy --mem 6G --label accelerateddamage-recording -- ./gradlew --no-daemon :fabric:recordClientGameTest
+GTR_RECORDING_PROFILE=showcase ./gradlew --no-daemon :fabric:recordClientGameTest
 ```
 
 Recordings and their JSON metadata are written to `build/recordings`. The showcase covers rapid melee against a player target with its health printed after each hit, drowning, bow, crossbow, trident, and accelerated fire and poison on a mob. The melee, drowning, bow, crossbow and trident stages are each followed by the same actions with the rule off, where only the first hit of each window lands. The fire and poison stage is compared against a fresh mob with the rule off. The crossbow firework case is covered by the server GameTest.
