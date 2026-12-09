@@ -5609,7 +5609,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
         return List.of(
                 label,
-                throughOf(result),
+                String.valueOf(result.through()),
                 health(result.lowest()),
                 health(result.damagePerSecond()),
                 health(result.peakDamagePerSecond()));
@@ -6266,7 +6266,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int LABEL_LINE_WIDTH = 120;
 
     /// One text display above each of a scene's opponents, for the numbers the caption has no
-    /// room for when a scene has several opponents. Returns their entity ids in target order.
+    /// room for when a scene has several opponents. Returns their entity ids in target order. An
+    /// effect target's count is the hits that got through with no "of N": no invulnerability frame
+    /// blocks an effect's damage, so every attempt is a hit.
     private static List<Integer> spawnLabels(MinecraftServer server, List<Integer> shown) {
         List<Integer> ids = new ArrayList<>();
         ServerLevel level = server.overworld();
@@ -6329,8 +6331,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             } else {
                 text =
                         result.through()
-                                + " of "
-                                + result.attempts()
                                 + " hits through\nlowest "
                                 + health(result.lowest())
                                 + "\n"
