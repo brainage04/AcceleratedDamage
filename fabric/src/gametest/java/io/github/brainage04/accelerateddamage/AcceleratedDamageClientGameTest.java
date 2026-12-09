@@ -662,7 +662,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// half-frame (the frame spans -1 to 1 after the projection's divide).
     private static final float SKELETON_FRAME_MARGIN = 0.05F;
 
-    private static final int SKELETON_HALF_TICKS = 100;
+    /// The shooting window ends as the second vanilla arrow lands, so the half has no idle time
+    /// after its last change: the first arrow leaves 33 ticks after the stage opens, the second 60
+    /// ticks later and hits 2 ticks after that (`AD_TICKLOG` of the round 14 takes: inputs +33 and
+    /// +93, hits +35 and +95). The skeleton's arrows still in the air then land during the stop.
+    private static final int SKELETON_HALF_TICKS = 96;
 
     /// Arrows the skeleton must land on the dummy with vanilla's pace: its attack interval is 40
     /// ticks and a draw takes 20 ({@code AbstractSkeleton.java:155-157}), so one arrow is 60 ticks
