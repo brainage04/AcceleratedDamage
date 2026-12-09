@@ -3398,9 +3398,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "Expected the arrows of " + stage + " to land within " + INPUT_WAIT_TICKS + " ticks");
             }
         }
-        context.waitTicks(END_TAIL_TICKS);
         HitLog log = closeHitLog(server);
-        requireLastCaptionShown(stage, log);
         boolean burning = server.computeOnServer(current -> entity(current, skeletonId).isOnFire());
         if (burning) {
             throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
@@ -3443,6 +3441,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", it is at "
                             + standing);
         }
+        // The checks above each cost a tick, so the tail counts from after them: the pause to the
+        // next case is measured from the last number on screen.
+        context.waitTicks(END_TAIL_TICKS);
+        requireLastCaptionShown(stage, log);
         closeStage(context, stage);
         requireSkeletonInFrame(stage);
         server.runOnServer(current -> entity(current, skeletonId).discard());
@@ -4569,6 +4571,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         source ->
                                 source.is(DamageTypes.TRIDENT) || source.is(DamageTypes.LIGHTNING_BOLT),
                         CHANNELING_NOUN,
+                        true,
                         current -> {
                             setDamageRules(current, rulesOn, false);
                             resetTarget(current, targetId, CHANNELING_TARGET_HEALTH);
@@ -5264,11 +5267,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             int targetId,
             boolean thorns,
             Consumer<MinecraftServer> prepare) {
-        openHitLog(server, stage, playerId, targetId, thorns, _ -> true, HITS, prepare);
+        openHitLog(server, stage, playerId, targetId, thorns, _ -> true, HITS, false, prepare);
     }
 
     /// {@link #openHitLog} for a half that counts only the damage {@code counts} accepts, under
-    /// the word {@code noun} on screen.
+    /// the word {@code noun} on screen, and with {@code oncePerSource} each causing entity (a
+    /// trident, a bolt) once however many times it offers damage: a lightning bolt strikes on
+    /// several ticks.
     private static void openHitLog(
             TestDedicatedServerContext server,
             String stage,
@@ -5277,6 +5282,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             boolean thorns,
             Predicate<DamageSource> counts,
             String noun,
+            boolean oncePerSource,
             Consumer<MinecraftServer> prepare) {
         // Cleared so a half that never pushes a caption cannot be checked against the last half's.
         LAST_CAPTION_HEALTH = null;
@@ -5284,7 +5290,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 current -> {
                     prepare.accept(current);
                     LIVE_STATS.clear();
-                    weaponStats = startStats(current, targetId, counts, noun);
+                    weaponStats = startStats(current, targetId, counts, noun, oncePerSource);
                     hitLog = new HitLog(stage, playerId, targetId, serverTick, thorns);
                 });
     }
@@ -5336,6 +5342,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private final int targetId;
         private final Predicate<DamageSource> counts;
         private final String noun;
+        private final boolean oncePerSource;
+        private final Set<Integer> sources = new HashSet<>();
         private final float[] damage = new float[DPS_WINDOW_TICKS];
         private final float[] healing = new float[DPS_WINDOW_TICKS];
         private int slot;
@@ -5352,15 +5360,24 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         private boolean frozen;
 
         private TargetStats(
-                int targetId, float health, Predicate<DamageSource> counts, String noun) {
+                int targetId,
+                float health,
+                Predicate<DamageSource> counts,
+                String noun,
+                boolean oncePerSource) {
             this.targetId = targetId;
             this.counts = counts;
             this.noun = noun;
+            this.oncePerSource = oncePerSource;
             this.lowest = health;
             this.last = health;
         }
 
         private void offer(DamageSource source) {
+            Entity direct = source.getDirectEntity();
+            if (oncePerSource && direct != null && !sources.add(direct.getId())) {
+                return;
+            }
             if (!frozen && counts.test(source)) {
                 attempts++;
                 offered = true;
@@ -5417,13 +5434,22 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             float peakHealingPerSecond) {}
 
     private static TargetStats startStats(MinecraftServer server, int targetId) {
-        return startStats(server, targetId, _ -> true, HITS);
+        return startStats(server, targetId, _ -> true, HITS, false);
     }
 
     private static TargetStats startStats(
-            MinecraftServer server, int targetId, Predicate<DamageSource> counts, String noun) {
+            MinecraftServer server,
+            int targetId,
+            Predicate<DamageSource> counts,
+            String noun,
+            boolean oncePerSource) {
         TargetStats stats =
-                new TargetStats(targetId, living(server, targetId).getHealth(), counts, noun);
+                new TargetStats(
+                        targetId,
+                        living(server, targetId).getHealth(),
+                        counts,
+                        noun,
+                        oncePerSource);
         LIVE_STATS.put(targetId, stats);
         return stats;
     }
@@ -6190,6 +6216,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         LIVE_STATS.clear();
                     });
         }
+        ClientGameTestCommands.clearChat(context);
         showEffectsOverview(context, scene, results, EFFECT_SPEED);
         List<Integer> finished = targets;
         server.runOnServer(
