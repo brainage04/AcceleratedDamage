@@ -468,7 +468,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Ticks the last change of a case stays on screen before its end marker. R2 needs at least
     /// {@link ClientGameTestStages#STAGE_TAIL_TICKS}.
-    private static final int END_TAIL_TICKS = 6;
+    private static final int END_TAIL_TICKS = 8;
 
     /// The damage per second the captions show is the damage of the last second.
     private static final int DPS_WINDOW_TICKS = SharedConstants.TICKS_PER_SECOND;
@@ -477,8 +477,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// (0.5 s and 0.5 s a line, {@code StepPacing.holdTicks}).
     private static final int OVERVIEW_TICKS = 50;
 
-    /// Ticks from an overview's caption to its table, which is the stage's first action.
-    private static final int OVERVIEW_LEAD_TICKS = 2;
+    /// Ticks a knockback case keeps its last change on screen before its end marker. The target's
+    /// last caption change comes a few ticks before the hold ends, so the wait is shorter than
+    /// {@link #END_TAIL_TICKS}, which counts from the last change.
+    private static final int KNOCK_TAIL_TICKS = 4;
 
     /// Ticks the client holds a spear before its own stab gate is read. The accelerated delay is
     /// 2.3 ticks, so the gate accepts the stab well inside this. The vanilla 23-tick delay would
@@ -3858,6 +3860,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         rulesOn,
                         "Vanilla behaviour (quick hits are weak or ignored)",
                         "Every quick hit lands in full and the attack bar stays full");
+        // The rules are set and the client has the spoofed attack speed before the stage opens,
+        // so the first swing follows the caption at once.
+        server.runOnServer(
+                current -> {
+                    setDamageRules(current, rulesOn, rulesOn);
+                    resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
+                });
+        if (rulesOn) {
+            // The server sends the spoofed attack speed a tick after the rule turns on.
+            double spoofed = Attributes.ATTACK_SPEED.value().sanitizeValue(Double.MAX_VALUE);
+            context.waitFor(
+                    client -> client.player.getAttributeValue(Attributes.ATTACK_SPEED) >= spoofed,
+                    INPUT_WAIT_TICKS);
+        }
         openStage(
                 context,
                 stage,
@@ -3876,13 +3892,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     setDamageRules(current, rulesOn, rulesOn);
                     resetTarget(current, targetId, WEAPON_TARGET_HEALTH);
                 });
-        if (rulesOn) {
-            // The server sends the spoofed attack speed a tick after the rule turns on.
-            double spoofed = Attributes.ATTACK_SPEED.value().sanitizeValue(Double.MAX_VALUE);
-            context.waitFor(
-                    client -> client.player.getAttributeValue(Attributes.ATTACK_SPEED) >= spoofed,
-                    INPUT_WAIT_TICKS);
-        }
         float lowestCharge = 1.0F;
         for (int hit = 1; hit <= MELEE_HITS; hit++) {
             ClientGameTestPlayerActions.attackEntity(context, targetId);
@@ -4960,7 +4969,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.waitTick();
                 pushed[half] = showPush(context, server, targetId, stage, caption, start);
             }
-            context.waitTicks(END_TAIL_TICKS);
+            context.waitTicks(KNOCK_TAIL_TICKS);
             HitLog log = closeHitLog(server);
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage);
@@ -5338,8 +5347,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         List.of("Damage/s now / max", rateOf(off), rateOf(on))));
     }
 
-    /// The overview stage: the caption comes first and the table {@link #OVERVIEW_LEAD_TICKS}
-    /// later, as the first action of the stage. The table is up for the reading time, then goes,
+    /// The overview stage: the table is up with the caption for the reading time, then goes,
     /// and the scene stays {@link #END_TAIL_TICKS} longer, so the pause to the next scenario
     /// counts from the end of the reading.
     private static void openOverviewStage(
@@ -5350,9 +5358,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             String header,
             List<String> columns,
             List<List<String>> rows) {
-        openStage(context, stage, StageOptions.DEFAULT, title, subtitle);
-        context.waitTicks(OVERVIEW_LEAD_TICKS);
         ClientGameTestRecorder.showTable(header, columns, rows, null, true);
+        openStage(context, stage, StageOptions.DEFAULT, title, subtitle);
         ClientGameTestStages.hold(context, OVERVIEW_TICKS);
         ClientGameTestRecorder.clearTable();
         context.waitTicks(END_TAIL_TICKS);
