@@ -611,7 +611,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int WEATHER_DURATION_TICKS = 6000;
     private static final int WEATHER_SYNC_WAIT_TICKS = 20;
     private static final int FIRE_CLEAR_RADIUS = 3;
-    private static final int CHANNELING_BOLT_WAIT_TICKS = 12;
+    private static final int CHANNELING_BOLT_WAIT_TICKS = 4;
 
     /// One tick past {@code TridentItem.THROW_THRESHOLD_TIME} (10, {@code TridentItem.java:32, 65})
     /// so both client and server agree the Riptide hold reached the threshold.
@@ -3395,15 +3395,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                                             == skeletonId)
                                             .isEmpty());
             if (!inFlight) {
-                System.out.println(
-                        "AD_SKELETON_TIMING "
-                                + stage
-                                + " ceasefire-loop ended at server tick "
-                                + serverTick
-                                + " after "
-                                + waited
-                                + " waits, "
-                                + System.currentTimeMillis());
                 break;
             }
             if (waited >= INPUT_WAIT_TICKS) {
@@ -3412,6 +3403,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
         HitLog log = closeHitLog(server);
+        // The tail comes before the checks, which each cost a tick: the pause to the next case is
+        // measured from the last number on screen.
+        context.waitTicks(END_TAIL_TICKS);
+        requireLastCaptionShown(stage, log);
+        closeStage(context, stage);
         boolean burning = server.computeOnServer(current -> entity(current, skeletonId).isOnFire());
         if (burning) {
             throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
@@ -3454,14 +3450,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", it is at "
                             + standing);
         }
-        // The checks above each cost a tick, so the tail counts from after them: the pause to the
-        // next case is measured from the last number on screen.
-        System.out.println(
-                "AD_SKELETON_TIMING " + stage + " tail starts at server tick " + serverTick
-                        + ", " + System.currentTimeMillis());
-        context.waitTicks(END_TAIL_TICKS);
-        requireLastCaptionShown(stage, log);
-        closeStage(context, stage);
         requireSkeletonInFrame(stage);
         server.runOnServer(current -> entity(current, skeletonId).discard());
         System.out.println(
