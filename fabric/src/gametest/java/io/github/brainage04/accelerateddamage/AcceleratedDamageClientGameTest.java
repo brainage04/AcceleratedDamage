@@ -74,6 +74,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
@@ -93,15 +96,18 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.GsonHelper;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -130,6 +136,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -137,7 +144,6 @@ import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
-import org.apache.commons.lang3.function.FailableFunction;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -447,9 +453,29 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final int READING_TICKS = 14;
 
-    /// Ticks the title card is on screen. The film opens on it, so the first action follows within
-    /// half a second of the start.
+    /// Ticks the title card is on screen before the stage that follows it starts. The first
+    /// action follows the card by half a second ({@link #GAP_TICKS}): this wait, the {@link
+    /// ClientGameTestStages#STAGE_TAIL_TICKS} the card's marker keeps the scene as it is, and the
+    /// ticks the first half needs to reach its first attack.
     private static final int TITLE_CARD_TICKS = 4;
+
+    /// Half a second at 20 ticks a second: the pause the owner asked for from the title to the
+    /// first action, between the two cases of a scenario and between scenarios. The film cuts a
+    /// stage at its end marker plus 0.12 s of trail (trim_stages.py, TRAIL) and starts the next one
+    /// at its caption, so the pause is {@link #END_TAIL_TICKS} after the last change, the trail,
+    /// and the ticks the next stage takes to its first action.
+    private static final int GAP_TICKS = SharedConstants.TICKS_PER_SECOND / 2;
+
+    /// Ticks the last change of a case stays on screen before its end marker. R2 needs at least
+    /// {@link ClientGameTestStages#STAGE_TAIL_TICKS}.
+    private static final int END_TAIL_TICKS = 6;
+
+    /// The damage per second the captions show is the damage of the last second.
+    private static final int DPS_WINDOW_TICKS = SharedConstants.TICKS_PER_SECOND;
+
+    /// How long an overview of a pair stays up: the pacing rule's reading time for its four lines
+    /// (0.5 s and 0.5 s a line, {@code StepPacing.holdTicks}).
+    private static final int OVERVIEW_TICKS = 50;
 
     /// Ticks the client holds a spear before its own stab gate is read. The accelerated delay is
     /// 2.3 ticks, so the gate accepts the stab well inside this. The vanilla 23-tick delay would
@@ -508,35 +534,45 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int MACE_DENSITY_LEVEL = 5;
 
     /// Wind Burst I ({@code knockbackMultiplier = 1.2F}, {@code Enchantments.java:1220} in 26.3)
-    /// produced a 29-tick smash gap in take r12b, shorter than the mace's 33.3-tick vanilla
-    /// cooldown ({@code MaceItem.java:42}), so vanilla's follow-up smash loses the 1.5x critical
-    /// hit ({@code Player.java:951, 961}) while {@code faster_effect_ticking} keeps it.
+    /// launches the player after a smash. Under a low ceiling the launch ends in a bump and the
+    /// next smash comes a few ticks later, far inside the mace's 33.3-tick vanilla cooldown
+    /// ({@code MaceItem.java:42}), so vanilla's follow-up smashes are weak and have no critical
+    /// hit ({@code Player.java:951, 961}) while {@code faster_effect_ticking} keeps the bar full.
     private static final int MACE_WIND_BURST_LEVEL = 1;
 
     /// Unenchanted mace deals 1.56 against full diamond armour (20 armour, 8 toughness, {@code
     /// CombatRules.java:16-32}); Breach IV deals 5.16.
     private static final float MACE_BREACH_MIN_FIRST_HIT = 4.0F;
 
-    private static final double MACE_SMASH_STAND_Z = 3.3;
-    private static final double MACE_SMASH_DROP_HEIGHT = 6.0;
+    /// The roofed bay of the Density V and Wind Burst scene, east of the knockback lane: the
+    /// player smashes from under a ceiling, so Wind Burst's launch ends against it and the next
+    /// smash starts from the lowest fall the enchantment allows.
+    private static final int ROOF_BAY_X = 44;
 
-    /// Wind Burst I's bounce lasts about 30 ticks from a smash back to the same height, which fills
-    /// 91% of the mace's 33.3-tick vanilla bar, over the 90% a critical hit needs ({@code
-    /// Player.java:951,961} in the 26.3 sources), so smashes at equal heights crit in both halves.
-    /// Smash 1 lands low and smash 2 as soon as the target is in reach on the way down, which
-    /// shortens the gap below 30 ticks so the vanilla half's smash 2 misses the critical hit.
-    private static final double MACE_SMASH_FIRST_TRIGGER_HEIGHT = 1.9;
+    private static final Vec3 ROOF_TARGET = new Vec3(ROOF_BAY_X + 0.5, ARENA_Y, 4.5);
 
-    private static final int MACE_SMASH_COUNT = 2;
+    /// A block and a bit from the dummy, close enough that every point of the short fall is in
+    /// reach.
+    private static final Vec3 ROOF_STAND = new Vec3(ROOF_BAY_X + 0.5, ARENA_Y, 3.3);
+
+    /// Blocks from the floor to the underside of the ceiling.
+    private static final int ROOF_HEIGHT = 5;
+
+    /// How near the ceiling the player's head must come in a cycle to count as a bump.
+    private static final double ROOF_BUMP_MARGIN = 0.3;
+
+    /// The shortest fall that makes a smash attack ({@code MaceItem.java:30}).
+    private static final float MIN_SMASH_FALL = MaceItem.SMASH_ATTACK_FALL_THRESHOLD;
+
+    private static final int MACE_SMASH_COUNT = 4;
     private static final int MACE_SMASH_WAIT_TICKS = 60;
-    private static final int MACE_SMASH_TAIL_TICKS = 10;
     private static final int MACE_COOLDOWN_FILL_TIMEOUT_TICKS = 45;
 
-    /// An unenchanted 6-block critical smash deals at most (1 + 5 + 12 + 2 * (6 - 3)) * 1.5 = 36:
-    /// {@code Player.java:209, 960-963}, {@code MaceItem.java:41, 101-102} in 26.3.
-    private static final float MACE_SMASH_MIN_FIRST_DAMAGE = 40.0F;
+    /// The first smash of a half falls 1.5 blocks at least and deals at least 1 + 5 + 4 * 1.5 +
+    /// 2.5 * 1.5 = 15.75 before any critical hit: {@code MaceItem.java:92-105}, {@code
+    /// Enchantments.java:1180} in 26.3.
+    private static final float MACE_SMASH_MIN_FIRST_DAMAGE = 15.0F;
 
-    private static final double MACE_WIND_BURST_MIN_APEX = ARENA_Y + 6.0;
     private static final float MACE_SMASH_MIN_MOD_GAIN = 10.0F;
 
     private static final int TRIDENT_IMPALING_LEVEL = 5;
@@ -544,7 +580,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int TRIDENT_CHANNELING_LEVEL = 1;
     private static final int TRIDENT_RIPTIDE_LEVEL = 3;
     private static final float TRIDENT_TARGET_YAW = 180.0F;
-    private static final int SHOWCASE_TRAIL_TICKS = 4;
 
     /// Impaling V adds 12.5 damage to the trident's 8.0 base against aquatic mobs ({@code
     /// Enchantments.java:970}, {@code ThrownTrident.java:122-126}).
@@ -616,9 +651,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final double STAND_DRIFT_BLOCKS = 0.25;
 
-    /// How long the last stage holds the final numbers on screen: one second.
-    private static final int FINAL_HOLD_TICKS = SharedConstants.TICKS_PER_SECOND;
-
     /// A filmed half lasts about two seconds.
     private static final int HALF_TICKS = 40;
 
@@ -629,9 +661,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// A stage whose caption is a running number, such as how far a target has been pushed.
     private static final StageOptions LIVE_STAGE = StageOptions.DEFAULT.withLiveCaption();
-
-    /// Ticks the last caption of a stage stays on screen before its end marker (R2).
-    private static final int MIN_LAST_CAPTION_TICKS = ClientGameTestStages.STAGE_TAIL_TICKS;
 
     /// Where an off-stage dummy waits: far outside the recording player's view distance, so a dummy
     /// placed in a scene is a new entity on the client, its body built facing the rotation sent
@@ -1042,7 +1071,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 null);
                         recordTrident(context, server, playerId);
                         requireSpearGate(context, server, playerId);
-                        recordEffectScene(context, server, playerId, effectsScene(), 0);
+                        recordEffectScene(context, server, playerId, effectsScene());
                         // Aimed at the target's eyes, the throw's lift of 20 degrees above the
                         // view (ThrowablePotionItem.java:26) brings the potion down on its body.
                         recordLoadedHotbar(
@@ -1062,8 +1091,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                 Items.SPLASH_POTION, Potions.HARMING),
                                 false,
                                 null);
-                        recordEffectScene(
-                                context, server, playerId, hungerEffectsScene(), FINAL_HOLD_TICKS);
+                        recordEffectScene(context, server, playerId, hungerEffectsScene());
                         ClientGameTestPlayerActions.requireVanillaInteractionRanges(context);
                         ClientGameTestCommands.clearChat(context);
                         context.waitTicks(4);
@@ -1104,7 +1132,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         HUNGER_STAND,
                         RANGE_STAND,
                         RIPTIDE_STAND,
-                        KNOCK_STAND);
+                        KNOCK_STAND,
+                        ROOF_STAND);
         for (Vec3 viewpoint : viewpoints) {
             server.runOnServer(
                     current ->
@@ -1170,8 +1199,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         }
                     }
                 });
+        ServerTickEvents.END_SERVER_TICK.register(
+                server -> {
+                    for (TargetStats stats : LIVE_STATS.values()) {
+                        if (server.overworld().getEntity(stats.targetId) instanceof LivingEntity target) {
+                            stats.tick(target.getHealth());
+                        }
+                    }
+                });
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
                 (entity, source, amount) -> {
+                    TargetStats stats = LIVE_STATS.get(entity.getId());
+                    if (stats != null) {
+                        stats.offer();
+                    }
                     HitLog log = hitLog;
                     if (log == null) {
                         return true;
@@ -2397,6 +2438,29 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
         }
 
+        // The roofed bay of the Density V and Wind Burst scene: a floor, a backdrop behind the
+        // dummy and a ceiling over the player and the dummy.
+        for (int x = ROOF_BAY_X - 4; x <= ROOF_BAY_X + 4; x++) {
+            for (int z = -2; z <= 8; z++) {
+                setBlock(level, x, ARENA_Y - 1, z, (z & 1) == 0 ? Blocks.STONE : Blocks.DEEPSLATE);
+            }
+            for (int y = ARENA_Y; y < ARENA_Y + ROOF_HEIGHT; y++) {
+                setBlock(level, x, y, 6, Blocks.STONE_BRICKS);
+            }
+        }
+        for (int x = ROOF_BAY_X - 4; x <= ROOF_BAY_X + 4; x++) {
+            for (int z = 0; z <= 6; z++) {
+                // Skylight does not reach under the ceiling, so glowstone lights the bay.
+                boolean lamp = (x - ROOF_BAY_X) % 2 == 0 && (z == 1 || z == 3 || z == 5);
+                setBlock(
+                        level,
+                        x,
+                        ARENA_Y + ROOF_HEIGHT,
+                        z,
+                        lamp ? Blocks.GLOWSTONE : Blocks.STONE_BRICKS);
+            }
+        }
+
         // The 2x4 effects grid: uniform 3x3 cell footprints on 4x4 block centres.
         plainCell(level, effectGridBlockX(0), effectGridBlockZ(0));
         lavaCell(level, effectGridBlockX(1), effectGridBlockZ(0));
@@ -2463,9 +2527,20 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             StageOptions options,
             String title,
             String subtitle) {
+        openStage(context, id, options, title, subtitle, "");
+    }
+
+    /// {@link #openStage} with the third line of numbers.
+    private static void openStage(
+            ClientGameTestContext context,
+            String id,
+            StageOptions options,
+            String title,
+            String subtitle,
+            String detail) {
         ClientGameTestCommands.clearChat(context);
         ClientGameTestStages.markStage(id, options);
-        ClientGameTestRecorder.showStep(context, id, title, subtitle);
+        ClientGameTestRecorder.showStep(context, id, title, subtitle, detail);
         requireNoEntityFillsTheFrame(id);
     }
 
@@ -2478,18 +2553,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             StageOptions options,
             String cameraReason,
             String title,
-            String subtitle) {
+            String subtitle,
+            String detail) {
         ClientGameTestCommands.clearChat(context);
         ClientGameTestStages.markStage(id, options);
         ClientGameTestStages.allowSetting(context, "cameraType", cameraReason);
         context.runOnClient(client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
-        ClientGameTestRecorder.showStep(context, id, title, subtitle);
+        ClientGameTestRecorder.showStep(context, id, title, subtitle, detail);
         requireNoEntityFillsTheFrame(id);
     }
 
     private static void closeThirdPersonStage(ClientGameTestContext context, String id) {
         try {
-            closeStage(context, id, SHOWCASE_TRAIL_TICKS);
+            closeStage(context, id);
         } finally {
             context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
         }
@@ -2609,8 +2685,12 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
-    private static void closeStage(ClientGameTestContext context, String id, int holdTicks) {
-        ClientGameTestStages.endStage(context, id, holdTicks);
+    /// Ends a filmed stage with no reading hold: the owner wants half a second between cases, so
+    /// the pause is the film's own timing ({@link #GAP_TICKS}) and the recorder's reading-time
+    /// rule is not applied. The scene stays as it is for the ticks the cut keeps after the marker.
+    private static void closeStage(ClientGameTestContext context, String id) {
+        ClientGameTestStages.endStage(id);
+        context.waitTicks(ClientGameTestStages.STAGE_TAIL_TICKS);
         // Frames after the last caption push still belong to this stage; read the sticky violation
         // here so a cooldown frame is not named after the next stage, and so the tail is judged.
         requireNoEntityFillsTheFrame(id);
@@ -2672,9 +2752,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 "Four rules, every hit and every effect");
         // The marker pair brackets the hold, so the title card is on screen for it.
         context.waitTicks(TITLE_CARD_TICKS);
-        closeStage(context, "showcase.ready", 0);
+        closeStage(context, "showcase.ready");
         meleeHalf(context, server, playerId, targetId, false);
         meleeHalf(context, server, playerId, targetId, true);
+        showOverview(context, "showcase.melee", "Sword", INVINCIBILITY_AND_COOLDOWN);
         parkTargetAndWait(context, server, targetId);
         recordKnockback(
                 context,
@@ -2797,6 +2878,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + breachOnDamage
                             + " on");
         }
+        showOverview(context, "showcase.mace-breach", "Mace Breach IV", EFFECT_SPEED);
+        parkTargetAndWait(context, server, targetId);
         ItemStack smashTemplate =
                 server.computeOnServer(
                         current -> {
@@ -2821,8 +2904,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             current.overworld()
                                     .getGameRules()
                                     .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
+                            placeTarget(current, "MeleeDummy", ROOF_TARGET, WEAPON_TARGET_HEALTH);
                             return player.getMainHandItem().copy();
                         });
+        enterScene(context, server, playerId, ROOF_STAND, neck(server, targetId));
         context.waitFor(
                 client ->
                         client.level.getEntity(targetId) instanceof LivingEntity bare
@@ -2836,13 +2921,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 maceSmashHalf(context, server, playerId, targetId, usedSmashTemplate, true);
         if (smashOn[1] < smashOff[1] + MACE_SMASH_MIN_MOD_GAIN) {
             throw new AssertionError(
-                    "Expected the Wind Burst follow-up smash to deal at least "
+                    "Expected the second smash to deal at least "
                             + MACE_SMASH_MIN_MOD_GAIN
-                            + " more damage with faster_effect_ticking on (full 1.5x crit): off="
+                            + " more damage with faster_effect_ticking on (the bar is full):"
+                            + " off="
                             + smashOff[1]
                             + ", on="
                             + smashOn[1]);
         }
+        showOverview(
+                context, "showcase.mace-smash", "Mace Density V + Wind Burst I", EFFECT_SPEED);
         server.runOnServer(
                 current -> {
                     setDamageRules(current, false, false);
@@ -2896,6 +2984,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 INPUT_WAIT_TICKS);
         thornsHalf(context, server, playerId, targetId, false);
         thornsHalf(context, server, playerId, targetId, true);
+        showOverview(context, "showcase.thorns", "Thorns III", INVINCIBILITY);
         server.runOnServer(
                 current -> {
                     player(current, targetId).setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
@@ -2927,7 +3016,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 stage,
                 HALF_STAGE,
                 caption.counter("you " + health(full) + ", dummy " + health(WEAPON_TARGET_HEALTH)),
-                caption.words());
+                caption.words(),
+                idleMetrics(WEAPON_TARGET_HEALTH));
         ClientGameTestStages.pressCadence(
                 context, options -> options.keyAttack, SAME_KEY_GAP_TICKS);
         openHitLog(
@@ -3025,6 +3115,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         requireFramingRejectsMissingEntity(context);
         int off = skeletonHalf(context, server, playerId, targetId, false);
         int on = skeletonHalf(context, server, playerId, targetId, true);
+        showOverview(context, "showcase.skeleton", "Skeleton", EFFECT_SPEED);
         server.runOnServer(
                 current -> {
                     setEffectRules(current, false);
@@ -3152,6 +3243,32 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
     }
 
+    /// Pushes the skeleton half's caption: the arrows shot, and the dummy's health and numbers.
+    private static void showSkeletonCaption(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            String stage,
+            Caption caption,
+            int targetId) {
+        SkeletonReading reading =
+                server.computeOnServer(
+                        current ->
+                                new SkeletonReading(
+                                        hitLog.inputTicks.size(),
+                                        living(current, targetId).getHealth(),
+                                        metricsLine(weaponStats.result())));
+        ClientGameTestRecorder.showStep(
+                context,
+                stage,
+                caption.counter(
+                        "arrows " + reading.arrows() + ", health " + health(reading.health())),
+                caption.words(),
+                reading.metrics());
+        LAST_CAPTION_HEALTH = reading.health();
+    }
+
+    private record SkeletonReading(int arrows, float health, String metrics) {}
+
     /// One half of the skeleton volley, with the arrows the skeleton has shot and the dummy's
     /// health in the caption on every tick. The skeleton's AI starts with the half. The half fails
     /// if a counted arrow was shot at anything but the dummy, if the recording player was hurt, or
@@ -3176,7 +3293,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 stage,
                 SKELETON_STAGE,
                 caption.counter("arrows 0, health " + health(WEAPON_TARGET_HEALTH)),
-                caption.words());
+                caption.words(),
+                idleMetrics(WEAPON_TARGET_HEALTH));
         openHitLog(
                 server,
                 stage,
@@ -3190,29 +3308,41 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     skeleton.setNoAi(false);
                     skeleton.setTarget(living(current, targetId));
                 });
-        float[] reading = new float[2];
-        FailableFunction<MinecraftServer, float[], RuntimeException> read =
-                current -> {
-                    reading[0] = hitLog.inputTicks.size();
-                    reading[1] = living(current, targetId).getHealth();
-                    return reading;
-                };
+        // The caption is pushed on every tick until the arrows have landed. The round 12 take
+        // stopped after SKELETON_HALF_TICKS while the skeleton went on shooting through the hold
+        // and the cut's trail, so the arrow count and the dummy's health froze on screen.
         for (int tick = 0; tick < SKELETON_HALF_TICKS; tick++) {
             context.waitTick();
-            server.computeOnServer(read);
-            context.runOnClient(
-                    _ ->
-                            ClientGameTestRecordingHud.showStep(
-                                    stage,
-                                    caption.counter(
-                                            "arrows "
-                                                    + (int) reading[0]
-                                                    + ", health "
-                                                    + health(reading[1])),
-                                    caption.words()));
+            showSkeletonCaption(context, server, stage, caption, targetId);
         }
-        context.waitTicks(MIN_LAST_CAPTION_TICKS);
+        // Ceasefire: the skeleton stops drawing, and the caption follows the arrows still in the
+        // air until the last one has landed, so the number on screen is the final one.
+        server.runOnServer(current -> ((Skeleton) entity(current, skeletonId)).setNoAi(true));
+        for (int waited = 0; ; waited++) {
+            context.waitTick();
+            showSkeletonCaption(context, server, stage, caption, targetId);
+            boolean inFlight =
+                    server.computeOnServer(
+                            current ->
+                                    !current.overworld()
+                                            .getEntities(
+                                                    EntityTypes.ARROW,
+                                                    arrow ->
+                                                            arrow.getOwner() != null
+                                                                    && arrow.getOwner().getId()
+                                                                            == skeletonId)
+                                            .isEmpty());
+            if (!inFlight) {
+                break;
+            }
+            if (waited >= INPUT_WAIT_TICKS) {
+                throw new AssertionError(
+                        "Expected the arrows of " + stage + " to land within " + INPUT_WAIT_TICKS + " ticks");
+            }
+        }
+        context.waitTicks(END_TAIL_TICKS);
         HitLog log = closeHitLog(server);
+        requireLastCaptionShown(stage, log);
         boolean burning = server.computeOnServer(current -> entity(current, skeletonId).isOnFire());
         if (burning) {
             throw new AssertionError("Expected the skeleton of " + stage + " not to burn");
@@ -3245,7 +3375,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", it is at "
                             + standing);
         }
-        closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+        closeStage(context, stage);
         requireSkeletonInFrame(stage);
         server.runOnServer(current -> entity(current, skeletonId).discard());
         System.out.println(
@@ -3256,6 +3386,51 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         + " landed="
                         + log.landed());
         return log.inputTicks.size();
+    }
+
+    /// What the diamond armour did to the last hit that took health: the amount the hit offered,
+    /// what got through, and the share armour blocked, next to the share it blocks against a
+    /// weapon with no Breach. Breach IV takes 0.15 per level off the armour's effectiveness
+    /// ({@code Enchantments.java:1197}), which {@code CombatRules.java:19-30} applies to the share
+    /// of damage armour absorbs, so the readout is where the cut shows.
+    private static String armourReadout(TestDedicatedServerContext server, int targetId) {
+        return server.computeOnServer(
+                current -> {
+                    LivingEntity target = living(current, targetId);
+                    Hit landed = null;
+                    for (int index = hitLog.hits.size() - 1; index >= 0; index--) {
+                        Hit hit = hitLog.hits.get(index);
+                        float taken =
+                                index == hitLog.hits.size() - 1
+                                        ? hit.before - target.getHealth()
+                                        : hit.damage();
+                        if (taken > 0.0F) {
+                            landed = hit;
+                            break;
+                        }
+                    }
+                    if (landed == null) {
+                        return "no hit through yet";
+                    }
+                    float taken =
+                            landed == hitLog.hits.getLast()
+                                    ? landed.before - target.getHealth()
+                                    : landed.damage();
+                    float plain =
+                            CombatRules.getDamageAfterAbsorb(
+                                    target,
+                                    landed.amount,
+                                    current.damageSources().generic(),
+                                    target.getArmorValue(),
+                                    (float) target.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+                    return String.format(
+                            Locale.ROOT,
+                            "last hit %s of %s, armour blocked %d%% (%d%% with no Breach)",
+                            health(taken),
+                            health(landed.amount),
+                            Math.round(100.0F * (1.0F - taken / landed.amount)),
+                            Math.round(100.0F * (1.0F - plain / landed.amount)));
+                });
     }
 
     /// Eight Breach IV mace swings against a diamond-armoured dummy, one every {@link
@@ -3283,7 +3458,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 stage,
                 HALF_STAGE,
                 caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                caption.words());
+                caption.words(),
+                idleMetrics(WEAPON_TARGET_HEALTH));
         ClientGameTestStages.pressCadence(
                 context, options -> options.keyAttack, SAME_KEY_GAP_TICKS);
         openHitLog(
@@ -3329,7 +3505,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + " delay="
                                 + delay);
             }
-            showHealth(context, server, targetId, stage, caption, "swing " + swing);
+            showHealth(
+                    context,
+                    server,
+                    targetId,
+                    stage,
+                    caption,
+                    "swing " + swing + ", " + armourReadout(server, targetId));
         }
         HitLog log = closeHitLog(server);
         if (!rulesOn && delay <= SAME_KEY_GAP_TICKS) {
@@ -3373,8 +3555,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", dealt "
                             + firstHitDamage);
         }
-        context.waitTicks(MIN_LAST_CAPTION_TICKS);
-        closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+        context.waitTicks(END_TAIL_TICKS);
+        closeStage(context, stage);
         assertCadence(log, MACE_SWINGS);
         if (rulesOn) {
             assertEveryHitLands(log);
@@ -3384,15 +3566,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         return WEAPON_TARGET_HEALTH - log.finalHealth();
     }
 
-    /// Two smashes with Density V and Wind Burst I in third-person back view. Smash 1 drops from
-    /// {@link #MACE_SMASH_DROP_HEIGHT} blocks at full charge in both halves, adding Density V's 2.5
-    /// damage per fallen block ({@code Enchantments.java:1180}, {@code MaceItem.java:108}), and
-    /// Wind Burst I launches the player vertically ({@code Enchantments.java:1220}, {@code
-    /// ServerExplosion.java:186-200}), producing a 29-tick smash gap in take r12b. This is shorter
-    /// than the mace's 33.3-tick vanilla delay ({@code MaceItem.java:42}), so vanilla's Smash 2
-    /// misses the 1.5x critical hit ({@code Player.java:951, 960-964}), while {@code
-    /// faster_effect_ticking} refills the bar in 3.3 ticks and crits on base plus smash plus
-    /// Density V. Returns {@code [smash1, smash2]} damages.
+    /// Four smashes with Density V and Wind Burst I from the first-person view, in a bay with a
+    /// ceiling {@link #ROOF_HEIGHT} blocks up. The player starts against the ceiling and falls;
+    /// the attack key goes down on the first tick the fall is long enough for a smash attack
+    /// ({@code MaceItem.java:30, 66-71}), so every smash starts from the shortest fall the
+    /// enchantment allows. Wind Burst launches the player ({@code Enchantments.java:1220}), the
+    /// ceiling stops the launch, and the next fall starts at once. The inputs are the same in both
+    /// halves. The mace's vanilla cooldown is 33.3 ticks ({@code MaceItem.java:42}), so with the
+    /// rules off every smash after the first lands on a part-filled bar and deals little, and
+    /// with {@code faster_effect_ticking} on the bar is full for every smash. The hotbar shows the
+    /// bar. Returns the damage of each smash.
     private static float[] maceSmashHalf(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
@@ -3406,14 +3589,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "Mace Density V + Wind Burst I",
                         EFFECT_SPEED,
                         rulesOn,
-                        "Vanilla behaviour (bounce is faster than cooldown, smash 2 misses crit)",
-                        "Fast cooldown refills mid-bounce, every Density smash crits");
+                        "Vanilla behaviour (every smash after the first lands on a part-filled bar)",
+                        "The bar is full again before the next smash, so every smash lands in full");
         Vec3 neckPos = neck(server, targetId);
-        // Wait off-camera until Smash 1 has a full attack bar in both halves, then teleport to the
-        // drop height so both halves fall from the same altitude.
+        double ceilingFeet = ARENA_Y + ROOF_HEIGHT - EntityTypes.PLAYER.getHeight();
+        // Wait off-camera until smash 1 has a full attack bar in both halves, then put the player
+        // against the ceiling so both halves start from the same place.
         server.runOnServer(
                 current -> {
-                    setDamageRules(current, rulesOn, false);
+                    setDamageRules(current, true, false);
                     current.overworld()
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, rulesOn, current);
@@ -3423,9 +3607,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     player.setDeltaMovement(Vec3.ZERO);
                     player.teleportTo(
                             current.overworld(),
-                            MELEE_STAND.x,
+                            ROOF_STAND.x,
                             ARENA_Y,
-                            MACE_SMASH_STAND_Z,
+                            ROOF_STAND.z,
                             Set.of(),
                             0.0F,
                             0.0F,
@@ -3461,9 +3645,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     player.resetFallDistance();
                     player.teleportTo(
                             current.overworld(),
-                            MELEE_STAND.x,
-                            ARENA_Y + MACE_SMASH_DROP_HEIGHT,
-                            MACE_SMASH_STAND_Z,
+                            ROOF_STAND.x,
+                            ceilingFeet,
+                            ROOF_STAND.z,
                             Set.of(),
                             0.0F,
                             0.0F,
@@ -3472,65 +3656,56 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 });
         context.waitTick();
         aimClientAt(context, neckPos);
-        openThirdPersonStage(
+        openStage(
                 context,
                 stage,
                 LIVE_STAGE,
-                "Third-person view shows the Wind Burst launch and smash chain",
                 caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                caption.words());
+                caption.words(),
+                idleMetrics(WEAPON_TARGET_HEALTH));
         openHitLog(server, stage, playerId, targetId, _ -> {});
         float[] damages = new float[MACE_SMASH_COUNT];
-        double bounceApex = ARENA_Y;
+        int[] smashTicks = new int[MACE_SMASH_COUNT];
+        double[] cycleApex = new double[MACE_SMASH_COUNT];
+        float[] bars = new float[MACE_SMASH_COUNT];
         for (int smash = 1; smash <= MACE_SMASH_COUNT; smash++) {
-            double phaseApex = smash == 1 ? ARENA_Y + MACE_SMASH_DROP_HEIGHT : ARENA_Y;
+            int index = smash - 1;
+            cycleApex[index] = ceilingFeet;
             boolean landed = false;
             int priorHits = server.computeOnServer(_ -> hitLog.hits.size());
             for (int tick = 0; tick < MACE_SMASH_WAIT_TICKS; tick++) {
                 aimClientAt(context, neckPos);
                 context.waitTick();
-                SmashState state =
+                double[] state =
                         context.computeOnClient(
                                 client -> {
                                     LocalPlayer local = client.player;
                                     boolean onTarget =
                                             client.hitResult instanceof EntityHitResult hit
                                                     && hit.getEntity().getId() == targetId;
-                                    return new SmashState(
-                                            local.getY(), local.getDeltaMovement().y, onTarget);
+                                    return new double[] {
+                                        local.getY(),
+                                        local.getDeltaMovement().y,
+                                        onTarget ? 1.0 : 0.0,
+                                        local.getAttackStrengthScale(0.0F)
+                                    };
                                 });
-                double y = state.y();
-                double vy = state.velocityY();
-                boolean onTarget = state.onTarget();
-                if (y > phaseApex) {
-                    phaseApex = y;
-                }
-                if (smash == 2 && y > bounceApex) {
-                    bounceApex = y;
-                }
+                cycleApex[index] = Math.max(cycleApex[index], state[0]);
                 double fallDistance =
                         server.computeOnServer(current -> player(current, playerId).fallDistance);
-                boolean bounced = smash == 1 || phaseApex >= MACE_WIND_BURST_MIN_APEX;
-                if (bounced
-                        && vy < 0.0
-                        && (smash > 1 || y <= ARENA_Y + MACE_SMASH_FIRST_TRIGGER_HEIGHT)
-                        && fallDistance > MaceItem.SMASH_ATTACK_FALL_THRESHOLD
-                        && onTarget) {
-                    float serverCharge =
-                            server.computeOnServer(
-                                    current ->
-                                            player(current, playerId).getAttackStrengthScale(0.5F));
+                if (state[1] < 0.0 && fallDistance > MIN_SMASH_FALL && state[2] > 0.0) {
+                    bars[index] = (float) state[3];
                     System.out.println(
                             "AD_MACE_SMASH_INPUT "
                                     + stage
                                     + " smash="
                                     + smash
                                     + " y="
-                                    + blocks(y)
+                                    + blocks(state[0])
                                     + " fallDistance="
                                     + blocks(fallDistance)
-                                    + " serverCharge="
-                                    + serverCharge);
+                                    + " bar="
+                                    + blocks(state[3]));
                     ClientGameTestPlayerActions.attackEntity(context, targetId);
                     for (int wait = 0; wait < INPUT_WAIT_TICKS; wait++) {
                         context.waitTick();
@@ -3547,21 +3722,32 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                         + ": "
                                         + server.computeOnServer(_ -> hitLog.describe()));
                     }
-                    int hitIndex = smash - 1;
-                    damages[hitIndex] =
+                    smashTicks[index] =
+                            server.computeOnServer(_ -> hitLog.hits.get(priorHits).tick);
+                    damages[index] =
                             server.computeOnServer(
-                                    current -> {
-                                        Hit hit = hitLog.hits.get(priorHits);
-                                        float nowHealth = living(current, targetId).getHealth();
-                                        return hit.before - nowHealth;
-                                    });
+                                    current ->
+                                            hitLog.hits.get(priorHits).before
+                                                    - living(current, targetId).getHealth());
+                    String interval =
+                            smash == 1
+                                    ? ""
+                                    : ", " + (smashTicks[index] - smashTicks[index - 1]) + " ticks after smash " + (smash - 1);
                     showHealth(
                             context,
                             server,
                             targetId,
                             stage,
                             caption,
-                            "smash " + smash + " (-" + health(damages[hitIndex]) + ")");
+                            "smash "
+                                    + smash
+                                    + " (-"
+                                    + health(damages[index])
+                                    + ", bar "
+                                    + Math.round(100.0F * bars[index])
+                                    + "%"
+                                    + interval
+                                    + ")");
                     landed = true;
                     break;
                 }
@@ -3572,12 +3758,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + smash
                                 + " to land in "
                                 + stage
-                                + " (phaseApex="
-                                + phaseApex
+                                + " (apex "
+                                + cycleApex[index]
                                 + ")");
             }
         }
-        for (int tick = 0; tick < MACE_SMASH_TAIL_TICKS; tick++) {
+        // The last smash's launch ends against the ceiling too, so the film shows it.
+        for (int tick = 0; tick < END_TAIL_TICKS; tick++) {
             aimClientAt(context, neckPos);
             context.waitTick();
         }
@@ -3585,13 +3772,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         System.out.println(
                 "AD_MACE_SMASH "
                         + stage
-                        + " smash1="
-                        + health(damages[0])
-                        + " smash2="
-                        + health(damages[1])
-                        + " bounceApex="
-                        + blocks(bounceApex));
-        closeThirdPersonStage(context, stage);
+                        + " damages="
+                        + java.util.Arrays.toString(damages)
+                        + " ticks="
+                        + java.util.Arrays.toString(smashTicks)
+                        + " bars="
+                        + java.util.Arrays.toString(bars)
+                        + " apexes="
+                        + java.util.Arrays.toString(cycleApex));
+        requireLastCaptionShown(stage, log);
+        closeStage(context, stage);
         if (log.hits.size() < MACE_SMASH_COUNT) {
             throw new AssertionError(
                     "Expected "
@@ -3610,19 +3800,36 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + ", dealt "
                             + damages[0]);
         }
-        if (bounceApex < MACE_WIND_BURST_MIN_APEX) {
-            throw new AssertionError(
-                    "Expected Wind Burst I in "
-                            + stage
-                            + " to launch the player to at least y="
-                            + MACE_WIND_BURST_MIN_APEX
-                            + ", apex was "
-                            + bounceApex);
+        double vanillaDelay =
+                context.computeOnClient(
+                        client -> (double) client.player.getCurrentItemAttackStrengthDelay());
+        for (int index = 1; index < MACE_SMASH_COUNT; index++) {
+            int interval = smashTicks[index] - smashTicks[index - 1];
+            if (cycleApex[index] < ceilingFeet - ROOF_BUMP_MARGIN) {
+                throw new AssertionError(
+                        "Expected the player to bump the ceiling before smash "
+                                + (index + 1)
+                                + " of "
+                                + stage
+                                + ", the head came to feet y "
+                                + cycleApex[index]
+                                + " of "
+                                + ceilingFeet);
+            }
+            if (!rulesOn && interval >= 33) {
+                throw new AssertionError(
+                        "Expected smash "
+                                + (index + 1)
+                                + " of "
+                                + stage
+                                + " to follow within the vanilla 33.3-tick cooldown, it took "
+                                + interval
+                                + " ticks");
+            }
         }
+        System.out.println("AD_MACE_DELAY " + stage + " delay=" + vanillaDelay);
         return damages;
     }
-
-    private record SmashState(double y, double velocityY, boolean onTarget) {}
 
     /// Eight sword hits, one every five ticks, with the real attack key on a target pinned in
     /// place, so the player never walks or turns between hits.
@@ -3645,7 +3852,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 stage,
                 HALF_STAGE,
                 caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                caption.words());
+                caption.words(),
+                idleMetrics(WEAPON_TARGET_HEALTH));
         ClientGameTestStages.pressCadence(
                 context, options -> options.keyAttack, SAME_KEY_GAP_TICKS);
         openHitLog(
@@ -3749,7 +3957,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     stage,
                     HALF_STAGE,
                     caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                    caption.words());
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             ClientGameTestStages.pressCadence(
                     context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
             openHitLog(
@@ -3767,6 +3976,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
             finishHalf(context, server, stage, caption, "shot " + BOW_SHOTS, BOW_SHOTS, rulesOn);
         }
+        showOverview(context, "showcase.bow", "Bow", INVINCIBILITY);
         parkTargetAndWait(context, server, targetId);
         recordKnockback(
                 context,
@@ -3832,7 +4042,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     stage,
                     HALF_STAGE,
                     caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                    caption.words());
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             ClientGameTestStages.pressCadence(
                     context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
             openHitLog(
@@ -3864,6 +4075,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + playerHealth[0]);
             }
         }
+        showOverview(context, "showcase." + name, subject, INVINCIBILITY);
         parkTargetAndWait(context, server, targetId);
         if (knock != null) {
             recordKnockback(context, server, playerId, knock);
@@ -3978,7 +4190,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     stage,
                     HALF_STAGE,
                     caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                    caption.words());
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             ClientGameTestStages.pressCadence(
                     context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
             openHitLog(
@@ -4019,6 +4232,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 }
             }
         }
+        showOverview(context, "showcase.trident-impaling", "Trident Impaling V", INVINCIBILITY);
         server.runOnServer(
                 current -> {
                     setDamageRules(current, false, false);
@@ -4097,7 +4311,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     stage,
                     HALF_STAGE,
                     caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                    caption.words());
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             openHitLog(
                     server,
                     stage,
@@ -4140,10 +4355,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
             showHealth(context, server, targetId, stage, caption, "throw " + LOYALTY_THROWS);
             HitLog log = closeHitLog(server);
-            context.waitTicks(
-                    Math.max(MIN_LAST_CAPTION_TICKS, HALF_TICKS - (log.closeTick - log.openTick)));
+            context.waitTicks(END_TAIL_TICKS);
             requireLastCaptionShown(stage, log);
-            closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+            closeStage(context, stage);
             if (log.inputTicks.size() != LOYALTY_THROWS) {
                 throw new AssertionError(
                         "Expected "
@@ -4180,6 +4394,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             .getEntities(EntityTypes.TRIDENT, _ -> true)
                             .forEach(Entity::discard);
                 });
+        showOverview(context, "showcase.trident-loyalty", "Trident Loyalty III", INVINCIBILITY);
         parkTargetAndWait(context, server, targetId);
         firstPersonProjectiles = false;
     }
@@ -4254,7 +4469,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         stage,
                         HALF_STAGE,
                         caption.counter("bolts 0, health " + health(CHANNELING_TARGET_HEALTH)),
-                        caption.words());
+                        caption.words(),
+                        idleMetrics(CHANNELING_TARGET_HEALTH));
                 ClientGameTestStages.pressCadence(
                         context, options -> options.keyUse, SAME_KEY_GAP_TICKS);
                 openHitLog(
@@ -4309,12 +4525,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 + bolts[half]
                                 + " damage="
                                 + health(damage[half]));
-                context.waitTicks(
-                        Math.max(
-                                MIN_LAST_CAPTION_TICKS,
-                                HALF_TICKS - (log.closeTick - log.openTick)));
+                context.waitTicks(END_TAIL_TICKS);
                 requireLastCaptionShown(stage, log);
-                closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+                closeStage(context, stage);
                 assertCadence(log, HOTBAR_SHOTS);
                 float[] playerHealth =
                         server.computeOnServer(
@@ -4330,6 +4543,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                     + playerHealth[0]);
                 }
             }
+            showOverview(
+                    context, "showcase.trident-channeling", "Trident Channeling", INVINCIBILITY);
             if (bolts[0] < 1 || bolts[1] < HOTBAR_SHOTS || bolts[1] <= bolts[0]) {
                 throw new AssertionError(
                         "Expected Channeling to summon lightning in both halves and all "
@@ -4418,7 +4633,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             INVINCIBILITY_AND_COOLDOWN,
                             rulesOn,
                             "Vanilla behaviour (10-tick charge, each spin hit lands in full)",
-                            "Riptide unchanged (10-tick charge, each spin hit lands in full)");
+                            "The charge is still 10 ticks, because only the player's own client can launch a Riptide");
             server.runOnServer(
                     current -> {
                         setDamageRules(current, rulesOn, rulesOn);
@@ -4463,7 +4678,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                     LIVE_STAGE,
                     "Third-person view shows the Riptide launch across the water pool",
                     caption.counter("health " + health(WEAPON_TARGET_HEALTH)),
-                    caption.words());
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             openHitLog(server, stage, playerId, targetId, _ -> {});
             double maxZ = RIPTIDE_STAND.z;
             // The next launch starts charging the moment the player is back in the water, the
@@ -4528,7 +4744,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             } finally {
                 context.getInput().releaseKey(options -> options.keyUse);
             }
-            context.waitTicks(MIN_LAST_CAPTION_TICKS);
+            context.waitTicks(END_TAIL_TICKS);
             HitLog log = closeHitLog(server);
             damage[half] = WEAPON_TARGET_HEALTH - log.finalHealth();
             System.out.println(
@@ -4576,6 +4792,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             .getGameRules()
                             .set(ModGameRules.FASTER_EFFECT_TICKING, false, current);
                 });
+        showOverview(
+                context,
+                "showcase.trident-riptide",
+                "Trident Riptide III",
+                INVINCIBILITY_AND_COOLDOWN);
         parkTargetAndWait(context, server, targetId);
         if (Math.abs(damage[1] - damage[0]) > HIT_DAMAGE_EPSILON) {
             throw new AssertionError(
@@ -4674,7 +4895,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             // The crosshair is picked once a frame, so it must see the target in place before an
             // attack key goes down.
             context.waitTicks(SCENE_SETTLE_TICKS);
-            openStage(context, stage, LIVE_STAGE, caption.counter(pushLine(0.0)), caption.words());
+            openStage(
+                    context,
+                    stage,
+                    LIVE_STAGE,
+                    caption.counter(pushLine(0.0)),
+                    caption.words(),
+                    idleMetrics(WEAPON_TARGET_HEALTH));
             ClientGameTestStages.pressCadence(context, knock.key(), SAME_KEY_GAP_TICKS);
             openHitLog(
                     server,
@@ -4722,18 +4949,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.waitTick();
                 pushed[half] = showPush(context, server, targetId, stage, caption, start);
             }
-            HitLog log =
-                    server.computeOnServer(
-                            current -> {
-                                HitLog closing = hitLog;
-                                hitLog = null;
-                                closing.close(
-                                        serverTick, living(current, closing.targetId).getHealth());
-                                return closing;
-                            });
-            System.out.println(log.describe());
+            HitLog log = closeHitLog(server);
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
-            closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+            closeStage(context, stage);
             assertCadence(log, knock.shots());
             if (rulesOn) {
                 assertEveryHitLands(log);
@@ -4753,6 +4971,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             + blocks(pushed[1])
                             + " blocks on");
         }
+        showOverview(
+                context,
+                "showcase.knock-" + knock.name(),
+                knock.subject() + " knockback",
+                knock.cooldownRuleToo() ? INVINCIBILITY_AND_COOLDOWN : INVINCIBILITY);
         parkTargetAndWait(context, server, DUMMIES.get(knock.dummy()));
     }
 
@@ -4770,7 +4993,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             return Math.hypot(at.x - start.x, at.z - start.z);
                         });
         ClientGameTestRecorder.showStep(
-                context, stage, caption.counter(pushLine(pushed)), caption.words());
+                context,
+                stage,
+                caption.counter(pushLine(pushed)),
+                caption.words(),
+                server.computeOnServer(current -> metricsLine(weaponStats.result())));
         requireNoEntityFillsTheFrame(stage);
         return pushed;
     }
@@ -4932,6 +5159,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.runOnServer(
                 current -> {
                     prepare.accept(current);
+                    LIVE_STATS.clear();
+                    weaponStats = startStats(current, targetId);
                     hitLog = new HitLog(stage, playerId, targetId, serverTick, thorns);
                 });
     }
@@ -4944,10 +5173,219 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             hitLog = null;
                             closing.close(
                                     serverTick, living(current, closing.targetId).getHealth());
+                            weaponStats.frozen = true;
+                            RESULTS.put(closing.stage, weaponStats.result());
                             return closing;
                         });
         System.out.println(log.describe());
         return log;
+    }
+
+    /// The opponents the server counts hits on, by entity id. Server thread only.
+    private static final Map<Integer, TargetStats> LIVE_STATS = new LinkedHashMap<>();
+
+    /// The counts of the case being filmed against one opponent. Server thread only.
+    private static TargetStats weaponStats;
+
+    /// What each closed case counted, by stage id.
+    private static final Map<String, Result> RESULTS = new ConcurrentHashMap<>();
+
+    /// What the server counted of one opponent in one filmed case: the hits offered to it ({@code
+    /// ServerLivingEntityEvents.ALLOW_DAMAGE} runs for every hit, also one vanilla's damage cooldown
+    /// then drops), the ticks on which an offer took health, its lowest health, and the damage and
+    /// healing of the last second and the most of either in any second.
+    private static final class TargetStats {
+        private final int targetId;
+        private final float[] damage = new float[DPS_WINDOW_TICKS];
+        private final float[] healing = new float[DPS_WINDOW_TICKS];
+        private int slot;
+        private int attempts;
+        private int through;
+        private int heals;
+        private float lowest;
+        private float last;
+        private float damageWindow;
+        private float healingWindow;
+        private float peakDamage;
+        private float peakHealing;
+        private boolean offered;
+        private boolean frozen;
+
+        private TargetStats(int targetId, float health) {
+            this.targetId = targetId;
+            this.lowest = health;
+            this.last = health;
+        }
+
+        private void offer() {
+            if (!frozen) {
+                attempts++;
+                offered = true;
+            }
+        }
+
+        private void tick(float health) {
+            if (frozen) {
+                return;
+            }
+            float lost = Math.max(0.0F, last - health);
+            float gained = Math.max(0.0F, health - last);
+            if (offered && lost > 0.0F) {
+                through++;
+            }
+            if (gained > 0.0F) {
+                heals++;
+            }
+            offered = false;
+            damageWindow += lost - damage[slot];
+            healingWindow += gained - healing[slot];
+            damage[slot] = lost;
+            healing[slot] = gained;
+            slot = (slot + 1) % DPS_WINDOW_TICKS;
+            peakDamage = Math.max(peakDamage, damageWindow);
+            peakHealing = Math.max(peakHealing, healingWindow);
+            lowest = Math.min(lowest, health);
+            last = health;
+        }
+
+        private Result result() {
+            return new Result(
+                    attempts,
+                    through,
+                    heals,
+                    lowest,
+                    Math.max(0.0F, damageWindow),
+                    peakDamage,
+                    Math.max(0.0F, healingWindow),
+                    peakHealing);
+        }
+    }
+
+    private record Result(
+            int attempts,
+            int through,
+            int heals,
+            float lowest,
+            float damagePerSecond,
+            float peakDamagePerSecond,
+            float healingPerSecond,
+            float peakHealingPerSecond) {}
+
+    private static TargetStats startStats(MinecraftServer server, int targetId) {
+        TargetStats stats = new TargetStats(targetId, living(server, targetId).getHealth());
+        LIVE_STATS.put(targetId, stats);
+        return stats;
+    }
+
+    /// The line of numbers under a case's caption.
+    private static String metricsLine(Result result) {
+        return result.through()
+                + " of "
+                + result.attempts()
+                + " hits through, lowest "
+                + health(result.lowest())
+                + ", "
+                + health(result.damagePerSecond())
+                + " damage/s (max "
+                + health(result.peakDamagePerSecond())
+                + ")";
+    }
+
+    private static String idleMetrics(float startHealth) {
+        return metricsLine(new Result(0, 0, 0, startHealth, 0.0F, 0.0F, 0.0F, 0.0F));
+    }
+
+    private static String throughOf(Result result) {
+        return result.through() + " / " + result.attempts();
+    }
+
+    private static String rateOf(Result result) {
+        return health(result.damagePerSecond()) + " / " + health(result.peakDamagePerSecond());
+    }
+
+    /// The overview of a pair of cases against one opponent: what each case counted, in a table at
+    /// the top left over the scene the pair was filmed in. {@code prefix} names the pair's two
+    /// stages ({@code prefix-off} and {@code prefix-on}).
+    private static void showOverview(
+            ClientGameTestContext context, String prefix, String subject, Rule rule) {
+        Result off = RESULTS.get(prefix + "-off");
+        Result on = RESULTS.get(prefix + "-on");
+        if (off == null || on == null) {
+            throw new AssertionError("Expected both cases of " + prefix + " to have counted hits");
+        }
+        ClientGameTestRecorder.showTable(
+                subject + ": " + rule.name(),
+                List.of("", rule.off(), rule.on()),
+                List.of(
+                        List.of("Hits through / attempted", throughOf(off), throughOf(on)),
+                        List.of(
+                                "Lowest health",
+                                health(off.lowest()),
+                                health(on.lowest())),
+                        List.of("Damage/s now / max", rateOf(off), rateOf(on))),
+                null,
+                true);
+        String stage = prefix + "-overview";
+        openStage(
+                context,
+                stage,
+                StageOptions.DEFAULT,
+                subject + ", both cases side by side",
+                "Same inputs with " + rule.name() + " " + rule.off() + " and " + rule.on());
+        ClientGameTestStages.hold(context, OVERVIEW_TICKS + END_TAIL_TICKS);
+        closeStage(context, stage);
+        ClientGameTestRecorder.clearTable();
+    }
+
+    /// The overview of a scene with several opponents: one row per opponent, both cases.
+    private static void showEffectsOverview(
+            ClientGameTestContext context,
+            EffectScene scene,
+            List<List<Result>> results,
+            Rule rule) {
+        List<List<String>> rows = new ArrayList<>();
+        for (int index = 0; index < scene.names().size(); index++) {
+            String name = scene.names().get(index);
+            boolean heals = scene.healers().containsKey(name);
+            Result off = results.get(0).get(index);
+            Result on = results.get(1).get(index);
+            rows.add(
+                    List.of(
+                            name,
+                            heals ? off.heals() + " heals" : throughOf(off),
+                            heals ? on.heals() + " heals" : throughOf(on),
+                            heals ? "-" : Math.round(off.lowest()) + "",
+                            heals ? "-" : Math.round(on.lowest()) + "",
+                            heals
+                                    ? "+" + health(off.healingPerSecond()) + " / " + health(off.peakHealingPerSecond())
+                                    : rateOf(off),
+                            heals
+                                    ? "+" + health(on.healingPerSecond()) + " / " + health(on.peakHealingPerSecond())
+                                    : rateOf(on)));
+        }
+        ClientGameTestRecorder.showTable(
+                scene.subject() == null ? "Damage effects" : scene.subject(),
+                List.of(
+                        "",
+                        "Hits " + rule.off(),
+                        "Hits " + rule.on(),
+                        "Lowest " + rule.off(),
+                        "Lowest " + rule.on(),
+                        "/s now / max " + rule.off(),
+                        "/s now / max " + rule.on()),
+                rows,
+                null,
+                true);
+        String stage = "showcase." + scene.id() + "-overview";
+        openStage(
+                context,
+                stage,
+                StageOptions.DEFAULT,
+                "Effects, both cases side by side",
+                "Same targets with effect speed vanilla and faster");
+        ClientGameTestStages.hold(context, OVERVIEW_TICKS + END_TAIL_TICKS);
+        closeStage(context, stage);
+        ClientGameTestRecorder.clearTable();
     }
 
     private record Caption(String scene, String words, String healthWord) {
@@ -4978,6 +5416,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 rulesOn ? onWords : offWords);
     }
 
+    private record HealthReading(float health, String metrics) {}
+
     private static void showHealth(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
@@ -4985,13 +5425,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             String stage,
             Caption caption,
             String label) {
-        float health = server.computeOnServer(current -> living(current, targetId).getHealth());
+        HealthReading reading =
+                server.computeOnServer(
+                        current ->
+                                new HealthReading(
+                                        living(current, targetId).getHealth(),
+                                        metricsLine(weaponStats.result())));
         ClientGameTestRecorder.showStep(
                 context,
                 stage,
-                caption.counter(label + ", " + caption.healthWord() + " " + health(health)),
-                caption.words());
-        LAST_CAPTION_HEALTH = health;
+                caption.counter(label + ", " + caption.healthWord() + " " + health(reading.health())),
+                caption.words(),
+                reading.metrics());
+        LAST_CAPTION_HEALTH = reading.health();
         requireNoEntityFillsTheFrame(stage);
     }
 
@@ -5062,10 +5508,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         // The cut keeps a stage up to its end marker, so the half holds its last picture before
         // the marker until it has run about two seconds, and never less than the last caption
         // needs to be drawn.
-        context.waitTicks(
-                Math.max(MIN_LAST_CAPTION_TICKS, HALF_TICKS - (log.closeTick - log.openTick)));
+        context.waitTicks(END_TAIL_TICKS);
         requireLastCaptionShown(stage, log);
-        closeStage(context, stage, SHOWCASE_TRAIL_TICKS);
+        closeStage(context, stage);
         assertCadence(log, expectedInputs);
         if (rulesOn) {
             assertEveryHitLands(log);
@@ -5379,14 +5824,14 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             ClientGameTestContext context,
             TestDedicatedServerContext server,
             int playerId,
-            EffectScene scene,
-            int finalHoldTicks) {
+            EffectScene scene) {
         enterScene(context, server, playerId, scene.stand(), scene.view());
         server.runOnServer(current -> player(current, playerId).getInventory().clearContent());
         int count = scene.names().size();
         float[][] change = new float[2][count];
         int[][] air = new int[2][count];
         List<Map<String, HealLog>> heals = new ArrayList<>();
+        List<List<Result>> results = new ArrayList<>();
         List<Integer> targets = List.of();
         for (int half = 0; half < 2; half++) {
             boolean rulesOn = half == 1;
@@ -5403,6 +5848,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             });
             List<Integer> placed = targets;
             List<Integer> shown = targets.subList(0, count);
+            List<Integer> labelIds = server.computeOnServer(current -> spawnLabels(current, shown));
             List<Vec3> placedPositions =
                     server.computeOnServer(
                             current ->
@@ -5442,6 +5888,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                                 entity(current, id)
                                                         .setPermanentlyInvulnerable(false));
                                 scene.start().begin(current, placed);
+                                LIVE_STATS.clear();
+                                shown.forEach(id -> startStats(current, id));
                                 if (rulesOn) {
                                     // The recording player's own effect is what the client can be
                                     // compared against: EffectSyncTicker resends an effect to its
@@ -5486,7 +5934,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             for (int tick = 1; tick <= 3 * READING_TICKS; tick++) {
                 context.waitTick();
                 String[] label =
-                        server.computeOnServer(current -> caption(current, shown, scene, rulesOn));
+                        server.computeOnServer(
+                                current -> {
+                                    updateLabels(current, shown, scene, labelIds);
+                                    return caption(current, shown, scene, rulesOn);
+                                });
                 int now = serverTick;
                 requireCaptionIsFresh(stage, now, pushedTick);
                 // The caption carries the health numbers, so it is pushed on every tick: a number
@@ -5523,9 +5975,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             }
             Map<String, HealLog> halfHeals = new LinkedHashMap<>();
             int[] halfAir = air[half];
+            List<Result> halfResults = new ArrayList<>();
             float[] end =
                     server.computeOnServer(
                             current -> {
+                                updateLabels(current, shown, scene, labelIds);
+                                for (int id : shown) {
+                                    TargetStats stats = LIVE_STATS.get(id);
+                                    stats.frozen = true;
+                                    halfResults.add(stats.result());
+                                }
                                 for (Map.Entry<String, Optional<Holder<MobEffect>>> healer :
                                         scene.healers().entrySet()) {
                                     LivingEntity target =
@@ -5547,17 +6006,21 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 return healthsOf(current, shown);
                             });
             heals.add(halfHeals);
+            results.add(halfResults);
             for (int index = 0; index < count; index++) {
                 change[half][index] = end[index] - start[index];
             }
             // The caption carries numbers that change every tick, so the last one stays on screen
             // for the tail before the end marker.
-            context.waitTicks(MIN_LAST_CAPTION_TICKS);
-            if (rulesOn && finalHoldTicks > 0) {
-                ClientGameTestStages.hold(context, finalHoldTicks);
-            }
-            closeStage(context, stage, 4);
+            context.waitTicks(END_TAIL_TICKS);
+            closeStage(context, stage);
+            server.runOnServer(
+                    current -> {
+                        labelIds.forEach(id -> entity(current, id).discard());
+                        LIVE_STATS.clear();
+                    });
         }
+        showEffectsOverview(context, scene, results, EFFECT_SPEED);
         List<Integer> finished = targets;
         server.runOnServer(
                 current -> {
@@ -5567,6 +6030,96 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         assertHealingAccelerated(scene, heals);
         assertDrowning(scene, change, air);
         assertEffectsAccelerated(scene, change);
+    }
+
+    /// Ticks the metrics over an opponent keep their text still.
+    private static final Map<Integer, String> LABEL_TEXT = new HashMap<>();
+
+    /// Blocks above an opponent's feet where its metrics hang: over the name tag.
+    private static final double LABEL_HEIGHT = 3.0;
+
+    private static final int LABEL_LINE_WIDTH = 120;
+
+    /// One text display above each of a scene's opponents, for the numbers the caption has no
+    /// room for when a scene has several opponents. Returns their entity ids in target order.
+    private static List<Integer> spawnLabels(MinecraftServer server, List<Integer> shown) {
+        List<Integer> ids = new ArrayList<>();
+        ServerLevel level = server.overworld();
+        for (int target : shown) {
+            Display.TextDisplay display =
+                    EntityTypes.TEXT_DISPLAY.create(level, EntitySpawnReason.COMMAND);
+            if (display == null) {
+                throw new AssertionError("Expected to create a text display");
+            }
+            setLabel(server, display, labelPosition(server, target), "no hits yet");
+            level.addFreshEntity(display);
+            ids.add(display.getId());
+        }
+        return ids;
+    }
+
+    private static Vec3 labelPosition(MinecraftServer server, int target) {
+        return entity(server, target).position().add(0.0, LABEL_HEIGHT, 0.0);
+    }
+
+    /// Writes the text display's text and position the way the data command does: the entity
+    /// loads a tag, and a text display has no public setter for its text
+    /// ({@code Display.java:719}).
+    private static void setLabel(MinecraftServer server, Entity display, Vec3 at, String text) {
+        if (text.equals(LABEL_TEXT.get(display.getId()))) {
+            return;
+        }
+        CompoundTag tag = new CompoundTag();
+        ListTag pos = new ListTag();
+        pos.add(DoubleTag.valueOf(at.x));
+        pos.add(DoubleTag.valueOf(at.y));
+        pos.add(DoubleTag.valueOf(at.z));
+        tag.put("Pos", pos);
+        tag.putString("billboard", "center");
+        tag.putInt("line_width", LABEL_LINE_WIDTH);
+        tag.putString("text", text);
+        display.load(
+                TagValueInput.create(ProblemReporter.DISCARDING, server.registryAccess(), tag));
+        LABEL_TEXT.put(display.getId(), text);
+    }
+
+    private static void updateLabels(
+            MinecraftServer server, List<Integer> shown, EffectScene scene, List<Integer> labels) {
+        for (int index = 0; index < shown.size(); index++) {
+            TargetStats stats = LIVE_STATS.get(shown.get(index));
+            if (stats == null) {
+                continue;
+            }
+            Result result = stats.result();
+            String text;
+            if (scene.healers().containsKey(scene.names().get(index))) {
+                text =
+                        "heals "
+                                + result.heals()
+                                + "\n+"
+                                + health(result.healingPerSecond())
+                                + "/s (max +"
+                                + health(result.peakHealingPerSecond())
+                                + ")";
+            } else {
+                text =
+                        result.through()
+                                + " of "
+                                + result.attempts()
+                                + " hits through\nlowest "
+                                + Math.round(result.lowest())
+                                + "\n"
+                                + health(result.damagePerSecond())
+                                + "/s (max "
+                                + health(result.peakDamagePerSecond())
+                                + ")";
+            }
+            setLabel(
+                    server,
+                    entity(server, labels.get(index)),
+                    labelPosition(server, shown.get(index)),
+                    text);
+        }
     }
 
     /// Fails unless a resend from {@code EffectSyncTicker} reaches the vanilla client. The server
