@@ -477,10 +477,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// (0.5 s and 0.5 s a line, {@code StepPacing.holdTicks}).
     private static final int OVERVIEW_TICKS = 50;
 
-    /// Ticks a knockback case keeps its last change on screen before its end marker. The target's
-    /// last caption change comes a few ticks before the hold ends, so the wait is shorter than
-    /// {@link #END_TAIL_TICKS}, which counts from the last change.
-    private static final int KNOCK_TAIL_TICKS = 4;
 
     /// Ticks the client holds a spear before its own stab gate is read. The accelerated delay is
     /// 2.3 ticks, so the gate accepts the stab well inside this. The vanilla 23-tick delay would
@@ -568,6 +564,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// The shortest fall that makes a smash attack ({@code MaceItem.java:30}).
     private static final float MIN_SMASH_FALL = MaceItem.SMASH_ATTACK_FALL_THRESHOLD;
+
+    /// Blocks of fall short of a smash attack at which the stage opens.
+    private static final float SMASH_LEAD_FALL = 0.5F;
 
     private static final int MACE_SMASH_COUNT = 4;
     private static final int MACE_SMASH_WAIT_TICKS = 60;
@@ -3666,7 +3665,18 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             false);
                     player.lookAt(EntityAnchorArgument.Anchor.EYES, neckPos);
                 });
-        context.waitTick();
+        // The stage opens when the fall is nearly long enough for the first smash, so the first
+        // attack follows the caption within a tick or two, as in the other scenes.
+        for (int tick = 0;
+                server.computeOnServer(current -> player(current, playerId).fallDistance)
+                        < MIN_SMASH_FALL - SMASH_LEAD_FALL;
+                tick++) {
+            if (tick >= MACE_SMASH_WAIT_TICKS) {
+                throw new AssertionError("Expected the player to fall in " + stage);
+            }
+            aimClientAt(context, neckPos);
+            context.waitTick();
+        }
         aimClientAt(context, neckPos);
         openStage(
                 context,
@@ -4969,7 +4979,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context.waitTick();
                 pushed[half] = showPush(context, server, targetId, stage, caption, start);
             }
-            context.waitTicks(KNOCK_TAIL_TICKS);
+            context.waitTicks(Math.max(0, END_TAIL_TICKS - (serverTick - lastCaptionChangeTick)));
             HitLog log = closeHitLog(server);
             System.out.println("AD_KNOCK " + stage + " pushed=" + blocks(pushed[half]) + " blocks");
             closeStage(context, stage);
@@ -5000,6 +5010,19 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         parkTargetAndWait(context, server, DUMMIES.get(knock.dummy()));
     }
 
+    /// The server tick of the last change of the caption's text and the text then, so a case can
+    /// end {@link #END_TAIL_TICKS} after the last number on screen moved.
+    private static volatile int lastCaptionChangeTick;
+
+    private static volatile String lastCaptionText = "";
+
+    private static void noteCaption(String text) {
+        if (!text.equals(lastCaptionText)) {
+            lastCaptionText = text;
+            lastCaptionChangeTick = serverTick;
+        }
+    }
+
     private static double showPush(
             ClientGameTestContext context,
             TestDedicatedServerContext server,
@@ -5013,12 +5036,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                             Vec3 at = entity(current, targetId).position();
                             return Math.hypot(at.x - start.x, at.z - start.z);
                         });
+        String metrics = server.computeOnServer(current -> metricsLine(weaponStats.result()));
+        noteCaption(pushLine(pushed) + metrics);
         ClientGameTestRecorder.showStep(
-                context,
-                stage,
-                caption.counter(pushLine(pushed)),
-                caption.words(),
-                server.computeOnServer(current -> metricsLine(weaponStats.result())));
+                context, stage, caption.counter(pushLine(pushed)), caption.words(), metrics);
         requireNoEntityFillsTheFrame(stage);
         return pushed;
     }
