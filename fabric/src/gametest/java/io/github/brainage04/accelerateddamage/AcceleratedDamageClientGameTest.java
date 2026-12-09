@@ -2943,6 +2943,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.runOnServer(current -> parkTarget(current, targetId));
         showOverview(
                 context, "showcase.mace-smash", "Mace Density V + Wind Burst I", EFFECT_SPEED);
+        firstPersonGust = false;
         server.runOnServer(
                 current -> {
                     setDamageRules(current, false, false);
@@ -3806,7 +3807,6 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         + java.util.Arrays.toString(cycleApex));
         requireLastCaptionShown(stage, log);
         closeStage(context, stage);
-        firstPersonGust = false;
         if (log.hits.size() < MACE_SMASH_COUNT) {
             throw new AssertionError(
                     "Expected "
