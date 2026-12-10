@@ -4,6 +4,7 @@ import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.LivingEntity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -104,7 +105,7 @@ public abstract class LivingEntityMixin {
             if (this.shouldTakeDrowningDamage()) {
                 supply = 0;
                 self.setAirSupply(0);
-                level.broadcastEntityEvent(self, VanillaConstants.DROWN_PARTICLES_EVENT);
+                level.broadcastEntityEvent(self, EntityEvent.DROWN_PARTICLES);
                 final int previousOffset = VirtualTime.enter(offset);
                 try {
                     self.hurtServer(level, self.damageSources().drown(), 2.0F);

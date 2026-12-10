@@ -29,10 +29,6 @@ Accelerated Damage is a server-side Fabric and NeoForge mod for Minecraft 26.3 t
 - `accelerateddamage:disable_attack_cooldown` - makes attacks fully charged immediately
 - `accelerateddamage:instant_shoot` - removes bow, crossbow and trident charge time
 
-## Compatibility
-
-No known incompatibilities
-
 ## Documentation
 
 - [Building and GameTests](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/GRADLE_RUN_TASKS.md)

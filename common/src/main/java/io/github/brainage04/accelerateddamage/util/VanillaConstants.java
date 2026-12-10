@@ -1,8 +1,8 @@
 package io.github.brainage04.accelerateddamage.util;
 
 /// Values the accelerated replays must match, copied from vanilla because the originals are inlined
-/// literals or not accessible from a mixin. Paths are under
-/// `~/agent-work/mc-src/26.3/server/net/minecraft/world/entity/`.
+/// literals or not accessible from a mixin. Paths are relative to `net/minecraft/world/entity/` in
+/// the 26.3 server sources.
 public final class VanillaConstants {
     /// `animal/bee/Bee.java:377`
     public static final int BEE_STING_CHECK_INTERVAL = 5;
@@ -12,9 +12,6 @@ public final class VanillaConstants {
 
     /// `Entity.java:558`
     public static final int FIRE_DAMAGE_INTERVAL_TICKS = 20;
-
-    /// `LivingEntity.java:451`
-    public static final byte DROWN_PARTICLES_EVENT = 67;
 
     /// `LivingEntity.java:177`
     public static final int HURT_DURATION_TICKS = 10;
