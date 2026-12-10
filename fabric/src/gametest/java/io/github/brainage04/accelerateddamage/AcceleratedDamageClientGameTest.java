@@ -463,10 +463,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int playerId) {
         ClientGameTestRecorder.showStep(
-                context,
-                "showcase.trident",
-                "Trident: five throws",
-                "Each throw releases at once");
+                context, "showcase.trident", "Trident: five throws", "Each throw releases at once");
         final int targetId =
                 shootStage(
                         context,
