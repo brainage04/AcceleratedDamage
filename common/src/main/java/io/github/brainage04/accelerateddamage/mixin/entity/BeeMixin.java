@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -25,8 +26,9 @@ public abstract class BeeMixin {
                             target = "Lnet/minecraft/world/entity/animal/bee/Bee;underWaterTicks:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$countUnderwaterTicksFaster(Bee self, int vanillaValue) {
-        underWaterTicks =
+    private void customServerAiStep$countUnderwaterTicksFaster(
+            final Bee self, final int vanillaValue) {
+        this.underWaterTicks =
                 VirtualTime.isEnabled(self.level())
                         ? vanillaValue + VirtualTime.LAST_OFFSET
                         : vanillaValue;
@@ -43,16 +45,23 @@ public abstract class BeeMixin {
                             value = "FIELD",
                             target = "Lnet/minecraft/world/entity/animal/bee/Bee;timeSinceSting:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$ageStingFaster(Bee self, int vanillaValue) {
+    private void customServerAiStep$ageStingFaster(final Bee self, final int vanillaValue) {
         if (!(self.level() instanceof ServerLevel level) || !VirtualTime.isEnabled(level)) {
-            timeSinceSting = vanillaValue;
+            this.timeSinceSting = vanillaValue;
             return;
         }
         int ticks = vanillaValue - 1;
         for (int offset = 0; offset < VirtualTime.LAST_OFFSET; offset++) {
             ticks++;
-            if (ticks % 5 == 0 && self.getRandom().nextInt(Mth.clamp(1200 - ticks, 1, 1200)) == 0) {
-                int previousOffset = VirtualTime.enter(offset);
+            if (ticks % VanillaConstants.BEE_STING_CHECK_INTERVAL == 0
+                    && self.getRandom()
+                                    .nextInt(
+                                            Mth.clamp(
+                                                    VanillaConstants.BEE_STING_ODDS_CEILING - ticks,
+                                                    1,
+                                                    VanillaConstants.BEE_STING_ODDS_CEILING))
+                            == 0) {
+                final int previousOffset = VirtualTime.enter(offset);
                 try {
                     self.hurtServer(level, self.damageSources().generic(), self.getHealth());
                 } finally {
@@ -60,6 +69,6 @@ public abstract class BeeMixin {
                 }
             }
         }
-        timeSinceSting = ticks + 1;
+        this.timeSinceSting = ticks + 1;
     }
 }

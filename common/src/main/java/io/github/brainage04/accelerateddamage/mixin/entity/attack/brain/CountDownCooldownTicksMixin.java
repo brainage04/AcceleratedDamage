@@ -28,23 +28,26 @@ public abstract class CountDownCooldownTicksMixin {
             method =
                     "tick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;J)V",
             at = @At("TAIL"))
-    private void acceleratedDamage$countDownAttackCooldownFaster(
-            ServerLevel level, LivingEntity body, long timestamp, CallbackInfo ci) {
-        if (cooldownTicks != MemoryModuleType.RAM_COOLDOWN_TICKS
-                        && cooldownTicks != MemoryModuleType.CHARGE_COOLDOWN_TICKS
+    private void tick$countDownAttackCooldownFaster(
+            final ServerLevel level,
+            final LivingEntity body,
+            final long timestamp,
+            final CallbackInfo ci) {
+        if (this.cooldownTicks != MemoryModuleType.RAM_COOLDOWN_TICKS
+                        && this.cooldownTicks != MemoryModuleType.CHARGE_COOLDOWN_TICKS
                 || !VirtualTime.isEnabled(level)) {
             return;
         }
-        Brain<?> brain = body.getBrain();
-        Optional<Integer> remaining = brain.getMemory(cooldownTicks);
+        final Brain<?> brain = body.getBrain();
+        final Optional<Integer> remaining = brain.getMemory(this.cooldownTicks);
         if (remaining.isEmpty()) {
             return;
         }
-        int value = remaining.get() - VirtualTime.LAST_OFFSET;
+        final int value = remaining.get() - VirtualTime.LAST_OFFSET;
         if (value < 0) {
-            brain.eraseMemory(cooldownTicks);
+            brain.eraseMemory(this.cooldownTicks);
         } else {
-            brain.setMemory(cooldownTicks, value);
+            brain.setMemory(this.cooldownTicks, value);
         }
     }
 }

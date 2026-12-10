@@ -12,7 +12,7 @@ public abstract class HappyGhastMixin {
     @ModifyConstant(
             method = "continuousHeal",
             constant = {@Constant(intValue = 20), @Constant(intValue = 600)})
-    private int acceleratedDamage$healFaster(int original) {
+    private int continuousHeal$healFaster(final int original) {
         return VirtualTime.isEnabled(((HappyGhast) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

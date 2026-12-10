@@ -20,7 +20,7 @@ public abstract class ServerPlayerMixin {
                             target =
                                     "Lnet/minecraft/server/level/ServerPlayer;damageCooldownTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$decayInvulnerabilityFaster(ServerPlayer self, int vanillaValue) {
+    private void tick$decayInvulnerabilityFaster(final ServerPlayer self, final int vanillaValue) {
         self.damageCooldownTime =
                 VirtualTime.isEnabled(self.level())
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)
@@ -38,13 +38,13 @@ public abstract class ServerPlayerMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/food/FoodData;tick(Lnet/minecraft/server/level/ServerPlayer;)V"))
-    private void acceleratedDamage$tickFoodFaster(FoodData foodData, ServerPlayer player) {
+    private void doTick$tickFoodFaster(final FoodData foodData, final ServerPlayer player) {
         if (!VirtualTime.isEnabled(player.level())) {
             foodData.tick(player);
             return;
         }
         for (int offset = 0; offset < VirtualTime.ACCELERATION; offset++) {
-            int previousOffset = VirtualTime.enter(offset);
+            final int previousOffset = VirtualTime.enter(offset);
             try {
                 foodData.tick(player);
             } finally {
@@ -60,7 +60,7 @@ public abstract class ServerPlayerMixin {
     @ModifyConstant(
             method = "tickRegeneration",
             constant = {@Constant(intValue = 20), @Constant(intValue = 10)})
-    private int acceleratedDamage$shortenPeacefulRegeneration(int original) {
+    private int tickRegeneration$shortenPeacefulRegeneration(final int original) {
         return VirtualTime.isEnabled(((ServerPlayer) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

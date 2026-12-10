@@ -17,10 +17,12 @@ public class CrossbowItemMixin {
                     "getChargeDuration(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;)I",
             at = @At("HEAD"),
             cancellable = true)
-    private static void acceleratedDamage$chargeImmediately(
-            ItemStack stack, LivingEntity user, CallbackInfoReturnable<Integer> cir) {
+    private static void getChargeDuration$chargeImmediately(
+            final ItemStack stack,
+            final LivingEntity user,
+            final CallbackInfoReturnable<Integer> cir) {
         if (user.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.INSTANT_SHOOT)) {
+                && level.getGameRules().get(ModGameRules.instantShoot)) {
             cir.setReturnValue(0);
         }
     }

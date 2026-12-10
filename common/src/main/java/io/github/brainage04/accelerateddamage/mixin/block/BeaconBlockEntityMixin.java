@@ -17,8 +17,12 @@ public abstract class BeaconBlockEntityMixin {
      * come ten times as often to keep them from lapsing between pulses.
      */
     @ModifyConstant(method = "tick", constant = @Constant(longValue = 80L))
-    private static long acceleratedDamage$pulseFaster(
-            long original, Level level, BlockPos pos, BlockState state, BeaconBlockEntity entity) {
+    private static long tick$pulseFaster(
+            final long original,
+            final Level level,
+            final BlockPos pos,
+            final BlockState state,
+            final BeaconBlockEntity entity) {
         return VirtualTime.isEnabled(level) ? original / VirtualTime.ACCELERATION : original;
     }
 }

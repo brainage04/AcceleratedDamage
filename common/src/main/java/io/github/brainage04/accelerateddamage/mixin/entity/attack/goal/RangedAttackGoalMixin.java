@@ -30,7 +30,7 @@ public abstract class RangedAttackGoalMixin {
                                     "Lnet/minecraft/world/entity/ai/goal/RangedAttackGoal;attackTime:I",
                             opcode = Opcodes.GETFIELD,
                             ordinal = 0))
-    private int acceleratedDamage$countDownFaster(RangedAttackGoal self) {
+    private int tick$countDownFaster(final RangedAttackGoal self) {
         return this.attackTime > 0 && VirtualTime.isEnabled(this.mob.level())
                 ? Math.max(1, this.attackTime - VirtualTime.LAST_OFFSET)
                 : this.attackTime;

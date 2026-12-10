@@ -25,18 +25,18 @@ public abstract class AreaEffectCloudMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/AreaEffectCloud;serverTick(Lnet/minecraft/server/level/ServerLevel;)V"))
-    private void acceleratedDamage$serverTickFaster(AreaEffectCloud self, ServerLevel level) {
+    private void tick$serverTickFaster(final AreaEffectCloud self, final ServerLevel level) {
         if (!VirtualTime.isEnabled(level)) {
-            serverTick(level);
+            this.serverTick(level);
             return;
         }
         for (int offset = 0; offset < VirtualTime.ACCELERATION && !self.isRemoved(); offset++) {
             if (offset > 0) {
                 self.tickCount++;
             }
-            int previousOffset = VirtualTime.enter(offset);
+            final int previousOffset = VirtualTime.enter(offset);
             try {
-                serverTick(level);
+                this.serverTick(level);
             } finally {
                 VirtualTime.exit(previousOffset);
             }

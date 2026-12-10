@@ -5,6 +5,7 @@ import net.minecraft.world.entity.monster.Ravager;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -25,8 +26,8 @@ public abstract class RavagerMixin {
                             target = "Lnet/minecraft/world/entity/monster/Ravager;roarTick:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$roarFaster(Ravager self, int vanillaValue) {
-        roarTick = acceleratedDamage$countDown(self, vanillaValue);
+    private void aiStep$roarFaster(final Ravager self, final int vanillaValue) {
+        this.roarTick = accelerateddamage$countDown(self, vanillaValue);
     }
 
     /**
@@ -43,8 +44,8 @@ public abstract class RavagerMixin {
                             target = "Lnet/minecraft/world/entity/monster/Ravager;attackTick:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$recoverFaster(Ravager self, int vanillaValue) {
-        attackTick =
+    private void aiStep$recoverFaster(final Ravager self, final int vanillaValue) {
+        this.attackTick =
                 VirtualTime.isEnabled(self.level())
                         ? Math.max(0, vanillaValue - (VirtualTime.LAST_OFFSET - 1))
                         : vanillaValue;
@@ -59,11 +60,12 @@ public abstract class RavagerMixin {
                             target = "Lnet/minecraft/world/entity/monster/Ravager;stunnedTick:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$unstunFaster(Ravager self, int vanillaValue) {
-        stunnedTick = acceleratedDamage$countDown(self, vanillaValue);
+    private void aiStep$unstunFaster(final Ravager self, final int vanillaValue) {
+        this.stunnedTick = accelerateddamage$countDown(self, vanillaValue);
     }
 
-    private static int acceleratedDamage$countDown(Ravager self, int vanillaValue) {
+    @Unique
+    private static int accelerateddamage$countDown(final Ravager self, final int vanillaValue) {
         return VirtualTime.isEnabled(self.level())
                 ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)
                 : vanillaValue;

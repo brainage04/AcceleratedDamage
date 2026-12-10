@@ -25,9 +25,11 @@ public abstract class DragonStrafePlayerPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonStrafePlayerPhase;fireballCharge:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$up0(DragonStrafePlayerPhase self, int vanillaValue) {
-        fireballCharge =
-                VirtualTime.isEnabled() ? fireballCharge + VirtualTime.ACCELERATION : vanillaValue;
+    private void doServerTick$up0(final DragonStrafePlayerPhase self, final int vanillaValue) {
+        this.fireballCharge =
+                VirtualTime.isEnabled()
+                        ? this.fireballCharge + VirtualTime.ACCELERATION
+                        : vanillaValue;
     }
 
     /** Charge decay {@code fireballCharge--} when the target is out of sight. */
@@ -40,10 +42,10 @@ public abstract class DragonStrafePlayerPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonStrafePlayerPhase;fireballCharge:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 2))
-    private void acceleratedDamage$down2(DragonStrafePlayerPhase self, int vanillaValue) {
-        fireballCharge =
+    private void doServerTick$down2(final DragonStrafePlayerPhase self, final int vanillaValue) {
+        this.fireballCharge =
                 VirtualTime.isEnabled()
-                        ? Math.max(0, fireballCharge - VirtualTime.ACCELERATION)
+                        ? Math.max(0, this.fireballCharge - VirtualTime.ACCELERATION)
                         : vanillaValue;
     }
 
@@ -57,10 +59,10 @@ public abstract class DragonStrafePlayerPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonStrafePlayerPhase;fireballCharge:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 3))
-    private void acceleratedDamage$down3(DragonStrafePlayerPhase self, int vanillaValue) {
-        fireballCharge =
+    private void doServerTick$down3(final DragonStrafePlayerPhase self, final int vanillaValue) {
+        this.fireballCharge =
                 VirtualTime.isEnabled()
-                        ? Math.max(0, fireballCharge - VirtualTime.ACCELERATION)
+                        ? Math.max(0, this.fireballCharge - VirtualTime.ACCELERATION)
                         : vanillaValue;
     }
 }

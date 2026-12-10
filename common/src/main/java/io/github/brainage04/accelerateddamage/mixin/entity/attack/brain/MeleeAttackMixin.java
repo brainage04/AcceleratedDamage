@@ -21,9 +21,9 @@ public abstract class MeleeAttackMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/behavior/declarative/MemoryAccessor;setWithExpiry(Ljava/lang/Object;J)V"),
             index = 1)
-    private static long acceleratedDamage$shortenMeleeCooldown(long cooldownBetweenAttacks) {
+    private static long createLambda$shortenMeleeCooldown(final long cooldownBetweenAttacks) {
         return VirtualTime.isEnabled()
-                ? acceleratedDamage$scaleTimer(cooldownBetweenAttacks)
+                ? accelerateddamage$scaleTimer(cooldownBetweenAttacks)
                 : cooldownBetweenAttacks;
     }
 
@@ -33,7 +33,7 @@ public abstract class MeleeAttackMixin {
      * a tenth of that.
      */
     @Unique
-    private static long acceleratedDamage$scaleTimer(long vanillaTicks) {
+    private static long accelerateddamage$scaleTimer(final long vanillaTicks) {
         return Math.max(
                 0L,
                 (vanillaTicks + 1 + VirtualTime.ACCELERATION / 2) / VirtualTime.ACCELERATION - 1);

@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.entity.attack.mob;
 
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.world.entity.projectile.EvokerFangs;
 import org.objectweb.asm.Opcodes;
@@ -26,13 +27,16 @@ public abstract class EvokerFangsMixin {
                             target =
                                     "Lnet/minecraft/world/entity/projectile/EvokerFangs;warmupDelayTicks:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$warmUpFaster(EvokerFangs self, int vanillaValue) {
+    private void tick$warmUpFaster(final EvokerFangs self, final int vanillaValue) {
         if (!VirtualTime.isEnabled(self.level())) {
-            warmupDelayTicks = vanillaValue;
+            this.warmupDelayTicks = vanillaValue;
             return;
         }
-        int accelerated = warmupDelayTicks - VirtualTime.ACCELERATION;
-        warmupDelayTicks = warmupDelayTicks > -8 ? Math.max(-8, accelerated) : accelerated;
+        final int accelerated = this.warmupDelayTicks - VirtualTime.ACCELERATION;
+        this.warmupDelayTicks =
+                this.warmupDelayTicks > VanillaConstants.EVOKER_FANGS_BITE_TICK
+                        ? Math.max(VanillaConstants.EVOKER_FANGS_BITE_TICK, accelerated)
+                        : accelerated;
     }
 
     /** Server-side lifetime {@code --lifeTicks} (22) after the bite starts. */
@@ -45,8 +49,8 @@ public abstract class EvokerFangsMixin {
                                     "Lnet/minecraft/world/entity/projectile/EvokerFangs;lifeTicks:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 1))
-    private void acceleratedDamage$expireFaster(EvokerFangs self, int vanillaValue) {
-        lifeTicks =
+    private void tick$expireFaster(final EvokerFangs self, final int vanillaValue) {
+        this.lifeTicks =
                 VirtualTime.isEnabled(self.level())
                         ? vanillaValue - VirtualTime.LAST_OFFSET
                         : vanillaValue;

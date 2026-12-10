@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,10 +39,11 @@ public abstract class LivingEntityMixin {
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;damageCooldownTime:I",
                             opcode = Opcodes.GETFIELD))
-    private int acceleratedDamage$readInvulnerability(LivingEntity self) {
+    private int hurtServer$readInvulnerability(final LivingEntity self) {
         if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.DISABLE_IFRAMES)) {
-            self.damageCooldownTime = Math.min(self.damageCooldownTime, 10);
+                && level.getGameRules().get(ModGameRules.disableIframes)) {
+            self.damageCooldownTime =
+                    Math.min(self.damageCooldownTime, VanillaConstants.HURT_DURATION_TICKS);
             self.hurtDuration = 0;
             self.hurtTime = 0;
             return self.damageCooldownTime;
@@ -59,7 +61,7 @@ public abstract class LivingEntityMixin {
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;damageCooldownTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$writeInvulnerability(LivingEntity self, int value) {
+    private void hurtServer$writeInvulnerability(final LivingEntity self, final int value) {
         self.damageCooldownTime =
                 VirtualTime.isEnabled(self.level())
                         ? Math.max(0, value - VirtualTime.remainingInTick())
@@ -74,7 +76,8 @@ public abstract class LivingEntityMixin {
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;damageCooldownTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$decayInvulnerabilityFaster(LivingEntity self, int vanillaValue) {
+    private void baseTick$decayInvulnerabilityFaster(
+            final LivingEntity self, final int vanillaValue) {
         self.damageCooldownTime =
                 VirtualTime.isEnabled(self.level())
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)
@@ -88,20 +91,21 @@ public abstract class LivingEntityMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;decreaseAirSupply(I)I"))
-    private int acceleratedDamage$drownFaster(LivingEntity self, int supply) {
+    private int baseTick$drownFaster(final LivingEntity self, final int vanillaSupply) {
+        int supply = vanillaSupply;
         if (!(self.level() instanceof ServerLevel level) || !VirtualTime.isEnabled(level)) {
-            return decreaseAirSupply(supply);
+            return this.decreaseAirSupply(supply);
         }
         // Replays the vanilla drowning step for all but the last virtual tick, which vanilla runs
         // itself.
         for (int offset = 0; offset < VirtualTime.LAST_OFFSET; offset++) {
-            supply = decreaseAirSupply(supply);
+            supply = this.decreaseAirSupply(supply);
             self.setAirSupply(supply);
-            if (shouldTakeDrowningDamage()) {
+            if (this.shouldTakeDrowningDamage()) {
                 supply = 0;
                 self.setAirSupply(0);
-                level.broadcastEntityEvent(self, (byte) 67);
-                int previousOffset = VirtualTime.enter(offset);
+                level.broadcastEntityEvent(self, VanillaConstants.DROWN_PARTICLES_EVENT);
+                final int previousOffset = VirtualTime.enter(offset);
                 try {
                     self.hurtServer(level, self.damageSources().drown(), 2.0F);
                 } finally {
@@ -109,7 +113,7 @@ public abstract class LivingEntityMixin {
                 }
             }
         }
-        return decreaseAirSupply(supply);
+        return this.decreaseAirSupply(supply);
     }
 
     @Redirect(
@@ -119,18 +123,19 @@ public abstract class LivingEntityMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;increaseAirSupply(I)I"))
-    private int acceleratedDamage$refillAirFaster(LivingEntity self, int supply) {
+    private int baseTick$refillAirFaster(final LivingEntity self, final int vanillaSupply) {
+        int supply = vanillaSupply;
         if (!VirtualTime.isEnabled(self.level())) {
-            return increaseAirSupply(supply);
+            return this.increaseAirSupply(supply);
         }
         for (int tick = 0; tick < VirtualTime.ACCELERATION; tick++) {
-            supply = increaseAirSupply(supply);
+            supply = this.increaseAirSupply(supply);
         }
         return supply;
     }
 
     @ModifyConstant(method = "aiStep", constant = @Constant(intValue = 40))
-    private int acceleratedDamage$shortenFreezeInterval(int original) {
+    private int aiStep$shortenFreezeInterval(final int original) {
         return VirtualTime.isEnabled(((LivingEntity) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;
@@ -142,7 +147,7 @@ public abstract class LivingEntityMixin {
                     @At(
                             value = "INVOKE",
                             target = "Lnet/minecraft/world/entity/LivingEntity;setTicksFrozen(I)V"))
-    private void acceleratedDamage$thawFaster(LivingEntity entity, int vanillaValue) {
+    private void aiStep$thawFaster(final LivingEntity entity, final int vanillaValue) {
         if (VirtualTime.isEnabled(entity.level())) {
             entity.setTicksFrozen(
                     Math.max(0, entity.getTicksFrozen() - (2 * VirtualTime.ACCELERATION)));

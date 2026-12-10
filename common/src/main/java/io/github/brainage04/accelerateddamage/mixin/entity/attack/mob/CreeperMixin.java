@@ -24,10 +24,10 @@ public abstract class CreeperMixin {
                             target = "Lnet/minecraft/world/entity/monster/Creeper;swell:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$swellFaster(Creeper self, int vanillaValue) {
-        swell =
+    private void tick$swellFaster(final Creeper self, final int vanillaValue) {
+        this.swell =
                 VirtualTime.isEnabled(self.level())
-                        ? swell + (vanillaValue - swell) * VirtualTime.ACCELERATION
+                        ? this.swell + (vanillaValue - this.swell) * VirtualTime.ACCELERATION
                         : vanillaValue;
     }
 }

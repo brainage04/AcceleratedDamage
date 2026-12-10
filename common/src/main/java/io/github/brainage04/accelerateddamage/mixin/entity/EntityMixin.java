@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
 import io.github.brainage04.accelerateddamage.util.EffectTickCadence;
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.world.entity.Entity;
 import org.objectweb.asm.Opcodes;
@@ -24,13 +25,17 @@ public abstract class EntityMixin {
                             target = "Lnet/minecraft/world/entity/Entity;remainingFireTicks:I",
                             opcode = Opcodes.GETFIELD,
                             ordinal = 1))
-    private int acceleratedDamage$includeCrossedFireDamageTick(Entity entity) {
+    private int baseTick$includeCrossedFireDamageTick(final Entity entity) {
         if (VirtualTime.isEnabled(entity.level())
                 && EffectTickCadence.crossesScheduledTick(
-                        remainingFireTicks, 20, VirtualTime.ACCELERATION)) {
-            return remainingFireTicks - Math.floorMod(remainingFireTicks, 20);
+                        this.remainingFireTicks,
+                        VanillaConstants.FIRE_DAMAGE_INTERVAL_TICKS,
+                        VirtualTime.ACCELERATION)) {
+            return this.remainingFireTicks
+                    - Math.floorMod(
+                            this.remainingFireTicks, VanillaConstants.FIRE_DAMAGE_INTERVAL_TICKS);
         }
-        return remainingFireTicks;
+        return this.remainingFireTicks;
     }
 
     @Redirect(
@@ -40,11 +45,12 @@ public abstract class EntityMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/Entity;setRemainingFireTicks(I)V"))
-    private void acceleratedDamage$decrementFireFaster(Entity entity, int vanillaValue) {
+    private void baseTick$decrementFireFaster(final Entity entity, final int vanillaValue) {
         if (VirtualTime.isEnabled(entity.level())) {
-            setRemainingFireTicks(Math.max(0, remainingFireTicks - VirtualTime.ACCELERATION));
+            this.setRemainingFireTicks(
+                    Math.max(0, this.remainingFireTicks - VirtualTime.ACCELERATION));
             return;
         }
-        setRemainingFireTicks(vanillaValue);
+        this.setRemainingFireTicks(vanillaValue);
     }
 }

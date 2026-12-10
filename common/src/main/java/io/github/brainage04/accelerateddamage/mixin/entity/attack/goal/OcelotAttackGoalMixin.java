@@ -29,7 +29,7 @@ public abstract class OcelotAttackGoalMixin {
                                     "Lnet/minecraft/world/entity/ai/goal/OcelotAttackGoal;attackTime:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$coolDownFaster(OcelotAttackGoal self, int vanillaValue) {
+    private void tick$coolDownFaster(final OcelotAttackGoal self, final int vanillaValue) {
         this.attackTime =
                 VirtualTime.isEnabled(this.mob.level())
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)

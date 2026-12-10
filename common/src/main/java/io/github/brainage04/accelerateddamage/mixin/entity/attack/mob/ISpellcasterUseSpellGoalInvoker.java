@@ -6,13 +6,13 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(
         targets =
                 "net.minecraft.world.entity.monster.illager.SpellcasterIllager$SpellcasterUseSpellGoal")
-public interface SpellcasterUseSpellGoalInvoker {
+public interface ISpellcasterUseSpellGoalInvoker {
     @Invoker("getCastWarmupTime")
-    int acceleratedDamage$getCastWarmupTime();
+    int accelerateddamage$getCastWarmupTime();
 
     @Invoker("getCastingTime")
-    int acceleratedDamage$getCastingTime();
+    int accelerateddamage$getCastingTime();
 
     @Invoker("getCastingInterval")
-    int acceleratedDamage$getCastingInterval();
+    int accelerateddamage$getCastingInterval();
 }

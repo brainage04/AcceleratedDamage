@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.entity.attack.mob;
 
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,10 +25,13 @@ public abstract class GhastShootFireballGoalMixin {
                                     "Lnet/minecraft/world/entity/monster/Ghast$GhastShootFireballGoal;chargeTime:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$chargeFaster(@Coerce Object self, int vanillaValue) {
-        chargeTime =
-                VirtualTime.isEnabled() && chargeTime < 20
-                        ? Math.min(20, chargeTime + VirtualTime.ACCELERATION)
+    private void tick$chargeFaster(@Coerce final Object self, final int vanillaValue) {
+        this.chargeTime =
+                VirtualTime.isEnabled()
+                                && this.chargeTime < VanillaConstants.GHAST_FULL_CHARGE_TICKS
+                        ? Math.min(
+                                VanillaConstants.GHAST_FULL_CHARGE_TICKS,
+                                this.chargeTime + VirtualTime.ACCELERATION)
                         : vanillaValue;
     }
 
@@ -41,10 +45,10 @@ public abstract class GhastShootFireballGoalMixin {
                                     "Lnet/minecraft/world/entity/monster/Ghast$GhastShootFireballGoal;chargeTime:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 2))
-    private void acceleratedDamage$decayChargeFaster(@Coerce Object self, int vanillaValue) {
-        chargeTime =
+    private void tick$decayChargeFaster(@Coerce final Object self, final int vanillaValue) {
+        this.chargeTime =
                 VirtualTime.isEnabled()
-                        ? Math.max(0, chargeTime - VirtualTime.ACCELERATION)
+                        ? Math.max(0, this.chargeTime - VirtualTime.ACCELERATION)
                         : vanillaValue;
     }
 }

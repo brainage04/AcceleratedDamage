@@ -25,8 +25,10 @@ public abstract class DragonSittingScanningPhaseMixin {
                                     "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonSittingScanningPhase;scanningTime:I",
                             opcode = Opcodes.PUTFIELD,
                             ordinal = 0))
-    private void acceleratedDamage$up0(DragonSittingScanningPhase self, int vanillaValue) {
-        scanningTime =
-                VirtualTime.isEnabled() ? scanningTime + VirtualTime.ACCELERATION : vanillaValue;
+    private void doServerTick$up0(final DragonSittingScanningPhase self, final int vanillaValue) {
+        this.scanningTime =
+                VirtualTime.isEnabled()
+                        ? this.scanningTime + VirtualTime.ACCELERATION
+                        : vanillaValue;
     }
 }
