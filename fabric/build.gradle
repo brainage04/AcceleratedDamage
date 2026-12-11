@@ -1,0 +1,90 @@
+import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestProductionRunTask
+
+sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSet ->
+	def galleryRunDir = layout.buildDirectory.dir('run/naturalGallery')
+	def galleryOutputDir = layout.buildDirectory.dir('gallery')
+
+	def prepareNaturalGalleryRun = tasks.register('prepareNaturalGalleryRun') {
+		group = 'verification'
+		description = 'Writes EULA and fancy 1920x1080 client options for the natural-world gallery capture.'
+		outputs.upToDateWhen { false }
+		doLast {
+			def runDirFile = galleryRunDir.get().asFile
+			runDirFile.mkdirs()
+			new File(runDirFile, 'eula.txt').text = 'eula=true\n'
+			new File(runDirFile, 'options.txt').text = [
+				'version:5023',
+				'lang:en_us',
+				'fullscreen:false',
+				'overrideWidth:1920',
+				'overrideHeight:1080',
+				'guiScale:3',
+				'fov:0.0',
+				'renderDistance:12',
+				'simulationDistance:8',
+				'maxFps:60',
+				'enableVsync:false',
+				'inactivityFpsLimit:"minimized"',
+				'graphicsPreset:"fancy"',
+				'ao:true',
+				'cutoutLeaves:true',
+				'entityShadows:true',
+				'improvedTransparency:false',
+				'renderClouds:"true"',
+				'particles:0',
+				'biomeBlendRadius:2',
+				'chunkSectionFadeInTime:0.0',
+				'entityDistanceScaling:1.0',
+				'mipmapLevels:4',
+				'maxAnisotropyBit:1',
+				'menuBackgroundBlurriness:0',
+				'prioritizeChunkUpdates:0',
+				'weatherRadius:10',
+				'narrator:0',
+				'narratorHotkey:false',
+				'tutorialStep:none',
+				'onboardAccessibility:false',
+				'joinedFirstServer:true',
+				'skipMultiplayerWarning:true',
+				'realmsNotifications:false',
+				'telemetryOptInExtra:false',
+				'musicToast:"never"',
+				'hideSplashTexts:true',
+				'showAutosaveIndicator:false',
+				'pauseOnLostFocus:false',
+				'autoJump:false',
+				'toggleSprint:false',
+				'toggleCrouch:false'
+			].join('\n') + '\n'
+		}
+	}
+
+	def naturalGalleryJar = tasks.register('naturalGalleryJar', Jar) {
+		group = 'build'
+		description = 'Packages the natural-world gallery capture entrypoint separately from the showcase GameTest.'
+		archiveClassifier.set('natural-gallery')
+		from(recordingSourceSet.output)
+		from(layout.projectDirectory.file('src/recording/gallery-mod/fabric.mod.json'))
+	}
+
+	tasks.register('captureNaturalGallery', ClientGameTestProductionRunTask) {
+		group = 'verification'
+		description = 'Captures natural-world 1920x1080 before/after gallery screenshots.'
+		dependsOn(naturalGalleryJar, prepareNaturalGalleryRun)
+		runDir.set(galleryRunDir)
+		mods.from(naturalGalleryJar.flatMap { it.archiveFile })
+		runtimeLibraries.from(configurations.named('productionGameTestRuntimeLibraries'))
+		includeRuntimeLibrariesInClasspath()
+		def managedXvfb = providers.environmentVariable('GALLERY_MANAGED_XVFB')
+			.map { Boolean.parseBoolean(it) }
+			.orElse(false)
+		useXVFB.set(managedXvfb.map { !it })
+		silenceAudio.set(true)
+		programArgs.addAll(['--width', '1920', '--height', '1080'])
+		jvmArgs.add('-Dfabric.client.gametest')
+		jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+		jvmArgs.add('-Dminecraftmodconventions.clientGameTest=false')
+		jvmArgs.add('-Dminecraftmodconventions.clientGameTestRecorder.inputOverlay=false')
+		jvmArgs.add("-Daccelerateddamage.gallery.outputDir=${galleryOutputDir.get().asFile.absolutePath}")
+	}
+}
