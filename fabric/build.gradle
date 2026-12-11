@@ -1,3 +1,4 @@
+import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestOptions
 import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestProductionRunTask
 
 sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSet ->
@@ -13,7 +14,7 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 			runDirFile.mkdirs()
 			new File(runDirFile, 'eula.txt').text = 'eula=true\n'
 			new File(runDirFile, 'options.txt').text = [
-				'version:5023',
+				"version:${ClientGameTestOptions.OPTIONS_VERSION}",
 				'lang:en_us',
 				'fullscreen:false',
 				'overrideWidth:1920',

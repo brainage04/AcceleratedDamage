@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Pair;
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.InputOverlay;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.IOException;
@@ -35,7 +36,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.clock.ClockTimeMarkers;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -71,12 +74,14 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final String NATURAL_WORLD_SEED = "accelerateddamage-meadow-42";
     private static final int IMAGE_WIDTH = 1920;
     private static final int IMAGE_HEIGHT = 1080;
-    private static final long MORNING_SUN_TICKS = 6000L;
     private static final int CLEAR_WEATHER_TICKS = 100_000;
     private static final int BIOME_SEARCH_RADIUS = 1600;
     private static final int CLEARING_SCAN_RADIUS = 64;
     private static final int CLEARING_SCAN_STEP = 4;
-    private static final int CHUNK_RENDER_WAIT_TICKS = 60;
+    private static final int RENDER_CHUNK_WINDOW_RADIUS = 10;
+    private static final int CHUNK_WINDOW_TIMEOUT_TICKS = 400;
+    private static final int RENDER_SETTLED_IDLE_TICKS = 10;
+    private static final int RENDER_SETTLED_TIMEOUT_TICKS = 200;
     private static final String GALLERY_TEAM = "natural_gallery";
     private static final double ARROW_GRAVITY_AIM_LIFT = 0.45D;
 
@@ -156,10 +161,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
     private static Path resolveOutputDir() {
         final String configured = System.getProperty(OUTPUT_DIR_PROPERTY);
-        final Path dir =
-                configured == null || configured.isBlank()
-                        ? Path.of("build/gallery").toAbsolutePath()
-                        : Path.of(configured).toAbsolutePath();
+        if (configured == null || configured.isBlank()) {
+            throw new IllegalStateException(
+                    "Required system property '" + OUTPUT_DIR_PROPERTY + "' is not set.");
+        }
+        final Path dir = Path.of(configured).toAbsolutePath();
         try {
             Files.createDirectories(dir);
         } catch (final IOException exception) {
@@ -202,8 +208,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         rules.set(ModGameRules.fasterEffectTicking, false, server);
 
         server.clockManager()
-                .setTotalTicks(
-                        level.dimensionType().defaultClock().orElseThrow(), MORNING_SUN_TICKS);
+                .moveToTimeMarker(
+                        level.dimensionType().defaultClock().orElseThrow(), ClockTimeMarkers.NOON);
         server.setWeatherParameters(CLEAR_WEATHER_TICKS, 0, false, false);
 
         final Scoreboard scoreboard = server.getScoreboard();
@@ -222,7 +228,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     /// Finds a naturally level grass clearing facing North (-Z) toward trees and rolling terrain,
     /// so attackers at lower X appear on the left and targets at higher X appear on the right.
     private static BlockPos findScenicClearing(final ServerLevel level) {
-        BlockPos anchor = BlockPos.ZERO;
         final Pair<BlockPos, Holder<Biome>> biomeHit =
                 level.findClosestBiome3d(
                         holder ->
@@ -233,9 +238,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                         BIOME_SEARCH_RADIUS,
                         32,
                         64);
-        if (biomeHit != null) {
-            anchor = biomeHit.getFirst();
+        if (biomeHit == null) {
+            throw new AssertionError(
+                    "No plains, meadow, or sunflower plains biome found within "
+                            + BIOME_SEARCH_RADIUS
+                            + " blocks of world origin.");
         }
+        final BlockPos anchor = biomeHit.getFirst();
 
         BlockPos bestPos = null;
         int bestScore = Integer.MIN_VALUE;
@@ -397,8 +406,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             rules.set(ModGameRules.instantShoot, true, current);
                             rules.set(ModGameRules.disableIframes, true, current);
                             rules.set(ModGameRules.disableAttackCooldown, false, current);
+                            clearNearbyMobs(level, origin);
 
-                            // Camera faces North (-Z), so smaller X is LEFT and larger X is RIGHT.
                             final double archer1X = origin.getX() - 0.2D;
                             final double archer1Z = origin.getZ() + 0.4D;
                             final double archer2X = origin.getX() + 0.9D;
@@ -570,7 +579,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
         takeCleanScreenshot(context, outputDir, "01-arrow-stream-before");
 
-        // Continue firing while the queued stream slams into the target under disable_i_frames.
         for (int tick = 0; tick < 6; tick++) {
             final int step = tick;
             server.runOnServer(
@@ -642,6 +650,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             rules.set(ModGameRules.disableIframes, true, current);
                             rules.set(ModGameRules.disableAttackCooldown, true, current);
                             rules.set(ModGameRules.instantShoot, false, current);
+                            clearNearbyMobs(level, origin);
 
                             final double attackerX = origin.getX() + 4.2D;
                             final double attackerZ = origin.getZ() + 0.1D;
@@ -740,9 +749,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         final float initialEffectiveHealth =
                 server.computeOnServer(current -> effectiveHealth(player(current, actorIds[1])));
 
-        // Unleash 4 rapid consecutive melee hits in 5 ticks: 3 grounded Sharpness V sweep hits
-        // followed by a falling crit strike so sweep arcs, crit stars, enchanted sparks, damage
-        // hearts, red hurt flash and knockback all show together from real AcceleratedDamage hits.
+        // Land three grounded Sharpness V sweep hits followed by a falling crit strike in 5 ticks
+        // so sweep arcs, crit stars, enchanted sparks, damage hearts and red hurt flash appear
+        // together from AcceleratedDamage hits.
         int hitsLanded = 0;
         float previousHealth = initialEffectiveHealth;
         for (int hit = 0; hit < 4; hit++) {
@@ -753,20 +762,17 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                 final ServerLevel level = current.overworld();
                                 final ServerPlayer attacker = player(current, actorIds[0]);
                                 final ServerPlayer target = player(current, actorIds[1]);
-                                final double attackerGroundY =
-                                        groundY(
-                                                level,
-                                                (int) Math.floor(attacker.getX()),
-                                                (int) Math.floor(attacker.getZ()));
                                 final boolean critHit = hitIndex == 3;
                                 final double lungeX = target.getX() - 2.15D;
-                                final double lungeY =
-                                        critHit ? attackerGroundY + 0.45D : attackerGroundY;
+                                final double lungeZ = target.getZ() + 0.15D;
+                                final double lungeGroundY =
+                                        groundY(level, Mth.floor(lungeX), Mth.floor(lungeZ));
+                                final double lungeY = critHit ? lungeGroundY + 0.45D : lungeGroundY;
                                 attacker.teleportTo(
                                         level,
                                         lungeX,
                                         lungeY,
-                                        target.getZ() + 0.15D,
+                                        lungeZ,
                                         Set.of(),
                                         attacker.getYRot(),
                                         attacker.getXRot(),
@@ -842,9 +848,10 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     }
 
     private static void waitForChunksRendered(final ClientGameTestContext context) {
-        context.waitTicks(CHUNK_RENDER_WAIT_TICKS);
-        context.waitFor(client -> client.levelRenderer.hasRenderedAllSections(), 160);
-        context.waitTicks(20);
+        ClientGameTestWaits.waitForChunkWindow(
+                context, RENDER_CHUNK_WINDOW_RADIUS, CHUNK_WINDOW_TIMEOUT_TICKS);
+        ClientGameTestWaits.waitForRenderSettled(
+                context, RENDER_SETTLED_IDLE_TICKS, RENDER_SETTLED_TIMEOUT_TICKS);
     }
 
     private static ServerPlayer spawnActor(
@@ -948,17 +955,24 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         viewer.resetFallDistance();
     }
 
+    // Player movement is client-authoritative (Player.java:1141-1145 restores server deltaMovement
+    // after queuing ClientboundSetEntityMotionPacket), so headless EmbeddedChannel actors never
+    // send movement packets and need explicit displacement to show knockback on screen.
     private static void nudgeKnockback(final ServerPlayer target, final Vec3 offset) {
+        final double destX = target.getX() + offset.x;
+        final double destZ = target.getZ() + offset.z;
+        final double destGroundY = groundY(target.level(), Mth.floor(destX), Mth.floor(destZ));
+        final double destY = Math.max(target.getY() + offset.y, destGroundY);
         target.teleportTo(
                 target.level(),
-                target.getX() + offset.x,
-                target.getY() + offset.y,
-                target.getZ() + offset.z,
+                destX,
+                destY,
+                destZ,
                 Set.of(),
                 target.getYRot(),
                 target.getXRot(),
                 false);
-        target.setOnGround(offset.y <= 0.0D);
+        target.setOnGround(destY <= destGroundY);
     }
 
     private static float effectiveHealth(final ServerPlayer player) {
