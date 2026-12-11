@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "accelerateddamage-gallery",
+	"version": "1.0.0",
+	"name": "Accelerated Damage Natural Gallery",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"io.github.brainage04.accelerateddamage.recording.AcceleratedDamageNaturalGallery"
+		]
+	}
+}
