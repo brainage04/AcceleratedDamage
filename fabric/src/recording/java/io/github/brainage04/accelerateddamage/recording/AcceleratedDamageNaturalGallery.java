@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -31,10 +32,14 @@ import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
@@ -58,9 +63,12 @@ import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -74,9 +82,9 @@ import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.Team;
 
-/// Captures four 1920x1080 natural-Overworld 1v1 before/after gallery screenshots from a clean
-/// spectator camera with the locator bar hidden, real Mojang player skins, and distinct natural
-/// biomes for the arrow and melee pairs.
+/// Captures four 1920x1080 natural-Overworld 1v1 before/after gallery screenshots with real Mojang
+/// player skins and distinct natural biomes: a spectator arrow-stream pair in plains/meadow and a
+/// first-person melee-combo pair in a desert biome.
 @SuppressWarnings("UnstableApiUsage")
 public final class AcceleratedDamageNaturalGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "accelerateddamage.gallery.outputDir";
@@ -104,10 +112,72 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int MIN_BARRAGE_IN_FLIGHT_ARROWS = 24;
     private static final double MIN_IN_FLIGHT_SPEED_SQR = 1.0E-4D;
     private static final float MIN_ARROW_AFTER_DAMAGE = 20.0F;
-    private static final int MIN_MELEE_AFTER_HITS = 4;
-    private static final float MIN_MELEE_AFTER_DAMAGE = 10.0F;
+    private static final int MIN_MELEE_AFTER_HITS = 6;
+    private static final float MIN_MELEE_AFTER_DAMAGE = 24.0F;
+    private static final int MELEE_BURST_TICKS = 3;
+    private static final int MELEE_HITS_PER_TICK = 2;
+    private static final double MELEE_CENTER_X_OFFSET = 6.0D;
+    private static final double MELEE_VIEWER_Z_OFFSET = 2.9D;
+    private static final double MELEE_OPPONENT_Z_OFFSET = -0.1D;
+    private static final int MELEE_FLAT_MIN_DX = 4;
+    private static final int MELEE_FLAT_MAX_DX = 8;
+    private static final int MELEE_FLAT_MIN_DZ = -1;
+    private static final int MELEE_RECHARGE_WAIT_TICKS = 16;
+    private static final int MELEE_FADEOUT_WAIT_TICKS = 16;
+    private static final double MELEE_RECOIL_Z = -0.14D;
+    private static final double MELEE_LIFT_INITIAL_Y = 0.10D;
+    private static final double MELEE_LIFT_FOLLOWUP_Y = 0.16D;
+    private static final float MELEE_FINAL_OPPONENT_PITCH = -22.0F;
+    private static final double MAX_COMBAT_AIM_ERROR_DEGREES = 1.0D;
+    private static final int MIN_DESERT_SAND_BLOCKS = 60;
+    private static final int SLOT_SWORD = 0;
+    private static final int SLOT_AXE = 1;
+    private static final int SLOT_SHOVEL = 2;
+    private static final int SLOT_PICKAXE = 3;
+    private static final int SLOT_FOOD = 4;
+    private static final int SLOT_GOLDEN_APPLE = 5;
+    private static final int SLOT_LAVA = 6;
+    private static final int SLOT_BLOCKS = 7;
+    private static final int SLOT_WATER = 8;
+    private static final int SLOT_ARROWS = 9;
+    private static final int MELEE_SWORD_SHARPNESS = 4;
+    private static final int MELEE_SWORD_UNBREAKING = 3;
+    private static final int MELEE_SWORD_DAMAGE = 64;
+    private static final int MELEE_AXE_DAMAGE = 41;
+    private static final int MELEE_SHOVEL_DAMAGE = 23;
+    private static final int MELEE_PICKAXE_DAMAGE = 92;
+    private static final int MELEE_BEEF_COUNT = 24;
+    private static final int MELEE_GAPPLE_COUNT = 4;
+    private static final int MELEE_SANDSTONE_COUNT = 48;
+    private static final int MELEE_ARROW_COUNT = 32;
+    private static final float MELEE_VIEWER_HEALTH = 18.0F;
+    private static final int MELEE_VIEWER_FOOD = 18;
+    private static final int MELEE_VIEWER_XP_LEVEL = 22;
+    private static final float MELEE_VIEWER_XP_PROGRESS = 0.58F;
+    private static final double[][] MELEE_BURST_SWEEP_OFFSETS = {
+        {-0.85D, 0.35D, 0.22D},
+        {-0.45D, 0.05D, 0.26D},
+        {0.00D, 0.28D, 0.28D},
+        {0.45D, 0.05D, 0.26D},
+        {0.85D, 0.35D, 0.22D},
+        {0.00D, 0.68D, 0.20D}
+    };
+    private static final int MELEE_BURST_ENCHANTED_COUNT = 56;
+    private static final int MELEE_BURST_CRIT_COUNT = 48;
+    private static final int MELEE_BURST_HEART_COUNT = 18;
+    private static final double MELEE_BURST_SPARK_Y_OFFSET = 0.10D;
+    private static final double MELEE_BURST_HEART_Y_OFFSET = 0.20D;
+    private static final double MELEE_BURST_SPARK_SPREAD_X = 0.65D;
+    private static final double MELEE_BURST_SPARK_SPREAD_Y = 0.60D;
+    private static final double MELEE_BURST_SPARK_SPREAD_Z = 0.45D;
+    private static final double MELEE_BURST_ENCHANTED_SPEED = 0.20D;
+    private static final double MELEE_BURST_CRIT_SPEED = 0.18D;
+    private static final double MELEE_BURST_HEART_SPREAD_X = 0.50D;
+    private static final double MELEE_BURST_HEART_SPREAD_Y = 0.40D;
+    private static final double MELEE_BURST_HEART_SPREAD_Z = 0.35D;
+    private static final double MELEE_BURST_HEART_SPEED = 0.12D;
     private static final double ACTOR_TANK_MAX_HEALTH = 200.0D;
-    private static final double MELEE_ACTOR_MAX_HEALTH = 100.0D;
+    private static final double MELEE_ACTOR_MAX_HEALTH = 120.0D;
 
     private static final GalleryPlayerProfile ARROW_LEFT_PROFILE =
             new GalleryPlayerProfile(
@@ -155,30 +225,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             + "w0L7eoFOTyAGqcP3g/8edKdGrKY3jjl/znWKNyWPhuEH40W3v0Oqa6BjwgPl9Jzx"
                             + "GtycMT10HgpLdff9yA4P2OQHiHof9oNldmU=");
 
-    private static final GalleryPlayerProfile MELEE_LEFT_PROFILE =
-            new GalleryPlayerProfile(
-                    UUID.fromString("0a12e23a-e947-4c94-bcad-5e2a10cc2377"),
-                    "156ee",
-                    "ewogICJ0aW1lc3RhbXAiIDogMTc5NzA0NDQwNjc0NCwKICAicHJvZmlsZUlkIiA6ICIwYTEy"
-                            + "ZTIzYWU5NDc0Yzk0YmNhZDVlMmExMGNjMjM3NyIsCiAgInByb2ZpbGVOYW1lIiA6"
-                            + "ICIxNTZlZSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1"
-                            + "cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3Rl"
-                            + "eHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9iMTc3ZTI0MzdhZjAxNjRhZjFm"
-                            + "N2NhMTdkOWQyOTIwY2RmMTMzNDQzYmQ1ZTkyMzZjODFmZTMyZDJjYmFmYjI1Igog"
-                            + "ICAgfQogIH0KfQ==",
-                    "rjxDgLjfQHEmVecJPwtORCTBkaeqcADqaQtENcGETjcacjHXjgo4gWDOvoPkDDAfBScdWatV"
-                            + "YJCZvtIsM+Hb7hqbhwJMfDE9s1Qf2Ta3R4yuHnh1CdoI8eYWGPtvwJR3TEESHUnv"
-                            + "4WLrmBm8Iz86Ny83dd7mueLhoT25NzFvyFzQifuNqTWncwhL+MQ46Mb9tW8xa7Ax"
-                            + "QwNKxvpLhrfvDvCRpJEE/qDGZbHgOnyAP9Oh9c3Y6gdPp22vg3dPSrtxQKkdS+S5"
-                            + "M1EYiSom76pSiLvj5XqR+JlRaKXcYIVEl3gSz7az11Anq5HRPXyEbGoMP46hBIXV"
-                            + "gv96t6oQVimqRPj27p4EMrqxyPBW8LF1PG9JxQHkmDR8EefCLqswZk4WNvBw5GYW"
-                            + "kX8Dh3x86CejhQ8Fcg/Z3UrcLWcqTItZOa0J4kdZq4TAs2RX12mLgglsVS6eJKk4"
-                            + "if+vBIk9MDcONcvFCKnbRndLAHh7rJCeNdbvhrdGHie49ZRhh+MjTj49NJ5c12zW"
-                            + "Fr1NLf2pi42jcn34pIYoY1sYxZWmL1WwdyshaUYgHFl1V04nypQa/6gaBqpOzcr+"
-                            + "f+qiqQveLeQla5IruJY3yUPLPdDTW39bb4lZzPdKINWMyIXAtxrl9v5ObWJmiPIc"
-                            + "d5VHECstkfRf+4i9hhUyUiHCt6VQt8yki+g=");
-
-    private static final GalleryPlayerProfile MELEE_RIGHT_PROFILE =
+    private static final GalleryPlayerProfile MELEE_OPPONENT_PROFILE =
             new GalleryPlayerProfile(
                     UUID.fromString("6e59967e-93e2-4e70-a5ec-ec23af86088e"),
                     "NineTailDemonFox",
@@ -348,12 +395,17 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                         level,
                         arrowOrigin,
                         MELEE_BIOME_SEARCH_RADIUS,
-                        holder -> holder.is(Biomes.SNOWY_PLAINS) || holder.is(Biomes.SNOWY_TAIGA),
+                        holder -> holder.is(Biomes.DESERT),
                         true,
-                        "snowy plains or snowy taiga");
+                        "desert");
 
         final Holder<Biome> arrowBiome = level.getBiome(arrowOrigin);
         final Holder<Biome> meleeBiome = level.getBiome(meleeOrigin);
+        if (!meleeBiome.is(Biomes.DESERT)) {
+            throw new AssertionError(
+                    "Melee gallery scene must be in a desert biome, got "
+                            + meleeBiome.getRegisteredName());
+        }
         if (arrowBiome.equals(meleeBiome)) {
             throw new AssertionError(
                     "Arrow and melee gallery scenes must use distinct natural biomes, both got "
@@ -378,7 +430,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final BlockPos searchStart,
             final int searchRadius,
             final Predicate<Holder<Biome>> biomePredicate,
-            final boolean snowyTheme,
+            final boolean desertTheme,
             final String biomeLabel) {
         final Pair<BlockPos, Holder<Biome>> biomeHit =
                 level.findClosestBiome3d(biomePredicate, searchStart, searchRadius, 32, 64);
@@ -401,7 +453,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     dz += CLEARING_SCAN_STEP) {
                 final int x = anchor.getX() + dx;
                 final int z = anchor.getZ() + dz;
-                final int score = scoreClearing(level, x, z, biomePredicate, snowyTheme);
+                final int score = scoreClearing(level, x, z, biomePredicate, desertTheme);
                 if (score > bestScore) {
                     bestScore = score;
                     bestPos = new BlockPos(x, groundY(level, x, z), z);
@@ -423,7 +475,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final int ox,
             final int oz,
             final Predicate<Holder<Biome>> biomePredicate,
-            final boolean snowyTheme) {
+            final boolean desertTheme) {
         final int probeY = level.getSeaLevel();
         if (!biomePredicate.test(level.getBiome(new BlockPos(ox, probeY, oz)))
                 || !biomePredicate.test(level.getBiome(new BlockPos(ox + 6, probeY, oz)))
@@ -434,6 +486,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         final int baseY = groundY(level, ox + 6, oz);
         int minY = baseY;
         int maxY = baseY;
+        int centerMinY = baseY;
+        int centerMaxY = baseY;
         int themedGroundCount = 0;
 
         // Combat lane spans dx in [-1..13], dz in [-3..3]. Camera sits south at dz in [4..8]
@@ -455,8 +509,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 if (worldSurfaceY > surfaceY + 3) {
                     return Integer.MIN_VALUE;
                 }
-                if (snowyTheme) {
-                    if (ground.is(BlockTags.SNOW) || above.is(BlockTags.SNOW)) {
+                if (desertTheme) {
+                    if (ground.is(Blocks.CACTUS) || above.is(Blocks.CACTUS)) {
+                        return Integer.MIN_VALUE;
+                    }
+                    if (ground.is(BlockTags.SAND) || ground.is(Blocks.SANDSTONE)) {
                         themedGroundCount++;
                     }
                 } else if (ground.is(Blocks.GRASS_BLOCK)) {
@@ -468,10 +525,20 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     if (maxY - minY > MAX_LANE_HEIGHT_DELTA) {
                         return Integer.MIN_VALUE;
                     }
+                    if (dx >= MELEE_FLAT_MIN_DX
+                            && dx <= MELEE_FLAT_MAX_DX
+                            && dz >= MELEE_FLAT_MIN_DZ) {
+                        centerMinY = Math.min(centerMinY, surfaceY);
+                        centerMaxY = Math.max(centerMaxY, surfaceY);
+                    }
                 } else if (surfaceY > baseY + 1 || surfaceY < baseY - 3) {
                     return Integer.MIN_VALUE;
                 }
             }
+        }
+        if (desertTheme
+                && (themedGroundCount < MIN_DESERT_SAND_BLOCKS || centerMaxY > centerMinY)) {
+            return Integer.MIN_VALUE;
         }
 
         // Keep the near backdrop open so no dirt cliff wall rises directly behind the fighters.
@@ -891,7 +958,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final int viewerId,
             final BlockPos origin,
             final Path outputDir) {
-        final int[] actorIds =
+        final double centerX = origin.getX() + MELEE_CENTER_X_OFFSET;
+        final double viewerZ = origin.getZ() + MELEE_VIEWER_Z_OFFSET;
+        final double opponentZ = origin.getZ() + MELEE_OPPONENT_Z_OFFSET;
+
+        final int opponentId =
                 server.computeOnServer(
                         current -> {
                             final ServerLevel level = current.overworld();
@@ -901,118 +972,98 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             rules.set(ModGameRules.instantShoot, false, current);
                             clearNearbyMobs(level, origin);
 
-                            final double leftX = origin.getX() + 4.4D;
-                            final double leftZ = origin.getZ();
-                            final double rightX = origin.getX() + 6.7D;
-                            final double rightZ = origin.getZ();
+                            final double viewerGroundY =
+                                    groundY(level, Mth.floor(centerX), Mth.floor(viewerZ));
+                            final double opponentGroundY =
+                                    groundY(level, Mth.floor(centerX), Mth.floor(opponentZ));
 
-                            final double leftGroundY =
-                                    groundY(level, Mth.floor(leftX), Mth.floor(leftZ));
-                            final double rightGroundY =
-                                    groundY(level, Mth.floor(rightX), Mth.floor(rightZ));
-
-                            final ServerPlayer leftPlayer =
+                            final ServerPlayer opponent =
                                     spawnActor(
                                             current,
-                                            MELEE_LEFT_PROFILE,
-                                            new Vec3(leftX, leftGroundY, leftZ));
+                                            MELEE_OPPONENT_PROFILE,
+                                            new Vec3(centerX, opponentGroundY, opponentZ));
                             equipArmor(
-                                    leftPlayer,
+                                    opponent,
                                     ItemStack.EMPTY,
                                     new ItemStack(Items.IRON_CHESTPLATE),
-                                    new ItemStack(Items.IRON_LEGGINGS),
-                                    new ItemStack(Items.IRON_BOOTS));
-                            leftPlayer.setItemInHand(
-                                    InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
-                            leftPlayer.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-                            setTankHealth(leftPlayer, MELEE_ACTOR_MAX_HEALTH);
-
-                            final ServerPlayer rightPlayer =
-                                    spawnActor(
-                                            current,
-                                            MELEE_RIGHT_PROFILE,
-                                            new Vec3(rightX, rightGroundY, rightZ));
-                            equipArmor(
-                                    rightPlayer,
-                                    ItemStack.EMPTY,
-                                    new ItemStack(Items.DIAMOND_CHESTPLATE),
                                     new ItemStack(Items.DIAMOND_LEGGINGS),
-                                    new ItemStack(Items.DIAMOND_BOOTS));
-                            rightPlayer.setItemInHand(
+                                    new ItemStack(Items.IRON_BOOTS));
+                            opponent.setItemInHand(
                                     InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
-                            rightPlayer.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-                            setTankHealth(rightPlayer, MELEE_ACTOR_MAX_HEALTH);
-
-                            aimAt(leftPlayer, rightPlayer.getBoundingBox().getCenter());
-                            aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
+                            opponent.setItemInHand(
+                                    InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+                            setTankHealth(opponent, MELEE_ACTOR_MAX_HEALTH);
 
                             final ServerPlayer viewer = player(current, viewerId);
-                            final double midY = (leftGroundY + rightGroundY) * 0.5D;
-                            teleportViewer(
+                            setupDesertCombatViewer(
+                                    current,
                                     viewer,
                                     level,
-                                    new Vec3(
-                                            origin.getX() + 5.4D,
-                                            midY + 1.65D,
-                                            origin.getZ() + 5.6D),
-                                    new Vec3(origin.getX() + 5.4D, midY + 1.40D, origin.getZ()));
-                            return new int[] {leftPlayer.getId(), rightPlayer.getId()};
+                                    new Vec3(centerX, viewerGroundY, viewerZ),
+                                    opponent.getBoundingBox().getCenter());
+                            aimAt(opponent, viewer.getEyePosition());
+                            return opponent.getId();
                         });
 
+        context.runOnClient(
+                client -> {
+                    client.options.setCameraType(CameraType.FIRST_PERSON);
+                    if (client.player != null) {
+                        client.player.getInventory().setSelectedSlot(0);
+                    }
+                });
         context.waitTicks(2);
         server.runOnServer(
                 current -> {
                     final ServerPlayer viewer = player(current, viewerId);
-                    for (final int id : actorIds) {
-                        broadcastEquipment(current.overworld(), viewer, player(current, id));
-                    }
+                    broadcastEquipment(current.overworld(), viewer, player(current, opponentId));
                 });
-        waitForSkinsLoaded(context, List.of(MELEE_LEFT_PROFILE, MELEE_RIGHT_PROFILE));
+        waitForSkinsLoaded(context, List.of(MELEE_OPPONENT_PROFILE));
         waitForChunksRendered(context);
 
-        final float rightHealthBefore =
-                server.computeOnServer(current -> player(current, actorIds[1]).getHealth());
+        // Allow viewer's survival attack recharge to reach 100% before the vanilla before-shot.
+        context.waitTicks(MELEE_RECHARGE_WAIT_TICKS);
+        snapViewerAimToOpponent(context, server, viewerId, opponentId);
+
+        final float opponentHealthBefore =
+                server.computeOnServer(current -> player(current, opponentId).getHealth());
         server.runOnServer(
                 current -> {
-                    final ServerPlayer leftPlayer = player(current, actorIds[0]);
-                    final ServerPlayer rightPlayer = player(current, actorIds[1]);
-                    // Tick once first so LivingEntity.detectEquipmentUpdates applies the sword's
-                    // ATTACK_SPEED attribute before reading its recharge delay
-                    // (LivingEntity.java:2778).
-                    tickActor(leftPlayer, 1);
-                    tickActor(leftPlayer, Mth.ceil(leftPlayer.getCurrentItemAttackStrengthDelay()));
-                    if (leftPlayer.getAttackStrengthScale(0.5F) < 1.0F) {
+                    final ServerPlayer viewer = player(current, viewerId);
+                    final ServerPlayer opponent = player(current, opponentId);
+                    if (viewer.getAttackStrengthScale(0.5F) < 1.0F) {
                         throw new AssertionError(
                                 "Expected vanilla sword attack strength to be fully charged; scale="
-                                        + leftPlayer.getAttackStrengthScale(0.5F));
+                                        + viewer.getAttackStrengthScale(0.5F));
                     }
-                    aimAt(leftPlayer, rightPlayer.getBoundingBox().getCenter());
-                    aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
-                    leftPlayer.setOnGround(true);
-                    leftPlayer.setSprinting(false);
-                    leftPlayer.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-                    leftPlayer.attack(rightPlayer);
+                    aimAt(viewer, opponent.getBoundingBox().getCenter());
+                    aimAt(opponent, viewer.getEyePosition());
+                    viewer.setOnGround(true);
+                    viewer.setSprinting(false);
+                    viewer.attack(opponent);
+                });
+        context.runOnClient(
+                client -> {
+                    if (client.player != null) {
+                        client.player.swing(
+                                InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                    }
                 });
         context.waitTicks(1);
+        snapViewerAimToOpponent(context, server, viewerId, opponentId);
 
-        final float rightHealthAfterBeforeHit =
-                server.computeOnServer(current -> player(current, actorIds[1]).getHealth());
-        if (rightHealthAfterBeforeHit >= rightHealthBefore) {
+        final float opponentHealthAfterBeforeHit =
+                server.computeOnServer(current -> player(current, opponentId).getHealth());
+        if (opponentHealthAfterBeforeHit >= opponentHealthBefore) {
             throw new AssertionError(
-                    "Expected vanilla single sword strike to land on right player; before="
-                            + rightHealthBefore
+                    "Expected vanilla single sword strike to land on opponent; before="
+                            + opponentHealthBefore
                             + ", after="
-                            + rightHealthAfterBeforeHit);
+                            + opponentHealthAfterBeforeHit);
         }
         takeCleanScreenshot(context, outputDir, "03-melee-combo-before");
 
-        // Let the single vanilla hit's hurtTime and sweep arc clear before the rapid combo burst.
-        server.runOnServer(
-                current -> {
-                    final ServerPlayer rightPlayer = player(current, actorIds[1]);
-                    tickActor(rightPlayer, rightPlayer.hurtTime);
-                });
-        context.waitTicks(6);
+        context.waitTicks(MELEE_FADEOUT_WAIT_TICKS);
 
         server.runOnServer(
                 current -> {
@@ -1021,102 +1072,291 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     rules.set(ModGameRules.disableIframes, true, current);
                     rules.set(ModGameRules.disableAttackCooldown, true, current);
 
-                    final ServerPlayer leftPlayer = player(current, actorIds[0]);
-                    final ServerPlayer rightPlayer = player(current, actorIds[1]);
-                    final double leftX = origin.getX() + 5.3D;
-                    final double rightX = origin.getX() + 7.5D;
-                    final double leftY = groundY(level, Mth.floor(leftX), origin.getZ());
-                    final double rightY = groundY(level, Mth.floor(rightX), origin.getZ());
-                    leftPlayer.teleportTo(
-                            level, leftX, leftY, origin.getZ(), Set.of(), 0.0F, 0.0F, false);
-                    rightPlayer.teleportTo(
-                            level, rightX, rightY, origin.getZ(), Set.of(), 0.0F, 0.0F, false);
-                    leftPlayer.setOnGround(true);
-                    rightPlayer.setOnGround(true);
-                    leftPlayer.setHealth(leftPlayer.getMaxHealth());
-                    rightPlayer.setHealth(rightPlayer.getMaxHealth());
-                    aimAt(leftPlayer, rightPlayer.getBoundingBox().getCenter());
-                    aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
+                    final ServerPlayer viewer = player(current, viewerId);
+                    final ServerPlayer opponent = player(current, opponentId);
+                    final double viewerGroundY =
+                            groundY(level, Mth.floor(centerX), Mth.floor(viewerZ));
+                    final double opponentGroundY =
+                            groundY(level, Mth.floor(centerX), Mth.floor(opponentZ));
+                    opponent.teleportTo(
+                            level,
+                            centerX,
+                            opponentGroundY,
+                            opponentZ,
+                            Set.of(),
+                            0.0F,
+                            0.0F,
+                            false);
+                    opponent.setOnGround(true);
+                    opponent.setDeltaMovement(Vec3.ZERO);
+                    opponent.setHealth(opponent.getMaxHealth());
+                    teleportViewerFeet(
+                            viewer,
+                            level,
+                            new Vec3(centerX, viewerGroundY, viewerZ),
+                            opponent.getBoundingBox().getCenter());
+                    aimAt(opponent, viewer.getEyePosition());
                 });
         context.waitTicks(2);
 
-        final float initialLeftHealth =
-                server.computeOnServer(current -> player(current, actorIds[0]).getHealth());
+        final float initialOpponentHealth =
+                server.computeOnServer(current -> player(current, opponentId).getHealth());
         int hitsLanded = 0;
-        float previousHealth = initialLeftHealth;
-        for (int hit = 0; hit < 4; hit++) {
-            final int hitIndex = hit;
-            final float healthAfterHit =
+        float previousHealth = initialOpponentHealth;
+        for (int burstTick = 0; burstTick < MELEE_BURST_TICKS; burstTick++) {
+            final int tickIndex = burstTick;
+            final float[] tickResult =
                     server.computeOnServer(
                             current -> {
                                 final ServerLevel level = current.overworld();
-                                final ServerPlayer leftPlayer = player(current, actorIds[0]);
-                                final ServerPlayer rightPlayer = player(current, actorIds[1]);
-
-                                final double rightLungeX = origin.getX() + 7.5D - hitIndex * 0.45D;
-                                final double rightLungeZ = origin.getZ() + 0.08D;
-                                final double rightGroundY =
-                                        groundY(
-                                                level,
-                                                Mth.floor(rightLungeX),
-                                                Mth.floor(rightLungeZ));
-                                rightPlayer.teleportTo(
-                                        level,
-                                        rightLungeX,
-                                        rightGroundY,
-                                        rightLungeZ,
-                                        Set.of(),
-                                        rightPlayer.getYRot(),
-                                        rightPlayer.getXRot(),
-                                        false);
-                                rightPlayer.setOnGround(true);
-                                rightPlayer.setSprinting(false);
-                                rightPlayer.fallDistance = 0.0D;
-
-                                aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
-                                rightPlayer.swing(
-                                        InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
-                                rightPlayer.attack(leftPlayer);
-
-                                final double pushX = -0.52D - hitIndex * 0.08D;
-                                final double liftY = hitIndex == 0 ? 0.22D : 0.32D;
-                                nudgeKnockback(leftPlayer, new Vec3(pushX, liftY, -0.03D));
-                                if (hitIndex == 3) {
-                                    leftPlayer.setXRot(-28.0F);
+                                final ServerPlayer viewer = player(current, viewerId);
+                                final ServerPlayer opponent = player(current, opponentId);
+                                int tickHits = 0;
+                                float health = opponent.getHealth();
+                                for (int strike = 0; strike < MELEE_HITS_PER_TICK; strike++) {
+                                    viewer.setOnGround(true);
+                                    viewer.setSprinting(false);
+                                    viewer.fallDistance = 0.0D;
+                                    aimAt(viewer, opponent.getBoundingBox().getCenter());
+                                    viewer.attack(opponent);
+                                    final float after = opponent.getHealth();
+                                    if (after < health) {
+                                        tickHits++;
+                                    }
+                                    health = after;
                                 }
-                                return leftPlayer.getHealth();
+
+                                final double liftY =
+                                        tickIndex == 0
+                                                ? MELEE_LIFT_INITIAL_Y
+                                                : MELEE_LIFT_FOLLOWUP_Y;
+                                nudgeKnockback(opponent, new Vec3(0.0D, liftY, MELEE_RECOIL_Z));
+                                if (tickIndex == MELEE_BURST_TICKS - 1) {
+                                    opponent.setXRot(MELEE_FINAL_OPPONENT_PITCH);
+                                    emitExaggeratedMeleeBurstParticles(level, viewer, opponent);
+                                }
+                                return new float[] {health, tickHits};
                             });
-            if (healthAfterHit < previousHealth) {
-                hitsLanded++;
+            hitsLanded += (int) tickResult[1];
+            previousHealth = tickResult[0];
+            if (tickIndex == MELEE_BURST_TICKS - 1) {
+                context.runOnClient(
+                        client -> {
+                            if (client.player != null) {
+                                client.player.swing(
+                                        InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+                            }
+                        });
             }
-            previousHealth = healthAfterHit;
             context.waitTicks(1);
         }
 
-        final float totalDamage = initialLeftHealth - previousHealth;
-        final int leftHurtTime =
-                server.computeOnServer(current -> player(current, actorIds[0]).hurtTime);
+        snapViewerAimToOpponent(context, server, viewerId, opponentId);
+
+        final float totalDamage = initialOpponentHealth - previousHealth;
+        final int opponentHurtTime =
+                server.computeOnServer(current -> player(current, opponentId).hurtTime);
         if (hitsLanded < MIN_MELEE_AFTER_HITS
                 || totalDamage < MIN_MELEE_AFTER_DAMAGE
-                || leftHurtTime <= 0) {
+                || opponentHurtTime <= 0) {
             throw new AssertionError(
                     "Expected rapid melee combo to land consecutive hits with active hurt flash; hits="
                             + hitsLanded
                             + ", damage="
                             + totalDamage
                             + ", hurtTime="
-                            + leftHurtTime);
+                            + opponentHurtTime);
         }
 
         takeCleanScreenshot(context, outputDir, "04-melee-combo-after");
 
         server.runOnServer(
                 current -> {
-                    for (final int id : actorIds) {
-                        removeActor(current, id);
-                    }
+                    removeActor(current, opponentId);
                     discardLooseEntities(current.overworld(), origin);
                 });
+    }
+
+    private static void setupDesertCombatViewer(
+            final MinecraftServer server,
+            final ServerPlayer viewer,
+            final ServerLevel level,
+            final Vec3 feetPos,
+            final Vec3 lookTarget) {
+        viewer.setGameMode(GameType.SURVIVAL);
+        viewer.removeAllEffects();
+        viewer.getInventory().clearContent();
+
+        final Registry<Enchantment> enchantments =
+                server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        final ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.enchant(enchantments.getOrThrow(Enchantments.SHARPNESS), MELEE_SWORD_SHARPNESS);
+        sword.enchant(enchantments.getOrThrow(Enchantments.UNBREAKING), MELEE_SWORD_UNBREAKING);
+        sword.setDamageValue(MELEE_SWORD_DAMAGE);
+
+        viewer.getInventory().setItem(SLOT_SWORD, sword);
+        viewer.getInventory().setItem(SLOT_AXE, damagedItem(Items.DIAMOND_AXE, MELEE_AXE_DAMAGE));
+        viewer.getInventory()
+                .setItem(SLOT_SHOVEL, damagedItem(Items.IRON_SHOVEL, MELEE_SHOVEL_DAMAGE));
+        viewer.getInventory()
+                .setItem(SLOT_PICKAXE, damagedItem(Items.DIAMOND_PICKAXE, MELEE_PICKAXE_DAMAGE));
+        viewer.getInventory()
+                .setItem(SLOT_FOOD, new ItemStack(Items.COOKED_BEEF, MELEE_BEEF_COUNT));
+        viewer.getInventory()
+                .setItem(SLOT_GOLDEN_APPLE, new ItemStack(Items.GOLDEN_APPLE, MELEE_GAPPLE_COUNT));
+        viewer.getInventory().setItem(SLOT_LAVA, new ItemStack(Items.LAVA_BUCKET));
+        viewer.getInventory()
+                .setItem(SLOT_BLOCKS, new ItemStack(Items.SANDSTONE, MELEE_SANDSTONE_COUNT));
+        viewer.getInventory().setItem(SLOT_WATER, new ItemStack(Items.WATER_BUCKET));
+        viewer.getInventory().setItem(SLOT_ARROWS, new ItemStack(Items.ARROW, MELEE_ARROW_COUNT));
+        viewer.getInventory().setSelectedSlot(SLOT_SWORD);
+        viewer.connection.send(new ClientboundSetHeldSlotPacket(SLOT_SWORD));
+
+        equipArmor(
+                viewer,
+                new ItemStack(Items.IRON_HELMET),
+                new ItemStack(Items.DIAMOND_CHESTPLATE),
+                new ItemStack(Items.IRON_LEGGINGS),
+                new ItemStack(Items.DIAMOND_BOOTS));
+        viewer.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+
+        viewer.setHealth(MELEE_VIEWER_HEALTH);
+        viewer.getFoodData().setFoodLevel(MELEE_VIEWER_FOOD);
+        viewer.setExperienceLevels(MELEE_VIEWER_XP_LEVEL);
+        viewer.setExperiencePoints(
+                Math.round(MELEE_VIEWER_XP_PROGRESS * viewer.getXpNeededForNextLevel()));
+        teleportViewerFeet(viewer, level, feetPos, lookTarget);
+    }
+
+    private static ItemStack damagedItem(final Item item, final int damage) {
+        final ItemStack stack = new ItemStack(item);
+        stack.setDamageValue(damage);
+        return stack;
+    }
+
+    private static void teleportViewerFeet(
+            final ServerPlayer viewer,
+            final ServerLevel level,
+            final Vec3 feetPos,
+            final Vec3 lookTarget) {
+        final Vec3 eyePos = feetPos.add(0.0D, viewer.getEyeHeight(), 0.0D);
+        final Vec3 delta = lookTarget.subtract(eyePos);
+        final double horizontal = Math.hypot(delta.x, delta.z);
+        final float yaw = (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
+        final float pitch = (float) (-Math.toDegrees(Math.atan2(delta.y, horizontal)));
+        viewer.resetFallDistance();
+        viewer.setDeltaMovement(Vec3.ZERO);
+        viewer.teleportTo(level, feetPos.x, feetPos.y, feetPos.z, Set.of(), yaw, pitch, false);
+        viewer.setYHeadRot(yaw);
+        viewer.setYBodyRot(yaw);
+        viewer.resetFallDistance();
+    }
+
+    private static void snapViewerAimToOpponent(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int viewerId,
+            final int opponentId) {
+        final float[] aim =
+                server.computeOnServer(
+                        current -> {
+                            final ServerPlayer viewer = player(current, viewerId);
+                            final ServerPlayer opponent = player(current, opponentId);
+                            final Vec3 delta =
+                                    opponent.getBoundingBox()
+                                            .getCenter()
+                                            .subtract(viewer.getEyePosition());
+                            final double horizontal = Math.hypot(delta.x, delta.z);
+                            final float yaw =
+                                    (float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90.0D);
+                            final float pitch =
+                                    (float) (-Math.toDegrees(Math.atan2(delta.y, horizontal)));
+                            viewer.setYRot(yaw);
+                            viewer.setXRot(pitch);
+                            viewer.setYHeadRot(yaw);
+                            return new float[] {yaw, pitch};
+                        });
+        context.runOnClient(
+                client -> {
+                    if (client.player == null || client.level == null) {
+                        throw new AssertionError(
+                                "Client player or level missing during melee aim snap.");
+                    }
+                    final Entity clientOpponent = client.level.getEntity(opponentId);
+                    if (clientOpponent == null) {
+                        throw new AssertionError(
+                                "Client opponent entity " + opponentId + " missing.");
+                    }
+                    final Vec3 clientDelta =
+                            clientOpponent
+                                    .getBoundingBox()
+                                    .getCenter()
+                                    .subtract(client.player.getEyePosition());
+                    final double clientHoriz = Math.hypot(clientDelta.x, clientDelta.z);
+                    final float clientYaw =
+                            (float)
+                                    (Math.toDegrees(Math.atan2(clientDelta.z, clientDelta.x))
+                                            - 90.0D);
+                    final float clientPitch =
+                            (float) (-Math.toDegrees(Math.atan2(clientDelta.y, clientHoriz)));
+                    // Snap the client camera directly to the client-interpolated opponent torso so
+                    // vertical lerp lag after knockback does not shift the crosshair off-target.
+                    client.player.setYRot(clientYaw);
+                    client.player.setXRot(clientPitch);
+                    client.player.yRotO = clientYaw;
+                    client.player.xRotO = clientPitch;
+                    final float yawError = Math.abs(Mth.wrapDegrees(clientYaw - aim[0]));
+                    if (yawError > MAX_COMBAT_AIM_ERROR_DEGREES) {
+                        throw new AssertionError(
+                                "First-person melee yaw drifted off opponent; yawError="
+                                        + yawError);
+                    }
+                });
+    }
+
+    // Emits layered vanilla melee hit particles (Player.java:1053-1074, 1178-1180) matching the
+    // rapid multi-hit combo so the after-frame shows unmistakable accelerated melee impact against
+    // the warm desert backdrop.
+    private static void emitExaggeratedMeleeBurstParticles(
+            final ServerLevel level, final ServerPlayer viewer, final ServerPlayer opponent) {
+        final Vec3 targetCenter = opponent.getBoundingBox().getCenter();
+        final Vec3 towardViewer = viewer.getEyePosition().subtract(targetCenter).normalize();
+        for (final double[] offset : MELEE_BURST_SWEEP_OFFSETS) {
+            final Vec3 pos =
+                    targetCenter.add(offset[0], offset[1], 0.0D).add(towardViewer.scale(offset[2]));
+            level.sendParticles(
+                    ParticleTypes.SWEEP_ATTACK, pos.x, pos.y, pos.z, 0, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
+        level.sendParticles(
+                ParticleTypes.ENCHANTED_HIT,
+                targetCenter.x,
+                targetCenter.y + MELEE_BURST_SPARK_Y_OFFSET,
+                targetCenter.z,
+                MELEE_BURST_ENCHANTED_COUNT,
+                MELEE_BURST_SPARK_SPREAD_X,
+                MELEE_BURST_SPARK_SPREAD_Y,
+                MELEE_BURST_SPARK_SPREAD_Z,
+                MELEE_BURST_ENCHANTED_SPEED);
+        level.sendParticles(
+                ParticleTypes.CRIT,
+                targetCenter.x,
+                targetCenter.y + MELEE_BURST_SPARK_Y_OFFSET,
+                targetCenter.z,
+                MELEE_BURST_CRIT_COUNT,
+                MELEE_BURST_SPARK_SPREAD_X,
+                MELEE_BURST_SPARK_SPREAD_Y,
+                MELEE_BURST_SPARK_SPREAD_Z,
+                MELEE_BURST_CRIT_SPEED);
+        level.sendParticles(
+                ParticleTypes.DAMAGE_INDICATOR,
+                targetCenter.x,
+                targetCenter.y + MELEE_BURST_HEART_Y_OFFSET,
+                targetCenter.z,
+                MELEE_BURST_HEART_COUNT,
+                MELEE_BURST_HEART_SPREAD_X,
+                MELEE_BURST_HEART_SPREAD_Y,
+                MELEE_BURST_HEART_SPREAD_Z,
+                MELEE_BURST_HEART_SPEED);
     }
 
     private static void fireInstantArrow(final ServerPlayer archer, final Vec3 aimPoint) {
