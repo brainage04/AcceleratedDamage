@@ -976,7 +976,16 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 current -> {
                     final ServerPlayer leftPlayer = player(current, actorIds[0]);
                     final ServerPlayer rightPlayer = player(current, actorIds[1]);
+                    // Tick once first so LivingEntity.detectEquipmentUpdates applies the sword's
+                    // ATTACK_SPEED attribute before reading its recharge delay
+                    // (LivingEntity.java:2778).
+                    tickActor(leftPlayer, 1);
                     tickActor(leftPlayer, Mth.ceil(leftPlayer.getCurrentItemAttackStrengthDelay()));
+                    if (leftPlayer.getAttackStrengthScale(0.5F) < 1.0F) {
+                        throw new AssertionError(
+                                "Expected vanilla sword attack strength to be fully charged; scale="
+                                        + leftPlayer.getAttackStrengthScale(0.5F));
+                    }
                     aimAt(leftPlayer, rightPlayer.getBoundingBox().getCenter());
                     aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
                     leftPlayer.setOnGround(true);
@@ -1173,7 +1182,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     return false;
                                 }
                                 // DefaultPlayerSkin.create also sets secure=true
-                                // (DefaultPlayerSkin.java:48-50), so require DownloadedTexture.
+                                // (DefaultPlayerSkin.java:48), so require DownloadedTexture.
                                 for (final GalleryPlayerProfile profile : profiles) {
                                     final PlayerInfo info =
                                             connection.getPlayerInfo(profile.uuid());
