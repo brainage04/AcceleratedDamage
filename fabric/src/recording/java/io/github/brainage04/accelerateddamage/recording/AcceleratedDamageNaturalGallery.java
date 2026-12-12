@@ -29,6 +29,7 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.ClientAsset;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.Connection;
@@ -56,6 +57,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
@@ -94,14 +96,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int SKIN_LOAD_TIMEOUT_TICKS = 240;
     private static final String GALLERY_TEAM = "natural_gallery";
     private static final double ARROW_GRAVITY_AIM_LIFT = 0.42D;
-    // BowItem.getPowerForTime divides by 20.0F directly with no public constant (BowItem.java:75).
-    private static final int VANILLA_FULL_DRAW_TICKS = 20;
-    private static final int VANILLA_SWORD_RECHARGE_TICKS = 14;
     private static final int BARRAGE_ARROWS_PER_TICK = 12;
     private static final int BARRAGE_NEAR_ARROWS = 8;
     private static final int BARRAGE_TICKS = 3;
+    private static final int MIN_NATURAL_EMBEDDED_ARROWS = 4;
     private static final int EMBEDDED_ARROW_TARGET_COUNT = 24;
     private static final int MIN_BARRAGE_IN_FLIGHT_ARROWS = 24;
+    private static final double MIN_IN_FLIGHT_SPEED_SQR = 1.0E-4D;
     private static final float MIN_ARROW_AFTER_DAMAGE = 20.0F;
     private static final int MIN_MELEE_AFTER_HITS = 4;
     private static final float MIN_MELEE_AFTER_DAMAGE = 10.0F;
@@ -313,7 +314,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         rules.set(GameRules.ADVANCE_WEATHER, false, server);
         rules.set(GameRules.SPAWN_MOBS, false, server);
         rules.set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
-        // Hide the spectator locator bar via the vanilla game rule (GameRules.java:49).
         rules.set(GameRules.LOCATOR_BAR, false, server);
         rules.set(ModGameRules.disableIframes, false, server);
         rules.set(ModGameRules.disableAttackCooldown, false, server);
@@ -326,10 +326,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         server.setWeatherParameters(CLEAR_WEATHER_TICKS, 0, false, false);
 
         final Scoreboard scoreboard = server.getScoreboard();
+        final PlayerTeam existingTeam = scoreboard.getPlayerTeam(GALLERY_TEAM);
         final PlayerTeam team =
-                scoreboard.getPlayerTeam(GALLERY_TEAM) != null
-                        ? scoreboard.getPlayerTeam(GALLERY_TEAM)
-                        : scoreboard.addPlayerTeam(GALLERY_TEAM);
+                existingTeam != null ? existingTeam : scoreboard.addPlayerTeam(GALLERY_TEAM);
         team.setNameTagVisibility(Team.Visibility.NEVER);
         team.setAllowFriendlyFire(true);
 
@@ -640,9 +639,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         waitForSkinsLoaded(context, List.of(ARROW_LEFT_PROFILE, ARROW_RIGHT_PROFILE));
         waitForChunksRendered(context);
 
-        // 01-arrow-stream-before: vanilla bow cadence, left player shooting right player.
         // Headless EmbeddedChannel actors are not ticked by ServerConnectionListener, so step
-        // leftPlayer.doTick() 20 times to reach full vanilla bow draw before releasing.
+        // leftPlayer.doTick() through BowItem.MAX_DRAW_DURATION before releasing.
         server.runOnServer(
                 current -> {
                     final ServerLevel level = current.overworld();
@@ -654,7 +652,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     .getCenter()
                                     .add(0.0D, ARROW_GRAVITY_AIM_LIFT, 0.0D);
                     aimAt(leftPlayer, aimPoint);
-                    tickActor(leftPlayer, VANILLA_FULL_DRAW_TICKS);
+                    tickActor(leftPlayer, BowItem.MAX_DRAW_DURATION);
                     final Set<Integer> beforeIds = collectArrowIds(level, origin);
                     leftPlayer.releaseUsingItem();
                     leftPlayer.startUsingItem(InteractionHand.MAIN_HAND);
@@ -667,7 +665,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     final AbstractArrow primary = fired.getFirst();
                     primary.setCritArrow(false);
                     final Vec3 direction = primary.getDeltaMovement().normalize();
-                    final Vec3 launchStart = leftPlayer.getEyePosition().add(direction.scale(2.8D));
+                    final Vec3 launchStart = leftPlayer.getEyePosition().add(direction.scale(2.4D));
                     positionCleanArrow(primary, launchStart, primary.getDeltaMovement());
 
                     final Arrow leadingArrow =
@@ -679,7 +677,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     leadingArrow.setCritArrow(false);
                     positionCleanArrow(
                             leadingArrow,
-                            leftPlayer.getEyePosition().add(direction.scale(7.2D)),
+                            leftPlayer.getEyePosition().add(direction.scale(5.8D)),
                             primary.getDeltaMovement());
                     level.addFreshEntity(leadingArrow);
                 });
@@ -700,8 +698,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         }
         takeCleanScreenshot(context, outputDir, "01-arrow-stream-before");
 
-        // 02-arrow-stream-after: same 1v1 scene, AcceleratedDamage enabled, right player unleashes
-        // an exaggerated (>10x) dense arrow stream into left player with tons of embedded arrows.
         server.runOnServer(
                 current -> {
                     final ServerLevel level = current.overworld();
@@ -739,8 +735,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         final float initialLeftHealth =
                 server.computeOnServer(current -> player(current, actorIds[0]).getHealth());
 
-        // Phase A: fire real instantShoot arrows into leftPlayer across 6 ticks to verify
-        // multi-hit damage with disableIframes = true and natural embedded arrows.
         for (int tick = 0; tick < 6; tick++) {
             server.runOnServer(
                     current -> {
@@ -764,9 +758,18 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             context.waitTicks(1);
         }
 
-        // Phase B: fire dense real instantShoot volleys across 3 ticks with fractional-tick
-        // spacing along the velocity vector so 36+ crisp arrows span wall-to-wall across the
-        // clearing, while leftPlayer takes fresh impact hits, red flash, and embedded arrows.
+        final int naturalEmbeddedArrows =
+                server.computeOnServer(current -> player(current, actorIds[0]).getArrowCount());
+        if (naturalEmbeddedArrows < MIN_NATURAL_EMBEDDED_ARROWS) {
+            throw new AssertionError(
+                    "Expected rapid instantShoot hits to naturally embed at least "
+                            + MIN_NATURAL_EMBEDDED_ARROWS
+                            + " arrows before barrage staging; got "
+                            + naturalEmbeddedArrows);
+        }
+
+        // Stagger multiple instantShoot volleys by fractional-tick steps along each arrow's
+        // velocity vector so mid-air arrows span continuously instead of clumping at tick bands.
         for (int volley = 0; volley < BARRAGE_TICKS; volley++) {
             final int volleyIndex = volley;
             server.runOnServer(
@@ -967,15 +970,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         waitForSkinsLoaded(context, List.of(MELEE_LEFT_PROFILE, MELEE_RIGHT_PROFILE));
         waitForChunksRendered(context);
 
-        // 03-melee-combo-before: vanilla single-hit rhythm, left player attacking right player.
-        // Step leftPlayer.doTick() to recharge vanilla sword attack strength before one strike.
         final float rightHealthBefore =
                 server.computeOnServer(current -> player(current, actorIds[1]).getHealth());
         server.runOnServer(
                 current -> {
                     final ServerPlayer leftPlayer = player(current, actorIds[0]);
                     final ServerPlayer rightPlayer = player(current, actorIds[1]);
-                    tickActor(leftPlayer, VANILLA_SWORD_RECHARGE_TICKS);
+                    tickActor(leftPlayer, Mth.ceil(leftPlayer.getCurrentItemAttackStrengthDelay()));
                     aimAt(leftPlayer, rightPlayer.getBoundingBox().getCenter());
                     aimAt(rightPlayer, leftPlayer.getBoundingBox().getCenter());
                     leftPlayer.setOnGround(true);
@@ -998,11 +999,12 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
         // Let the single vanilla hit's hurtTime and sweep arc clear before the rapid combo burst.
         server.runOnServer(
-                current -> tickActor(player(current, actorIds[1]), VANILLA_SWORD_RECHARGE_TICKS));
+                current -> {
+                    final ServerPlayer rightPlayer = player(current, actorIds[1]);
+                    tickActor(rightPlayer, rightPlayer.hurtTime);
+                });
         context.waitTicks(6);
 
-        // 04-melee-combo-after: same melee 1v1 scene, right player unleashes an exaggerated rapid
-        // melee combo burst on left player with disableIframes + disableAttackCooldown enabled.
         server.runOnServer(
                 current -> {
                     final ServerLevel level = current.overworld();
@@ -1067,8 +1069,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                         InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
                                 rightPlayer.attack(leftPlayer);
 
-                                // Displace leftPlayer progressively leftward and airborne to show
-                                // unmistakable rapid-combo knockback and juggle launch.
                                 final double pushX = -0.52D - hitIndex * 0.08D;
                                 final double liftY = hitIndex == 0 ? 0.22D : 0.32D;
                                 nudgeKnockback(leftPlayer, new Vec3(pushX, liftY, -0.03D));
@@ -1149,11 +1149,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         return fresh;
     }
 
+    // AbstractArrow.onHitBlock sets deltaMovement to Vec3.ZERO alongside setInGround(true)
+    // without setting Entity.onGround (AbstractArrow.java:538-540).
     private static int countInFlightArrows(final ServerLevel level, final BlockPos origin) {
         final AABB box = new AABB(origin).inflate(24.0D, 12.0D, 24.0D);
         int count = 0;
         for (final AbstractArrow arrow : level.getEntitiesOfClass(AbstractArrow.class, box)) {
-            if (!arrow.onGround()) {
+            if (arrow.getDeltaMovement().lengthSqr() > MIN_IN_FLIGHT_SPEED_SQR) {
                 count++;
             }
         }
@@ -1170,10 +1172,15 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                 if (connection == null) {
                                     return false;
                                 }
+                                // DefaultPlayerSkin.create also sets secure=true
+                                // (DefaultPlayerSkin.java:48-50), so require DownloadedTexture.
                                 for (final GalleryPlayerProfile profile : profiles) {
                                     final PlayerInfo info =
                                             connection.getPlayerInfo(profile.uuid());
-                                    if (info == null || !info.getSkin().secure()) {
+                                    if (info == null
+                                            || !(info.getSkin().body()
+                                                    instanceof ClientAsset.DownloadedTexture)
+                                            || !info.getSkin().secure()) {
                                         return false;
                                     }
                                 }
