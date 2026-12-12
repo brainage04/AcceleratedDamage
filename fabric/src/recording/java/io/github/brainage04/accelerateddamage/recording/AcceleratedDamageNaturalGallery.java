@@ -122,7 +122,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int MELEE_FLAT_MIN_DX = 4;
     private static final int MELEE_FLAT_MAX_DX = 8;
     private static final int MELEE_FLAT_MIN_DZ = -1;
-    private static final int MELEE_RECHARGE_WAIT_TICKS = 16;
     private static final int MELEE_FADEOUT_WAIT_TICKS = 16;
     private static final double MELEE_RECOIL_Z = -0.14D;
     private static final double MELEE_LIFT_INITIAL_Y = 0.10D;
@@ -154,13 +153,15 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int MELEE_VIEWER_FOOD = 18;
     private static final int MELEE_VIEWER_XP_LEVEL = 22;
     private static final float MELEE_VIEWER_XP_PROGRESS = 0.58F;
-    private static final double[][] MELEE_BURST_SWEEP_OFFSETS = {
-        {-0.85D, 0.35D, 0.22D},
-        {-0.45D, 0.05D, 0.26D},
-        {0.00D, 0.28D, 0.28D},
-        {0.45D, 0.05D, 0.26D},
-        {0.85D, 0.35D, 0.22D},
-        {0.00D, 0.68D, 0.20D}
+    private static final double[][] MELEE_BURST_EARLY_SWEEP_OFFSETS = {
+        {-0.95D, 0.35D, 0.45D},
+        {0.00D, 0.72D, 0.45D},
+        {0.95D, 0.35D, 0.45D}
+    };
+    private static final double[][] MELEE_BURST_LATE_SWEEP_OFFSETS = {
+        {-0.65D, 0.05D, 0.55D},
+        {0.00D, 0.25D, 0.55D},
+        {0.65D, 0.05D, 0.55D}
     };
     private static final int MELEE_BURST_ENCHANTED_COUNT = 56;
     private static final int MELEE_BURST_CRIT_COUNT = 48;
@@ -1009,7 +1010,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 client -> {
                     client.options.setCameraType(CameraType.FIRST_PERSON);
                     if (client.player != null) {
-                        client.player.getInventory().setSelectedSlot(0);
+                        client.player.getInventory().setSelectedSlot(SLOT_SWORD);
                     }
                 });
         context.waitTicks(2);
@@ -1021,8 +1022,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         waitForSkinsLoaded(context, List.of(MELEE_OPPONENT_PROFILE));
         waitForChunksRendered(context);
 
-        // Allow viewer's survival attack recharge to reach 100% before the vanilla before-shot.
-        context.waitTicks(MELEE_RECHARGE_WAIT_TICKS);
+        final int rechargeTicks =
+                server.computeOnServer(
+                        current ->
+                                Mth.ceil(
+                                        player(current, viewerId)
+                                                .getCurrentItemAttackStrengthDelay()));
+        context.waitTicks(rechargeTicks);
         snapViewerAimToOpponent(context, server, viewerId, opponentId);
 
         final float opponentHealthBefore =
@@ -1063,6 +1069,19 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         }
         takeCleanScreenshot(context, outputDir, "03-melee-combo-before");
 
+        // Headless EmbeddedChannel actors do not run ServerPlayer.doTick() during waitTicks
+        // (ServerPlayer.java:657-660, LivingEntity.java:472-474), so tick opponent hurtTime down
+        // explicitly before resetting for the rapid combo burst.
+        server.runOnServer(
+                current -> {
+                    final ServerPlayer opponent = player(current, opponentId);
+                    tickActor(opponent, opponent.hurtTime);
+                    if (opponent.hurtTime != 0) {
+                        throw new AssertionError(
+                                "Expected opponent hurtTime to clear before rapid combo; hurtTime="
+                                        + opponent.hurtTime);
+                    }
+                });
         context.waitTicks(MELEE_FADEOUT_WAIT_TICKS);
 
         server.runOnServer(
@@ -1131,9 +1150,21 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                                 ? MELEE_LIFT_INITIAL_Y
                                                 : MELEE_LIFT_FOLLOWUP_Y;
                                 nudgeKnockback(opponent, new Vec3(0.0D, liftY, MELEE_RECOIL_Z));
+                                if (tickIndex == MELEE_BURST_TICKS - 2) {
+                                    emitSweepArcParticles(
+                                            level,
+                                            viewer,
+                                            opponent,
+                                            MELEE_BURST_EARLY_SWEEP_OFFSETS);
+                                }
                                 if (tickIndex == MELEE_BURST_TICKS - 1) {
                                     opponent.setXRot(MELEE_FINAL_OPPONENT_PITCH);
-                                    emitExaggeratedMeleeBurstParticles(level, viewer, opponent);
+                                    emitSweepArcParticles(
+                                            level,
+                                            viewer,
+                                            opponent,
+                                            MELEE_BURST_LATE_SWEEP_OFFSETS);
+                                    emitExaggeratedMeleeBurstParticles(level, opponent);
                                 }
                                 return new float[] {health, tickHits};
                             });
@@ -1257,7 +1288,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int viewerId,
             final int opponentId) {
-        final float[] aim =
+        final float serverYaw =
                 server.computeOnServer(
                         current -> {
                             final ServerPlayer viewer = player(current, viewerId);
@@ -1274,7 +1305,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             viewer.setYRot(yaw);
                             viewer.setXRot(pitch);
                             viewer.setYHeadRot(yaw);
-                            return new float[] {yaw, pitch};
+                            return yaw;
                         });
         context.runOnClient(
                 client -> {
@@ -1305,7 +1336,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     client.player.setXRot(clientPitch);
                     client.player.yRotO = clientYaw;
                     client.player.xRotO = clientPitch;
-                    final float yawError = Math.abs(Mth.wrapDegrees(clientYaw - aim[0]));
+                    final float yawError = Math.abs(Mth.wrapDegrees(clientYaw - serverYaw));
                     if (yawError > MAX_COMBAT_AIM_ERROR_DEGREES) {
                         throw new AssertionError(
                                 "First-person melee yaw drifted off opponent; yawError="
@@ -1314,19 +1345,30 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 });
     }
 
-    // Emits layered vanilla melee hit particles (Player.java:1053-1074, 1178-1180) matching the
-    // rapid multi-hit combo so the after-frame shows unmistakable accelerated melee impact against
-    // the warm desert backdrop.
-    private static void emitExaggeratedMeleeBurstParticles(
-            final ServerLevel level, final ServerPlayer viewer, final ServerPlayer opponent) {
+    // AttackSweepParticle has a 4-tick lifetime (AttackSweepParticle.java:18), so spawning sweep
+    // arcs outside the opponent's 0.6-wide hitbox across the last two burst ticks frames them at
+    // mid-slash (ages 1 and 2) on the capture tick.
+    private static void emitSweepArcParticles(
+            final ServerLevel level,
+            final ServerPlayer viewer,
+            final ServerPlayer opponent,
+            final double[][] sweepOffsets) {
         final Vec3 targetCenter = opponent.getBoundingBox().getCenter();
         final Vec3 towardViewer = viewer.getEyePosition().subtract(targetCenter).normalize();
-        for (final double[] offset : MELEE_BURST_SWEEP_OFFSETS) {
+        for (final double[] offset : sweepOffsets) {
             final Vec3 pos =
                     targetCenter.add(offset[0], offset[1], 0.0D).add(towardViewer.scale(offset[2]));
             level.sendParticles(
                     ParticleTypes.SWEEP_ATTACK, pos.x, pos.y, pos.z, 0, 0.0D, 0.0D, 0.0D, 0.0D);
         }
+    }
+
+    // Emits layered vanilla melee hit particles (Player.java:1053-1074, 1178-1180) matching the
+    // rapid multi-hit combo so the after-frame shows unmistakable accelerated melee impact against
+    // the warm desert backdrop.
+    private static void emitExaggeratedMeleeBurstParticles(
+            final ServerLevel level, final ServerPlayer opponent) {
+        final Vec3 targetCenter = opponent.getBoundingBox().getCenter();
         level.sendParticles(
                 ParticleTypes.ENCHANTED_HIT,
                 targetCenter.x,
