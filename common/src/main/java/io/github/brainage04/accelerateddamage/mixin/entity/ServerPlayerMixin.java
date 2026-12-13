@@ -34,8 +34,7 @@ public abstract class ServerPlayerMixin implements IAttackSpeedSpoofState {
                             target =
                                     "Lnet/minecraft/server/level/ServerPlayer;damageCooldownTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void tick$decayInvulnerabilityFaster(
-            final ServerPlayer self, final int vanillaValue) {
+    private void tick$decayInvulnerabilityFaster(final ServerPlayer self, final int vanillaValue) {
         self.damageCooldownTime =
                 VirtualTime.isEnabled(self.level())
                         ? Math.max(0, vanillaValue - VirtualTime.LAST_OFFSET)
@@ -53,8 +52,7 @@ public abstract class ServerPlayerMixin implements IAttackSpeedSpoofState {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/food/FoodData;tick(Lnet/minecraft/server/level/ServerPlayer;)V"))
-    private void doTick$tickFoodFaster(
-            final FoodData foodData, final ServerPlayer player) {
+    private void doTick$tickFoodFaster(final FoodData foodData, final ServerPlayer player) {
         if (!VirtualTime.isEnabled(player.level())) {
             foodData.tick(player);
             return;

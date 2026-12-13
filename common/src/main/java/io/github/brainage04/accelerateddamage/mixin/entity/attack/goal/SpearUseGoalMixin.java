@@ -38,7 +38,8 @@ public abstract class SpearUseGoalMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/goal/SpearUseGoal;reducedTickDelay(I)I"),
             index = 0)
-    private int getKineticWeaponUseDuration$chargeUntilTheDamageWindowIsOver(final int vanillaTicks) {
+    private int getKineticWeaponUseDuration$chargeUntilTheDamageWindowIsOver(
+            final int vanillaTicks) {
         if (!VirtualTime.isEnabled(this.mob.level()) || vanillaTicks <= 0) {
             return vanillaTicks;
         }

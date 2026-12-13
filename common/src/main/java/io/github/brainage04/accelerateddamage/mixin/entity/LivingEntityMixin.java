@@ -1,11 +1,11 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
-import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import io.github.brainage04.accelerateddamage.util.VanillaConstants;
+import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EntityEvent;
+import net.minecraft.world.entity.LivingEntity;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -43,7 +43,8 @@ public abstract class LivingEntityMixin {
     private int hurtServer$readInvulnerability(final LivingEntity self) {
         if (self.level() instanceof ServerLevel level
                 && level.getGameRules().get(ModGameRules.disableIframes)) {
-            self.damageCooldownTime = Math.min(self.damageCooldownTime, VanillaConstants.HURT_DURATION_TICKS);
+            self.damageCooldownTime =
+                    Math.min(self.damageCooldownTime, VanillaConstants.HURT_DURATION_TICKS);
             return self.damageCooldownTime;
         }
         return VirtualTime.isEnabled(self.level())
