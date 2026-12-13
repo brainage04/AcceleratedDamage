@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Player.class)
 public abstract class PlayerMixin {
     @Inject(method = "getAttackStrengthScale", at = @At("HEAD"), cancellable = true)
-    private void acceleratedDamage$fullyChargeAttacks(
+    private void getAttackStrengthScale$fullyChargeAttacks(
             final float partialTick, final CallbackInfoReturnable<Float> cir) {
         final Player self = (Player) (Object) this;
         if (self.level() instanceof ServerLevel level
@@ -25,7 +25,7 @@ public abstract class PlayerMixin {
     }
 
     @Inject(method = "cannotAttackWithItem", at = @At("HEAD"), cancellable = true)
-    private void acceleratedDamage$allowImmediateItemAttacks(
+    private void cannotAttackWithItem$allowImmediateItemAttacks(
             final ItemStack stack,
             final int ticksSinceLastAttack,
             final CallbackInfoReturnable<Boolean> cir) {
@@ -37,7 +37,7 @@ public abstract class PlayerMixin {
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
-    private void acceleratedDamage$syncAttackSpeed(final CallbackInfo ci) {
+    private void tick$syncAttackSpeed(final CallbackInfo ci) {
         if ((Object) this instanceof ServerPlayer player) {
             AttackSpeedSync.sync(player);
         }

@@ -17,11 +17,11 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class MobEffectInstanceMixin {
     @Shadow private int duration;
 
-    @Unique private int acceleratedDamage$pendingOffsets;
+    @Unique private int accelerateddamage$pendingOffsets;
 
-    @Unique private int acceleratedDamage$infiniteTick;
+    @Unique private int accelerateddamage$infiniteTick;
 
-    @Unique private boolean acceleratedDamage$wasAcceleratingInfinite;
+    @Unique private boolean accelerateddamage$wasAcceleratingInfinite;
 
     @Redirect(
             method = "tickServer",
@@ -30,11 +30,11 @@ public abstract class MobEffectInstanceMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/effect/MobEffect;shouldApplyEffectTickThisTick(II)Z"))
-    private boolean acceleratedDamage$collectApplicationOffsets(
+    private boolean tickServer$collectApplicationOffsets(
             final MobEffect effect, final int tick, final int amplifier) {
-        this.acceleratedDamage$pendingOffsets = 0;
+        this.accelerateddamage$pendingOffsets = 0;
         if (!VirtualTime.isEnabled()) {
-            this.acceleratedDamage$wasAcceleratingInfinite = false;
+            this.accelerateddamage$wasAcceleratingInfinite = false;
             return effect.shouldApplyEffectTickThisTick(tick, amplifier);
         }
 
@@ -42,26 +42,26 @@ public abstract class MobEffectInstanceMixin {
         int ticksAdvanced = Math.min(VirtualTime.ACCELERATION, Math.max(this.duration, 0));
         boolean ascending = false;
         if (this.duration == MobEffectInstance.INFINITE_DURATION) {
-            if (!this.acceleratedDamage$wasAcceleratingInfinite) {
-                this.acceleratedDamage$infiniteTick = tick;
-                this.acceleratedDamage$wasAcceleratingInfinite = true;
+            if (!this.accelerateddamage$wasAcceleratingInfinite) {
+                this.accelerateddamage$infiniteTick = tick;
+                this.accelerateddamage$wasAcceleratingInfinite = true;
             }
-            currentTick = this.acceleratedDamage$infiniteTick;
-            this.acceleratedDamage$infiniteTick += VirtualTime.ACCELERATION;
+            currentTick = this.accelerateddamage$infiniteTick;
+            this.accelerateddamage$infiniteTick += VirtualTime.ACCELERATION;
             ticksAdvanced = VirtualTime.ACCELERATION;
             ascending = true;
         } else {
-            this.acceleratedDamage$wasAcceleratingInfinite = false;
+            this.accelerateddamage$wasAcceleratingInfinite = false;
         }
 
         for (int offset = 0; offset < ticksAdvanced; offset++) {
             final int scheduledTick =
                     EffectTickCadence.scheduledTick(currentTick, offset, ascending);
             if (effect.shouldApplyEffectTickThisTick(scheduledTick, amplifier)) {
-                this.acceleratedDamage$pendingOffsets |= 1 << offset;
+                this.accelerateddamage$pendingOffsets |= 1 << offset;
             }
         }
-        return this.acceleratedDamage$pendingOffsets != 0;
+        return this.accelerateddamage$pendingOffsets != 0;
     }
 
     @Redirect(
@@ -71,13 +71,13 @@ public abstract class MobEffectInstanceMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/effect/MobEffect;applyEffectTick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;I)Z"))
-    private boolean acceleratedDamage$applyAtEachOffset(
+    private boolean tickServer$applyAtEachOffset(
             final MobEffect effect,
             final ServerLevel level,
             final LivingEntity entity,
             final int amplifier) {
-        int offsets = this.acceleratedDamage$pendingOffsets;
-        this.acceleratedDamage$pendingOffsets = 0;
+        int offsets = this.accelerateddamage$pendingOffsets;
+        this.accelerateddamage$pendingOffsets = 0;
         if (offsets == 0) {
             return effect.applyEffectTick(level, entity, amplifier);
         }
@@ -103,7 +103,7 @@ public abstract class MobEffectInstanceMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/effect/MobEffectInstance;mapDuration(Lit/unimi/dsi/fastutil/ints/Int2IntFunction;)I"))
-    private int acceleratedDamage$decrementDurationFaster(
+    private int tickDownDuration$decrementDurationFaster(
             final MobEffectInstance instance, final Int2IntFunction vanillaMapper) {
         if (VirtualTime.isEnabled()) {
             return instance.mapDuration(

@@ -17,7 +17,7 @@ public abstract class ClientboundUpdateAttributesPacketMixin {
     @Shadow @Final private List<ClientboundUpdateAttributesPacket.AttributeSnapshot> attributes;
 
     @Inject(method = "<init>(ILjava/util/Collection;)V", at = @At("TAIL"))
-    private void acceleratedDamage$hideAttackCooldown(
+    private void init$hideAttackCooldown(
             final int entityId, final Collection<AttributeInstance> values, final CallbackInfo ci) {
         this.attributes.replaceAll(AttackSpeedSync::clientSnapshot);
     }

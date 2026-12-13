@@ -69,7 +69,7 @@ public final class AttackSpeedSync {
         // 26.3), and nothing about the server's attribute changes when the rule does, so the
         // player's own copy of the rule says when the client's snapshot is out of date.
         final boolean spoofed = rules.get(ModGameRules.disableAttackCooldown);
-        final AttackSpeedSpoofState state = (AttackSpeedSpoofState) player;
+        final IAttackSpeedSpoofState state = (IAttackSpeedSpoofState) player;
         if (state.isAttackSpeedSpoofed() != spoofed) {
             state.setAttackSpeedSpoofed(spoofed);
             player.getAttributes().getAttributesToSync().add(attackSpeed);

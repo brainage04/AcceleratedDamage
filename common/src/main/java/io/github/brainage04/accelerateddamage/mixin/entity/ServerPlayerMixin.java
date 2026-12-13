@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
-import io.github.brainage04.accelerateddamage.util.AttackSpeedSpoofState;
+import io.github.brainage04.accelerateddamage.util.IAttackSpeedSpoofState;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodData;
@@ -13,17 +13,17 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(ServerPlayer.class)
-public abstract class ServerPlayerMixin implements AttackSpeedSpoofState {
-    @Unique private boolean attackSpeedSpoofed;
+public abstract class ServerPlayerMixin implements IAttackSpeedSpoofState {
+    @Unique private boolean accelerateddamage$attackSpeedSpoofed;
 
     @Override
     public boolean isAttackSpeedSpoofed() {
-        return this.attackSpeedSpoofed;
+        return this.accelerateddamage$attackSpeedSpoofed;
     }
 
     @Override
     public void setAttackSpeedSpoofed(final boolean spoofed) {
-        this.attackSpeedSpoofed = spoofed;
+        this.accelerateddamage$attackSpeedSpoofed = spoofed;
     }
 
     @Redirect(
@@ -34,7 +34,7 @@ public abstract class ServerPlayerMixin implements AttackSpeedSpoofState {
                             target =
                                     "Lnet/minecraft/server/level/ServerPlayer;damageCooldownTime:I",
                             opcode = Opcodes.PUTFIELD))
-    private void acceleratedDamage$decayInvulnerabilityFaster(
+    private void tick$decayInvulnerabilityFaster(
             final ServerPlayer self, final int vanillaValue) {
         self.damageCooldownTime =
                 VirtualTime.isEnabled(self.level())
@@ -53,7 +53,7 @@ public abstract class ServerPlayerMixin implements AttackSpeedSpoofState {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/food/FoodData;tick(Lnet/minecraft/server/level/ServerPlayer;)V"))
-    private void acceleratedDamage$tickFoodFaster(
+    private void doTick$tickFoodFaster(
             final FoodData foodData, final ServerPlayer player) {
         if (!VirtualTime.isEnabled(player.level())) {
             foodData.tick(player);
@@ -76,7 +76,7 @@ public abstract class ServerPlayerMixin implements AttackSpeedSpoofState {
     @ModifyConstant(
             method = "tickRegeneration",
             constant = {@Constant(intValue = 20), @Constant(intValue = 10)})
-    private int acceleratedDamage$shortenPeacefulRegeneration(final int original) {
+    private int tickRegeneration$shortenPeacefulRegeneration(final int original) {
         return VirtualTime.isEnabled(((ServerPlayer) (Object) this).level())
                 ? original / VirtualTime.ACCELERATION
                 : original;

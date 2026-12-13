@@ -26,7 +26,7 @@ public abstract class SpearUseGoalMixin {
      * LivingEntity.java:2749-2751}) has run, so the engagement outlasts the use ticks by one goal
      * tick.
      */
-    @Unique private static final int GOAL_TICK_INTERVAL = 2;
+    @Unique private static final int accelerateddamage$GOAL_TICK_INTERVAL = 2;
 
     @Shadow @Final private Monster mob;
 
@@ -38,10 +38,10 @@ public abstract class SpearUseGoalMixin {
                             target =
                                     "Lnet/minecraft/world/entity/ai/goal/SpearUseGoal;reducedTickDelay(I)I"),
             index = 0)
-    private int acceleratedDamage$chargeUntilTheDamageWindowIsOver(final int vanillaTicks) {
+    private int getKineticWeaponUseDuration$chargeUntilTheDamageWindowIsOver(final int vanillaTicks) {
         if (!VirtualTime.isEnabled(this.mob.level()) || vanillaTicks <= 0) {
             return vanillaTicks;
         }
-        return VirtualTime.serverTicksToUse(vanillaTicks) + GOAL_TICK_INTERVAL;
+        return VirtualTime.serverTicksToUse(vanillaTicks) + accelerateddamage$GOAL_TICK_INTERVAL;
     }
 }

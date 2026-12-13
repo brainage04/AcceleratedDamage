@@ -18,7 +18,7 @@ public abstract class TridentItemMixin {
             method =
                     "releaseUsing(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;I)Z",
             constant = @Constant(intValue = 10))
-    private int acceleratedDamage$useConfiguredThrowThreshold(
+    private int releaseUsing$useConfiguredThrowThreshold(
             final int original,
             final ItemStack stack,
             final Level level,

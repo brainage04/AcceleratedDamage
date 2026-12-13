@@ -44,11 +44,11 @@ public abstract class LivingEntityItemUseMixin {
 
     @Shadow protected int useItemRemaining;
 
-    @Unique private ItemStack acceleratedDamage$classifiedStack;
+    @Unique private ItemStack accelerateddamage$classifiedStack;
 
-    @Unique private ItemEnchantments acceleratedDamage$classifiedEnchantments;
+    @Unique private ItemEnchantments accelerateddamage$classifiedEnchantments;
 
-    @Unique private boolean acceleratedDamage$hasSpinEffect;
+    @Unique private boolean accelerateddamage$hasSpinEffect;
 
     /**
      * Item-use countdown {@code useItemRemaining} ({@code --useItemRemaining == 0}): the read
@@ -63,9 +63,9 @@ public abstract class LivingEntityItemUseMixin {
                             value = "FIELD",
                             target = "Lnet/minecraft/world/entity/LivingEntity;useItemRemaining:I",
                             opcode = Opcodes.GETFIELD))
-    private int acceleratedDamage$useWeaponFaster(final LivingEntity self) {
+    private int updateUsingItem$useWeaponFaster(final LivingEntity self) {
         if (!VirtualTime.isEnabled(self.level())
-                || !this.acceleratedDamage$isWeaponTimer(this.useItem, self)) {
+                || !this.accelerateddamage$isWeaponTimer(this.useItem, self)) {
             return this.useItemRemaining;
         }
         return this.useItemRemaining > 0
@@ -80,10 +80,10 @@ public abstract class LivingEntityItemUseMixin {
      * blocking at vanilla speed.
      */
     @Unique
-    private boolean acceleratedDamage$isWeaponTimer(
+    private boolean accelerateddamage$isWeaponTimer(
             final ItemStack stack, final LivingEntity user) {
         if (stack.getItem() instanceof TridentItem) {
-            return this.acceleratedDamage$tridentIsWeaponTimer(stack, user);
+            return this.accelerateddamage$tridentIsWeaponTimer(stack, user);
         }
         return stack.getItem() instanceof ProjectileWeaponItem
                 || stack.has(DataComponents.KINETIC_WEAPON)
@@ -100,18 +100,18 @@ public abstract class LivingEntityItemUseMixin {
      * RemoveBinomial}).
      */
     @Unique
-    private boolean acceleratedDamage$tridentIsWeaponTimer(
+    private boolean accelerateddamage$tridentIsWeaponTimer(
             final ItemStack stack, final LivingEntity user) {
         final ItemEnchantments enchantments =
                 stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        if (stack != this.acceleratedDamage$classifiedStack
-                || enchantments != this.acceleratedDamage$classifiedEnchantments) {
-            this.acceleratedDamage$hasSpinEffect =
-                    acceleratedDamage$anyEnchantmentSpins(enchantments);
-            this.acceleratedDamage$classifiedStack = stack;
-            this.acceleratedDamage$classifiedEnchantments = enchantments;
+        if (stack != this.accelerateddamage$classifiedStack
+                || enchantments != this.accelerateddamage$classifiedEnchantments) {
+            this.accelerateddamage$hasSpinEffect =
+                    accelerateddamage$anyEnchantmentSpins(enchantments);
+            this.accelerateddamage$classifiedStack = stack;
+            this.accelerateddamage$classifiedEnchantments = enchantments;
         }
-        return !this.acceleratedDamage$hasSpinEffect
+        return !this.accelerateddamage$hasSpinEffect
                 || EnchantmentHelper.getTridentSpinAttackStrength(stack, user) <= 0.0F;
     }
 
@@ -121,7 +121,7 @@ public abstract class LivingEntityItemUseMixin {
      * component; walking the component allocates an iterator, which the per-tick path avoids.
      */
     @Unique
-    private static boolean acceleratedDamage$anyEnchantmentSpins(
+    private static boolean accelerateddamage$anyEnchantmentSpins(
             final ItemEnchantments enchantments) {
         for (Holder<Enchantment> enchantment : enchantments.keySet()) {
             if (enchantment

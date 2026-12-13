@@ -987,13 +987,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Puts one effect scenario's targets in place for one half, with fresh health and effects.
     /// {@code previous} holds the ids of the first half's targets, or is empty in the first half.
     @FunctionalInterface
-    private interface EffectSetup {
+    private interface IEffectSetup {
         List<Integer> place(MinecraftServer server, List<Integer> previous);
     }
 
     /// What a scene starts at its marker: the timers its curve is measured from.
     @FunctionalInterface
-    private interface EffectStart {
+    private interface IEffectStart {
         void begin(MinecraftServer server, List<Integer> targets);
     }
 
@@ -1012,8 +1012,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             Map<String, Optional<Holder<MobEffect>>> healers,
             Set<String> slowInVanilla,
             Set<String> underWater,
-            EffectSetup setup,
-            EffectStart start) {}
+            IEffectSetup setup,
+            IEffectStart start) {}
 
     /// A target the client must show in place: player-shaped ones also face the camera.
     private record ShotTarget(int id, String label, Vec3 position, float yaw, boolean faces) {}
@@ -5016,11 +5016,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             boolean cooldownRuleToo,
             Consumer<ServerPlayer> equip,
             Consumer<ClientGameTestContext> ready,
-            ShotInput input,
+            IShotInput input,
             Function<Options, KeyMapping> key) {}
 
     @FunctionalInterface
-    private interface ShotInput {
+    private interface IShotInput {
         void fire(ClientGameTestContext context, int targetId, int shot);
     }
 

@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(SpearAttack.class)
 public abstract class SpearAttackMixin {
     @ModifyReturnValue(method = "getKineticWeaponUseDuration", at = @At("RETURN"))
-    private int acceleratedDamage$chargeUntilTheDamageWindowIsOver(
+    private int getKineticWeaponUseDuration$chargeUntilTheDamageWindowIsOver(
             final int vanillaTicks, final PathfinderMob mob) {
         return VirtualTime.isEnabled(mob.level())
                 ? VirtualTime.serverTicksToUse(vanillaTicks)
