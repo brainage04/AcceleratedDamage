@@ -223,7 +223,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// The last coverage over {@link #MAX_ENTITY_SCREEN_COVERAGE} since the last frame check, or
     /// null when no frame's entities and particles covered more than that.
-    private static volatile String LAST_FRAME_VIOLATION;
+    private static volatile String lastFrameViolation;
 
     private static final int NO_SKELETON = -1;
 
@@ -255,15 +255,15 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// The client entity id of the skeleton whose frames the check follows, or {@link
     /// #NO_SKELETON}. Set once the client has the skeleton, cleared when its half ends.
-    private static volatile int SKELETON_TRACKED_ID = NO_SKELETON;
+    private static volatile int skeletonTrackedId = NO_SKELETON;
 
     /// The first thing wrong with a frame of the tracked skeleton ({@code FRAME_*}), or {@link
     /// #FRAME_OK}. The render thread writes {@link #SKELETON_FAULT_NUMBERS} before it and checks no
     /// further frame once it is set.
-    private static volatile int SKELETON_FRAME_FAULT = FRAME_OK;
+    private static volatile int skeletonFrameFault = FRAME_OK;
 
     /// How many frames the check has looked at since the tracking started.
-    private static volatile int SKELETON_FRAMES_CHECKED;
+    private static volatile int skeletonFramesChecked;
 
     private static final double[] SKELETON_FAULT_NUMBERS = new double[SKELETON_FAULT_NUMBER_COUNT];
 
@@ -342,7 +342,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static boolean spriteImagesBroken;
 
     /// The health the current half's last caption showed, for {@link #requireLastCaptionShown}.
-    private static volatile Float LAST_CAPTION_HEALTH;
+    private static volatile Float lastCaptionHealth;
 
     private static final int ARENA_Y = 64;
     private static final double RANGE_X = -6.5D;
@@ -751,7 +751,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// The anchors of the targets in {@link #TRACKED}, published for the client thread, which must
     /// not read the map while the server thread changes it.
-    private static volatile Map<UUID, Vec3> TRACKED_ANCHORS = Map.of();
+    private static volatile Map<UUID, Vec3> trackedAnchors = Map.of();
 
     private static boolean listenersRegistered;
 
@@ -1313,7 +1313,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             if (!(entity instanceof net.minecraft.world.entity.player.Player player)) {
                 continue;
             }
-            final Vec3 anchor = TRACKED_ANCHORS.get(player.getUUID());
+            final Vec3 anchor = trackedAnchors.get(player.getUUID());
             if (anchor == null) {
                 continue;
             }
@@ -1398,8 +1398,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// The check runs at every stage marker and after every shot, so a body across the lens fails
     /// the run instead of reaching the film.
     private static void requireNoEntityFillsTheFrame(final String stage) {
-        final String violation = LAST_FRAME_VIOLATION;
-        LAST_FRAME_VIOLATION = null;
+        final String violation = lastFrameViolation;
+        lastFrameViolation = null;
         if (violation != null) {
             throw new AssertionError(
                     "Expected no entity to fill the frame in " + stage + ": " + violation);
@@ -1424,11 +1424,11 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// Stops following the skeleton and returns the first thing that was wrong with its frames
     /// ({@code FRAME_*}), {@link #FRAME_NOT_CHECKED} when the render thread checked none.
     private static int endSkeletonTracking() {
-        SKELETON_TRACKED_ID = NO_SKELETON;
-        final int fault = SKELETON_FRAME_FAULT;
-        final int checked = SKELETON_FRAMES_CHECKED;
-        SKELETON_FRAME_FAULT = FRAME_OK;
-        SKELETON_FRAMES_CHECKED = 0;
+        skeletonTrackedId = NO_SKELETON;
+        final int fault = skeletonFrameFault;
+        final int checked = skeletonFramesChecked;
+        skeletonFrameFault = FRAME_OK;
+        skeletonFramesChecked = 0;
         return fault == FRAME_OK && checked == 0 ? FRAME_NOT_CHECKED : fault;
     }
 
@@ -1474,18 +1474,18 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final Minecraft client,
             final Matrix4f viewProjection,
             final Vec3 eye) {
-        final int id = SKELETON_TRACKED_ID;
-        if (id == NO_SKELETON || SKELETON_FRAME_FAULT != FRAME_OK) {
+        final int id = skeletonTrackedId;
+        if (id == NO_SKELETON || skeletonFrameFault != FRAME_OK) {
             return;
         }
-        SKELETON_FRAMES_CHECKED = SKELETON_FRAMES_CHECKED + 1;
+        skeletonFramesChecked = skeletonFramesChecked + 1;
         final Entity skeleton = context.level().getEntity(id);
         if (skeleton == null) {
-            SKELETON_FRAME_FAULT = FRAME_ENTITY_MISSING;
+            skeletonFrameFault = FRAME_ENTITY_MISSING;
             return;
         }
         if (cameraIsDistorted(client, context.deltaTracker().getGameTimeDeltaPartialTick(true))) {
-            SKELETON_FRAME_FAULT = FRAME_CAMERA_DISTORTED;
+            skeletonFrameFault = FRAME_CAMERA_DISTORTED;
             return;
         }
         final float partialTick =
@@ -1512,7 +1512,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 SKELETON_FAULT_NUMBERS[3] = SKELETON_CORNER.x / SKELETON_CORNER.w;
                 SKELETON_FAULT_NUMBERS[4] = SKELETON_CORNER.y / SKELETON_CORNER.w;
                 SKELETON_FAULT_NUMBERS[5] = SKELETON_CORNER.w;
-                SKELETON_FRAME_FAULT = FRAME_CORNER_OUT;
+                skeletonFrameFault = FRAME_CORNER_OUT;
                 return;
             }
         }
@@ -1809,7 +1809,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         final double covered =
                 largestCoverage() / (double) (COVERAGE_GRID_WIDTH * COVERAGE_GRID_HEIGHT);
         if (covered > MAX_ENTITY_SCREEN_COVERAGE) {
-            LAST_FRAME_VIOLATION =
+            lastFrameViolation =
                     String.format(
                             Locale.ROOT,
                             "entities and particles cover %.0f%% of the frame from the camera at"
@@ -3294,8 +3294,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int targetId,
             final Vec3 spot) {
-        SKELETON_FRAME_FAULT = FRAME_OK;
-        SKELETON_FRAMES_CHECKED = 0;
+        skeletonFrameFault = FRAME_OK;
+        skeletonFramesChecked = 0;
         final int skeletonId =
                 server.computeOnServer(
                         current -> {
@@ -3319,7 +3319,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         if (!fresh) {
             throw new AssertionError("Expected a fresh skeleton at " + spot + " before its half");
         }
-        SKELETON_TRACKED_ID = skeletonId;
+        skeletonTrackedId = skeletonId;
         return skeletonId;
     }
 
@@ -3347,9 +3347,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     /// Fails unless the framing check reports a tracked skeleton the client does not have.
     private static void requireFramingRejectsMissingEntity(final ClientGameTestContext context) {
-        SKELETON_FRAME_FAULT = FRAME_OK;
-        SKELETON_FRAMES_CHECKED = 0;
-        SKELETON_TRACKED_ID = UNUSED_ENTITY_ID;
+        skeletonFrameFault = FRAME_OK;
+        skeletonFramesChecked = 0;
+        skeletonTrackedId = UNUSED_ENTITY_ID;
         context.waitTicks(FRAMING_REJECT_TICKS);
         final int fault = endSkeletonTracking();
         if (fault != FRAME_ENTITY_MISSING) {
@@ -3381,7 +3381,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         "arrows " + reading.arrows() + ", health " + health(reading.health())),
                 caption.words(),
                 reading.metrics());
-        LAST_CAPTION_HEALTH = reading.health();
+        lastCaptionHealth = reading.health();
     }
 
     private record SkeletonReading(int arrows, float health, String metrics) {}
@@ -5371,7 +5371,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final boolean oncePerSource,
             final Consumer<MinecraftServer> prepare) {
         // Cleared so a half that never pushes a caption cannot be checked against the last half's.
-        LAST_CAPTION_HEALTH = null;
+        lastCaptionHealth = null;
         server.runOnServer(
                 current -> {
                     prepare.accept(current);
@@ -5750,7 +5750,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         label + ", " + caption.healthWord() + " " + health(reading.health())),
                 caption.words(),
                 reading.metrics());
-        LAST_CAPTION_HEALTH = reading.health();
+        lastCaptionHealth = reading.health();
         requireNoEntityFillsTheFrame(stage);
     }
 
@@ -5763,7 +5763,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     /// bow half's 8 shots at 5 ticks run up to {@link #HALF_TICKS}, and its last caption was cut
     /// from the take.
     private static void requireLastCaptionShown(final String stage, final HitLog log) {
-        final Float caption = LAST_CAPTION_HEALTH;
+        final Float caption = lastCaptionHealth;
         if (caption == null) {
             throw new AssertionError("Expected " + stage + " to push a caption");
         }
@@ -7077,7 +7077,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         anchors.put(id, tracked.anchor());
                     }
                 });
-        TRACKED_ANCHORS = Map.copyOf(anchors);
+        trackedAnchors = Map.copyOf(anchors);
     }
 
     /// An effect target: pinned in its cell with full effect-target health, facing the camera.
