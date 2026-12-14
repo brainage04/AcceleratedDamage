@@ -97,6 +97,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int CLEARING_SCAN_RADIUS = 64;
     private static final int CLEARING_SCAN_STEP = 6;
     private static final int MAX_LANE_HEIGHT_DELTA = 1;
+    private static final int GALLERY_DISTANCE_CHUNKS = 32;
+    private static final int GALLERY_SIMULATION_DISTANCE_CHUNKS = 8;
     private static final int RENDER_CHUNK_WINDOW_RADIUS = 10;
     private static final int CHUNK_WINDOW_TIMEOUT_TICKS = 400;
     private static final int RENDER_SETTLED_IDLE_TICKS = 10;
@@ -272,7 +274,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         context.runOnClient(
                 client -> {
                     InputOverlay.setEnabled(false);
-                    client.options.renderDistance().set(12);
+                    client.options.renderDistance().set(GALLERY_DISTANCE_CHUNKS);
                     client.options.cloudStatus().set(CloudStatus.FANCY);
                     client.options.particles().set(ParticleStatus.ALL);
                     client.options.guiScale().set(3);
@@ -339,8 +341,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         props.setProperty("level-type", "minecraft:normal");
         props.setProperty("level-seed", NATURAL_WORLD_SEED);
         props.setProperty("generate-structures", "true");
-        props.setProperty("view-distance", "12");
-        props.setProperty("simulation-distance", "8");
+        props.setProperty("view-distance", Integer.toString(GALLERY_DISTANCE_CHUNKS));
+        props.setProperty("simulation-distance", Integer.toString(GALLERY_SIMULATION_DISTANCE_CHUNKS));
         props.setProperty("spawn-protection", "0");
         props.setProperty("pvp", "true");
         props.setProperty("difficulty", "normal");

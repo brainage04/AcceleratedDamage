@@ -21,7 +21,7 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 				'overrideHeight:1080',
 				'guiScale:3',
 				'fov:0.0',
-				'renderDistance:12',
+				'renderDistance:32',
 				'simulationDistance:8',
 				'maxFps:60',
 				'enableVsync:false',
