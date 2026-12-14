@@ -342,7 +342,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         props.setProperty("level-seed", NATURAL_WORLD_SEED);
         props.setProperty("generate-structures", "true");
         props.setProperty("view-distance", Integer.toString(GALLERY_DISTANCE_CHUNKS));
-        props.setProperty("simulation-distance", Integer.toString(GALLERY_SIMULATION_DISTANCE_CHUNKS));
+        props.setProperty(
+                "simulation-distance", Integer.toString(GALLERY_SIMULATION_DISTANCE_CHUNKS));
         props.setProperty("spawn-protection", "0");
         props.setProperty("pvp", "true");
         props.setProperty("difficulty", "normal");
