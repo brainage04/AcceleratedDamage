@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.item;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.CrossbowItem;
@@ -21,8 +21,8 @@ public class CrossbowItemMixin {
             final ItemStack stack,
             final LivingEntity user,
             final CallbackInfoReturnable<Integer> cir) {
-        if (user.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.instantShoot)) {
+        if (user.level() instanceof ServerLevel
+                && AcceleratedDamageConfigManager.config().instantShoot()) {
             cir.setReturnValue(0);
         }
     }

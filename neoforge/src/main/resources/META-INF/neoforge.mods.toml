@@ -9,7 +9,7 @@ version="${version}"
 displayName="Accelerated Damage"
 iconFile="assets/accelerateddamage/icon.png"
 logoBlur=false
-description='''Server-side gamerules for accelerated combat and environmental damage.'''
+description='''Server-side settings for accelerated combat and environmental damage.'''
 authors="brainage04"
 displayURL="https://github.com/brainage04/AcceleratedDamage"
 
@@ -29,3 +29,10 @@ type="required"
 versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
+
+[[dependencies.accelerateddamage]]
+modId="brainagelib"
+type="required"
+versionRange="[${brainagelib_version},3.0.0)"
+ordering="AFTER"
+side="SERVER"

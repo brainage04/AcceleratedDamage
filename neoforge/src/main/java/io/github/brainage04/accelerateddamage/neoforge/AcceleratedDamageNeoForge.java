@@ -1,54 +1,36 @@
 package io.github.brainage04.accelerateddamage.neoforge;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.serialization.Codec;
+import com.mojang.brigadier.CommandDispatcher;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.platform.IAcceleratedDamagePlatform;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.nio.file.Path;
 import java.util.function.Consumer;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.flag.FeatureFlagSet;
-import net.minecraft.world.level.gamerules.GameRule;
-import net.minecraft.world.level.gamerules.GameRuleCategory;
-import net.minecraft.world.level.gamerules.GameRuleType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.registries.RegisterEvent;
 
 @Mod(AcceleratedDamage.MOD_ID)
 public final class AcceleratedDamageNeoForge implements IAcceleratedDamagePlatform {
-    private final Map<Identifier, GameRule<Boolean>> gameRules = new LinkedHashMap<>();
-
     public AcceleratedDamageNeoForge(final IEventBus modBus) {
         AcceleratedDamage.initialize(this);
-        modBus.addListener(
-                (RegisterEvent event) ->
-                        event.register(
-                                Registries.GAME_RULE,
-                                helper -> this.gameRules.forEach(helper::register)));
     }
 
     @Override
-    public GameRule<Boolean> registerBooleanGameRule(final String path) {
-        final GameRule<Boolean> rule =
-                new GameRule<>(
-                        GameRuleCategory.PLAYER,
-                        GameRuleType.BOOL,
-                        BoolArgumentType.bool(),
-                        (visitor, gameRule) -> visitor.visitBoolean(gameRule),
-                        Codec.BOOL,
-                        value -> value ? 1 : 0,
-                        false,
-                        FeatureFlagSet.of());
-        this.gameRules.put(Identifier.fromNamespaceAndPath(AcceleratedDamage.MOD_ID, path), rule);
-        return rule;
+    public Path configDirectory() {
+        return FMLPaths.CONFIGDIR.get();
+    }
+
+    @Override
+    public void registerCommands(final Consumer<CommandDispatcher<CommandSourceStack>> callback) {
+        NeoForge.EVENT_BUS.addListener(
+                (RegisterCommandsEvent event) -> callback.accept(event.getDispatcher()));
     }
 
     @Override

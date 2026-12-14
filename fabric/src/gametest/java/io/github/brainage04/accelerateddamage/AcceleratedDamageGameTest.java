@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage;
 
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageConfigCommandScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTestScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageTimerScenarios;
@@ -7,6 +8,11 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 public final class AcceleratedDamageGameTest {
+    @GameTest(environment = "accelerateddamage:config_commands")
+    public void configCommandsChangeSettingsAndReload(final GameTestHelper context) {
+        AcceleratedDamageConfigCommandScenarios.configCommandsChangeSettingsAndReload(context);
+    }
+
     @GameTest(environment = "accelerateddamage:damage_rules")
     public void damageRulesAndSourceBoundaries(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.damageRulesAndSourceBoundaries(context);

@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.gametest;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestAssertException;
@@ -30,7 +30,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -40,10 +39,9 @@ public final class AcceleratedDamageGameTestScenarios {
     public static void damageRulesAndSourceBoundaries(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
 
             final Zombie attacker = createZombie(context);
             Zombie victim = createZombie(context);
@@ -54,7 +52,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     victim.hurtServer(level, level.damageSources().mobAttack(attacker), 1.0F),
                     "Expected vanilla invincibility to reject the second melee hit");
 
-            rules.set(ModGameRules.disableIframes, true, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(true);
             victim = createZombie(context);
             assertTrue(
                     victim.hurtServer(level, level.damageSources().mobAttack(attacker), 1.0F),
@@ -83,8 +81,8 @@ public final class AcceleratedDamageGameTestScenarios {
                     victim.hurtServer(level, level.damageSources().lava(), 1.0F),
                     "Expected environmental damage to bypass invincibility");
 
-            rules.set(ModGameRules.disableIframes, false, server);
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             victim = createZombie(context);
             assertTrue(
                     victim.hurtServer(level, level.damageSources().cactus(), 1.0F),
@@ -105,7 +103,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     victim.hurtServer(level, level.damageSources().onFire(), 1.0F),
                     "Expected fire damage to respect the compressed invincibility window");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             victim = createZombie(context);
             assertTrue(
                     victim.hurtServer(level, level.damageSources().cactus(), 1.0F),
@@ -114,7 +112,7 @@ public final class AcceleratedDamageGameTestScenarios {
             assertFalse(
                     victim.hurtServer(level, level.damageSources().cactus(), 1.0F),
                     "Expected vanilla invincibility to outlast one server tick");
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
 
             victim = createZombie(context);
             victim.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 100));
@@ -135,19 +133,16 @@ public final class AcceleratedDamageGameTestScenarios {
                     victim.hurtTime,
                     "Expected a rejected hit not to mutate hurt animation time");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
     }
 
     public static void fireAndFreezeUseSingleCompressedTimeline(final GameTestHelper context) {
-        final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, true, true, false, false);
+            TestConfig.setAll(true, true, false, false);
 
             final Zombie evenFire = createZombie(context);
             evenFire.setHealth(20.0F);
@@ -175,7 +170,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     oddFire.getHealth(),
                     "Expected the compressed 95..56 window to cross the 80 and 60 damage ticks");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             final Zombie vanillaFire = createZombie(context);
             vanillaFire.setHealth(20.0F);
             vanillaFire.setRemainingFireTicks(100);
@@ -195,7 +190,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     vanillaFreeze.getHealth(),
                     "Expected one vanilla freeze damage tick across forty ticks");
 
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             final Zombie acceleratedFreeze = createZombie(context);
             acceleratedFreeze.setHealth(20.0F);
             acceleratedFreeze.setTicksFrozen(acceleratedFreeze.getTicksRequiredToFreeze() + 200);
@@ -231,13 +226,13 @@ public final class AcceleratedDamageGameTestScenarios {
                     acceleratedBuildUp.getTicksFrozen(),
                     "Expected accelerated freeze build-up to stop at the fully frozen threshold");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             final Zombie vanillaBuildUp = createZombie(context);
             InsideBlockEffectType.FREEZE.effect().accept(vanillaBuildUp);
             assertEquals(
                     1, vanillaBuildUp.getTicksFrozen(), "Expected vanilla powder snow build-up");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -245,11 +240,9 @@ public final class AcceleratedDamageGameTestScenarios {
 
     public static void effectCadenceDurationAndTransitions(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, false, true, false, false);
+            TestConfig.setAll(false, true, false, false);
             Zombie entity = createZombie(context);
 
             final MobEffectInstance speed = new MobEffectInstance(MobEffects.SPEED, 15);
@@ -311,17 +304,17 @@ public final class AcceleratedDamageGameTestScenarios {
                     entity.getHealth(),
                     "Expected a wither tick five virtual ticks after the last hit to stay inside the invincibility window");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             final float vanillaPoisonDamage = poisonDamageOverServerTicks(context, 120);
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             assertEquals(
                     vanillaPoisonDamage,
                     poisonDamageOverServerTicks(context, 12),
                     "Expected high-amplifier poison to deal the vanilla damage of 120 ticks in 12 accelerated ticks");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             final float vanillaCloudDamage = cloudDamageOverServerTicks(context, 40);
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             assertTrue(
                     vanillaCloudDamage > 0.0F,
                     "Expected a harming cloud to hurt a mob standing in it");
@@ -362,7 +355,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     entity.getHealth(),
                     "Expected consecutive infinite windows not to count the same scheduled tick twice");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -371,22 +364,21 @@ public final class AcceleratedDamageGameTestScenarios {
     public static void mobAttacksUseCompressedTimeline(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             assertEquals(
                     8,
                     serverTicksUntilFangsBite(context),
                     "Expected vanilla evoker fangs to bite on their eighth tick");
 
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             assertEquals(
                     1,
                     serverTicksUntilFangsBite(context),
                     "Expected accelerated evoker fangs to bite within the server tick holding virtual tick eight");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -396,12 +388,11 @@ public final class AcceleratedDamageGameTestScenarios {
             final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
         ServerPlayer existingPlayer = null;
         ServerPlayer joiningPlayer = null;
 
         try {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             existingPlayer = TestPlayers.join(context);
             existingPlayer.resetAttackStrengthTicker();
             assertTrue(
@@ -414,7 +405,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     existingPlayer.cannotAttackWithItem(gatedWeapon, 0),
                     "Expected vanilla minimum-charge enforcement");
 
-            rules.set(ModGameRules.disableAttackCooldown, true, server);
+            AcceleratedDamageConfigManager.config().setDisableAttackCooldown(true);
             assertEquals(
                     1.0F,
                     existingPlayer.getAttackStrengthScale(0.0F),
@@ -430,7 +421,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     joiningPlayer.getAttackStrengthScale(0.0F),
                     "Expected a player joining while enabled to be fully charged immediately");
 
-            rules.set(ModGameRules.disableAttackCooldown, false, server);
+            AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
             existingPlayer.resetAttackStrengthTicker();
             joiningPlayer.resetAttackStrengthTicker();
             assertTrue(
@@ -440,7 +431,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     joiningPlayer.getAttackStrengthScale(0.0F) < 1.0F,
                     "Expected vanilla charge restoration for players that joined while enabled");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             removePlayer(server, existingPlayer);
             removePlayer(server, joiningPlayer);
         }
@@ -451,15 +442,14 @@ public final class AcceleratedDamageGameTestScenarios {
     public static void instantShootFiresBowCrossbowAndTrident(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
         final ServerPlayer player = TestPlayers.join(context);
         final IronGolem[] target = {null};
 
-        setRules(rules, server, false, false, false, false);
+        TestConfig.setAll(false, false, false, false);
         assertTrue(
                 BowItem.getPowerForTime(1) < 1.0F,
                 "Expected one tick not to fully charge a vanilla bow");
-        setRules(rules, server, false, false, false, true);
+        TestConfig.setAll(false, false, false, true);
         assertEquals(
                 1.0F,
                 BowItem.getPowerForTime(1),
@@ -474,7 +464,7 @@ public final class AcceleratedDamageGameTestScenarios {
         sequence.thenExecute(
                 () -> {
                     target[0] = createTarget(context);
-                    setRules(rules, server, false, false, false, true);
+                    TestConfig.setAll(false, false, false, true);
                     aimForward(player);
                     final ItemStack bow = new ItemStack(Items.BOW);
                     player.setItemInHand(InteractionHand.MAIN_HAND, bow);
@@ -498,7 +488,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     target[0].discard();
                     discardProjectiles(level, player.getBoundingBox().inflate(20.0));
                     target[0] = createTarget(context);
-                    setRules(rules, server, false, false, false, true);
+                    TestConfig.setAll(false, false, false, true);
                     aimForward(player);
                     final ItemStack crossbow = new ItemStack(Items.CROSSBOW);
                     player.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
@@ -527,7 +517,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     target[0].discard();
                     discardProjectiles(level, player.getBoundingBox().inflate(20.0));
                     target[0] = createTarget(context);
-                    setRules(rules, server, false, false, false, true);
+                    TestConfig.setAll(false, false, false, true);
                     aimForward(player);
                     final ItemStack trident = new ItemStack(Items.TRIDENT);
                     player.setItemInHand(InteractionHand.MAIN_HAND, trident);
@@ -547,7 +537,7 @@ public final class AcceleratedDamageGameTestScenarios {
                 () -> {
                     target[0].discard();
                     discardProjectiles(level, player.getBoundingBox().inflate(20.0));
-                    setRules(rules, server, false, false, false, false);
+                    TestConfig.setAll(false, false, false, false);
                     final ItemStack trident = new ItemStack(Items.TRIDENT);
                     player.setItemInHand(InteractionHand.MAIN_HAND, trident);
                     trident.use(level, player, InteractionHand.MAIN_HAND);
@@ -716,19 +706,6 @@ public final class AcceleratedDamageGameTestScenarios {
         if (player != null && server.getPlayerList().getPlayer(player.getUUID()) != null) {
             server.getPlayerList().remove(player);
         }
-    }
-
-    private static void setRules(
-            final GameRules rules,
-            final MinecraftServer server,
-            final boolean disableIFrames,
-            final boolean fasterEffects,
-            final boolean disableAttackCooldown,
-            final boolean instantShoot) {
-        rules.set(ModGameRules.disableIframes, disableIFrames, server);
-        rules.set(ModGameRules.fasterEffectTicking, fasterEffects, server);
-        rules.set(ModGameRules.disableAttackCooldown, disableAttackCooldown, server);
-        rules.set(ModGameRules.instantShoot, instantShoot, server);
     }
 
     private static void assertTrue(final boolean condition, final String message) {

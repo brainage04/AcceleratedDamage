@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -15,8 +15,8 @@ public abstract class PlayerMixin {
     private void getAttackStrengthScale$fullyChargeAttacks(
             final float partialTick, final CallbackInfoReturnable<Float> cir) {
         final Player self = (Player) (Object) this;
-        if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.disableAttackCooldown)) {
+        if (self.level() instanceof ServerLevel
+                && AcceleratedDamageConfigManager.config().disableAttackCooldown()) {
             cir.setReturnValue(1.0F);
         }
     }
@@ -27,8 +27,8 @@ public abstract class PlayerMixin {
             final int ticksSinceLastAttack,
             final CallbackInfoReturnable<Boolean> cir) {
         final Player self = (Player) (Object) this;
-        if (self.level() instanceof ServerLevel level
-                && level.getGameRules().get(ModGameRules.disableAttackCooldown)) {
+        if (self.level() instanceof ServerLevel
+                && AcceleratedDamageConfigManager.config().disableAttackCooldown()) {
             cir.setReturnValue(false);
         }
     }

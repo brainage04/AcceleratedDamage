@@ -5,7 +5,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.datafixers.util.Pair;
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.InputOverlay;
@@ -363,10 +363,10 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         rules.set(GameRules.SPAWN_MOBS, false, server);
         rules.set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
         rules.set(GameRules.LOCATOR_BAR, false, server);
-        rules.set(ModGameRules.disableIframes, false, server);
-        rules.set(ModGameRules.disableAttackCooldown, false, server);
-        rules.set(ModGameRules.instantShoot, false, server);
-        rules.set(ModGameRules.fasterEffectTicking, false, server);
+        AcceleratedDamageConfigManager.config().setDisableIFrames(false);
+        AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
+        AcceleratedDamageConfigManager.config().setInstantShoot(false);
+        AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
 
         server.clockManager()
                 .moveToTimeMarker(
@@ -617,10 +617,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 server.computeOnServer(
                         current -> {
                             final ServerLevel level = current.overworld();
-                            final GameRules rules = level.getGameRules();
-                            rules.set(ModGameRules.instantShoot, false, current);
-                            rules.set(ModGameRules.disableIframes, false, current);
-                            rules.set(ModGameRules.disableAttackCooldown, false, current);
+                            AcceleratedDamageConfigManager.config().setInstantShoot(false);
+                            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
+                            AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
                             clearNearbyMobs(level, origin);
 
                             final double leftX = origin.getX() + 0.2D;
@@ -770,10 +769,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 current -> {
                     final ServerLevel level = current.overworld();
                     discardLooseEntities(level, origin);
-                    final GameRules rules = level.getGameRules();
-                    rules.set(ModGameRules.instantShoot, true, current);
-                    rules.set(ModGameRules.disableIframes, true, current);
-                    rules.set(ModGameRules.disableAttackCooldown, false, current);
+                    AcceleratedDamageConfigManager.config().setInstantShoot(true);
+                    AcceleratedDamageConfigManager.config().setDisableIFrames(true);
+                    AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
 
                     final ServerPlayer leftPlayer = player(current, actorIds[0]);
                     final ServerPlayer rightPlayer = player(current, actorIds[1]);
@@ -967,10 +965,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 server.computeOnServer(
                         current -> {
                             final ServerLevel level = current.overworld();
-                            final GameRules rules = level.getGameRules();
-                            rules.set(ModGameRules.disableIframes, false, current);
-                            rules.set(ModGameRules.disableAttackCooldown, false, current);
-                            rules.set(ModGameRules.instantShoot, false, current);
+                            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
+                            AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
+                            AcceleratedDamageConfigManager.config().setInstantShoot(false);
                             clearNearbyMobs(level, origin);
 
                             final double viewerGroundY =
@@ -1087,9 +1084,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         server.runOnServer(
                 current -> {
                     final ServerLevel level = current.overworld();
-                    final GameRules rules = level.getGameRules();
-                    rules.set(ModGameRules.disableIframes, true, current);
-                    rules.set(ModGameRules.disableAttackCooldown, true, current);
+                    AcceleratedDamageConfigManager.config().setDisableIFrames(true);
+                    AcceleratedDamageConfigManager.config().setDisableAttackCooldown(true);
 
                     final ServerPlayer viewer = player(current, viewerId);
                     final ServerPlayer opponent = player(current, opponentId);

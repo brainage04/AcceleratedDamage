@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.util;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.platform.IAcceleratedDamagePlatform;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.server.MinecraftServer;
@@ -24,7 +24,7 @@ public final class EffectSyncTicker {
     private static void syncEffects(final MinecraftServer server) {
         if (!shouldSync(
                 server.getTickCount(),
-                server.getGameRules().get(ModGameRules.fasterEffectTicking))) {
+                AcceleratedDamageConfigManager.config().fasterEffectTicking())) {
             return;
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
