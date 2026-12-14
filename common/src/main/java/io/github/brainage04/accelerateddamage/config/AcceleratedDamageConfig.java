@@ -2,10 +2,6 @@ package io.github.brainage04.accelerateddamage.config;
 
 import com.google.gson.annotations.SerializedName;
 
-/**
- * The settings in {@code accelerateddamage.json}. The fields are volatile so a command or reload
- * applies to mixins running on the server thread and to the command thread at once.
- */
 public final class AcceleratedDamageConfig {
     public static final String DISABLE_I_FRAMES = "disable_i_frames";
     public static final String FASTER_EFFECT_TICKING = "faster_effect_ticking";

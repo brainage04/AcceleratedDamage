@@ -21,7 +21,7 @@ Accelerated Damage is a server-side Fabric and NeoForge mod for Minecraft 26.3 t
 
 ## Commands
 
-All commands need operator permission.
+The `config` commands need operator permission.
 
 - `/accelerateddamage config [status]` - shows every setting
 - `/accelerateddamage config <setting> [status]` - shows one setting
@@ -33,7 +33,7 @@ Listed in [BrainageLib's](https://github.com/brainage04/BrainageLib#commands) `/
 
 ## Config
 
-`config/accelerateddamage.json` applies to every world, and every setting is off by default. Commands and `/accelerateddamage config reload` apply changes without a restart.
+`config/accelerateddamage.json` applies to every world, and every setting is off by default.
 
 - **disable_i_frames**: disables damage invincibility
 - **faster_effect_ticking**: runs damage, healing and mob attack timers ten times faster
