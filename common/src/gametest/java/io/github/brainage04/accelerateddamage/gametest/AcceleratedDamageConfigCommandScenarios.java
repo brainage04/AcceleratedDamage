@@ -96,7 +96,8 @@ public final class AcceleratedDamageConfigCommandScenarios {
                             .sorted()
                             .toList();
             context.assertTrue(
-                    suggested.equals(expected), "config must suggest every setting, got " + suggested);
+                    suggested.equals(expected),
+                    "config must suggest every setting, got " + suggested);
             context.assertTrue(
                     suggestions(dispatcher, operator, CONFIG + "instant_shoot ")
                             .containsAll(List.of("status", "enable", "disable", "toggle")),

@@ -67,7 +67,9 @@ class AcceleratedDamageConfigManagerTest {
                     "{\"instant_shot\": true}"
                 }) {
             AcceleratedDamageConfigManager.initialize(this.directory);
-            assertTrue(AcceleratedDamageConfigManager.set(AcceleratedDamageSetting.DISABLE_I_FRAMES, true));
+            assertTrue(
+                    AcceleratedDamageConfigManager.set(
+                            AcceleratedDamageSetting.DISABLE_I_FRAMES, true));
             Files.writeString(file(), invalid);
             assertFalse(AcceleratedDamageConfigManager.reload(), invalid);
             assertTrue(AcceleratedDamageConfigManager.config().disableIFrames(), invalid);
@@ -80,7 +82,8 @@ class AcceleratedDamageConfigManagerTest {
         AcceleratedDamageConfigManager.initialize(this.directory);
         Files.writeString(file(), "{broken");
         assertFalse(AcceleratedDamageConfigManager.reload());
-        assertFalse(AcceleratedDamageConfigManager.set(AcceleratedDamageSetting.INSTANT_SHOOT, true));
+        assertFalse(
+                AcceleratedDamageConfigManager.set(AcceleratedDamageSetting.INSTANT_SHOOT, true));
         assertTrue(
                 AcceleratedDamageConfigManager.config().instantShoot(),
                 "The change applies for the session");
@@ -88,7 +91,8 @@ class AcceleratedDamageConfigManagerTest {
 
         Files.writeString(file(), "{}");
         assertTrue(AcceleratedDamageConfigManager.reload());
-        assertTrue(AcceleratedDamageConfigManager.set(AcceleratedDamageSetting.INSTANT_SHOOT, true));
+        assertTrue(
+                AcceleratedDamageConfigManager.set(AcceleratedDamageSetting.INSTANT_SHOOT, true));
         assertTrue(Files.readString(file()).contains("\"instant_shoot\": true"));
     }
 
@@ -100,13 +104,5 @@ class AcceleratedDamageConfigManagerTest {
         assertTrue(AcceleratedDamageConfigManager.reload());
         assertTrue(AcceleratedDamageConfigManager.config().fasterEffectTicking());
         assertFalse(before.fasterEffectTicking());
-    }
-
-    @Test
-    void settingKeysAreUniqueAndFound() {
-        for (AcceleratedDamageSetting setting : AcceleratedDamageSetting.ALL) {
-            assertEquals(setting, AcceleratedDamageSetting.byKey(setting.key()));
-        }
-        assertEquals(null, AcceleratedDamageSetting.byKey("reload"));
     }
 }

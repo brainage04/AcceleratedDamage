@@ -96,7 +96,9 @@ public final class NeoForgeAcceleratedDamageGameTests {
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("config_commands_change_settings_and_reload"),
-                () -> AcceleratedDamageConfigCommandScenarios::configCommandsChangeSettingsAndReload);
+                () ->
+                        AcceleratedDamageConfigCommandScenarios
+                                ::configCommandsChangeSettingsAndReload);
     }
 
     private static Identifier id(final String path) {
