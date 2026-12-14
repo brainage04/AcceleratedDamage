@@ -47,7 +47,7 @@ public final class AcceleratedDamageConfigManager {
 
     /** Changes one setting and saves it. Returns false when the save failed. */
     public static synchronized boolean set(
-            final AcceleratedDamageSetting setting, final boolean value) {
+            final EnumAcceleratedDamageSetting setting, final boolean value) {
         setting.set(current, value);
         return file.save();
     }
@@ -66,7 +66,8 @@ public final class AcceleratedDamageConfigManager {
         final JsonObject object = document.getAsJsonObject();
         final AcceleratedDamageConfig config = new AcceleratedDamageConfig();
         for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-            final AcceleratedDamageSetting setting = AcceleratedDamageSetting.byKey(entry.getKey());
+            final EnumAcceleratedDamageSetting setting =
+                    EnumAcceleratedDamageSetting.byKey(entry.getKey());
             if (setting == null) {
                 throw new JsonParseException("Unknown setting \"" + entry.getKey() + "\"");
             }

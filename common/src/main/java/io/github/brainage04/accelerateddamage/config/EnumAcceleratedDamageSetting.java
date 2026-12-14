@@ -6,7 +6,7 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /** One boolean setting: its JSON key, which is also its command literal, and its accessors. */
-public enum AcceleratedDamageSetting {
+public enum EnumAcceleratedDamageSetting {
     DISABLE_I_FRAMES(
             AcceleratedDamageConfig.DISABLE_I_FRAMES,
             AcceleratedDamageConfig::disableIFrames,
@@ -24,13 +24,13 @@ public enum AcceleratedDamageSetting {
             AcceleratedDamageConfig::instantShoot,
             AcceleratedDamageConfig::setInstantShoot);
 
-    public static final List<AcceleratedDamageSetting> ALL = List.of(values());
+    public static final List<EnumAcceleratedDamageSetting> ALL = List.of(values());
 
     private final String key;
     private final Predicate<AcceleratedDamageConfig> getter;
     private final BiConsumer<AcceleratedDamageConfig, Boolean> setter;
 
-    AcceleratedDamageSetting(
+    EnumAcceleratedDamageSetting(
             final String key,
             final Predicate<AcceleratedDamageConfig> getter,
             final BiConsumer<AcceleratedDamageConfig, Boolean> setter) {
@@ -51,8 +51,8 @@ public enum AcceleratedDamageSetting {
         this.setter.accept(config, value);
     }
 
-    public static @Nullable AcceleratedDamageSetting byKey(final String key) {
-        for (AcceleratedDamageSetting setting : ALL) {
+    public static @Nullable EnumAcceleratedDamageSetting byKey(final String key) {
+        for (EnumAcceleratedDamageSetting setting : ALL) {
             if (setting.key.equals(key)) {
                 return setting;
             }

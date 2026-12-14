@@ -6,7 +6,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
-import io.github.brainage04.accelerateddamage.config.AcceleratedDamageSetting;
+import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.brainagelib.help.HelpPage;
 import net.minecraft.commands.CommandSourceStack;
@@ -38,7 +38,7 @@ public final class AcceleratedDamageCommand {
                         .executes(context -> showAll(context.getSource()))
                         .then(literal("status").executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));
-        for (AcceleratedDamageSetting setting : AcceleratedDamageSetting.ALL) {
+        for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
             config.then(
                     literal(setting.key())
                             .executes(context -> showOne(context.getSource(), setting))
@@ -79,14 +79,14 @@ public final class AcceleratedDamageCommand {
 
     private static int showAll(final CommandSourceStack source) {
         FEEDBACK.neutral(source, "%s settings:", AcceleratedDamageConfigManager.FILE_NAME);
-        for (AcceleratedDamageSetting setting : AcceleratedDamageSetting.ALL) {
+        for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
             showOne(source, setting);
         }
         return 1;
     }
 
     private static int showOne(
-            final CommandSourceStack source, final AcceleratedDamageSetting setting) {
+            final CommandSourceStack source, final EnumAcceleratedDamageSetting setting) {
         return FEEDBACK.neutral(
                 source,
                 "%s is %s.",
@@ -96,7 +96,7 @@ public final class AcceleratedDamageCommand {
 
     private static int change(
             final CommandSourceStack source,
-            final AcceleratedDamageSetting setting,
+            final EnumAcceleratedDamageSetting setting,
             final boolean enabled) {
         if (!AcceleratedDamageConfigManager.set(setting, enabled)) {
             return FEEDBACK.failure(

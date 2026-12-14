@@ -4,7 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
-import io.github.brainage04.accelerateddamage.config.AcceleratedDamageSetting;
+import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -40,7 +40,7 @@ public final class AcceleratedDamageConfigCommandScenarios {
         final Path file = directory.resolve(AcceleratedDamageConfigManager.FILE_NAME);
         try {
             AcceleratedDamageConfigManager.initialize(directory);
-            for (AcceleratedDamageSetting setting : AcceleratedDamageSetting.ALL) {
+            for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
                 final String prefix = CONFIG + setting.key() + " ";
                 context.assertTrue(
                         run(dispatcher, operator, CONFIG + setting.key()) == SUCCESS
@@ -90,8 +90,8 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     suggestions(dispatcher, operator, CONFIG).stream().sorted().toList();
             final List<String> expected =
                     Stream.concat(
-                                    AcceleratedDamageSetting.ALL.stream()
-                                            .map(AcceleratedDamageSetting::key),
+                                    EnumAcceleratedDamageSetting.ALL.stream()
+                                            .map(EnumAcceleratedDamageSetting::key),
                                     Stream.of("reload", "status"))
                             .sorted()
                             .toList();
@@ -154,7 +154,7 @@ public final class AcceleratedDamageConfigCommandScenarios {
         }
     }
 
-    private static String quoted(final AcceleratedDamageSetting setting) {
+    private static String quoted(final EnumAcceleratedDamageSetting setting) {
         return "\"" + setting.key() + "\"";
     }
 
