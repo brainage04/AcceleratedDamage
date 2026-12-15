@@ -21,6 +21,8 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 	def prepareNaturalGalleryRun = tasks.register('prepareNaturalGalleryRun') {
 		group = 'verification'
 		description = 'Writes EULA and fancy 1920x1080 client options for the natural-world gallery capture.'
+		outputs.file(galleryRunDir.map { it.file('options.txt') })
+		outputs.file(galleryRunDir.map { it.file('eula.txt') })
 		outputs.upToDateWhen { false }
 		doLast {
 			def runDirFile = galleryRunDir.get().asFile
