@@ -269,7 +269,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     @Override
     public void runTest(final ClientGameTestContext context) {
         if (NATURAL_WORLD_SEED == null || NATURAL_WORLD_SEED.isBlank()) {
-            throw new IllegalStateException("Missing gallery.seed: run with MMC gallery.init.gradle");
+            throw new IllegalStateException(
+                    "Missing gallery.seed: run with MMC gallery.init.gradle");
         }
         final Path outputDir = resolveOutputDir();
         ensureEulaAccepted();
