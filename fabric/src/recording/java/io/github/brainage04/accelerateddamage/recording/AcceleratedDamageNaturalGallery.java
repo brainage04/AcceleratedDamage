@@ -788,6 +788,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             + ", stuckArrows="
                             + beforeState[1]);
         }
+        final CameraPose before = cameraPose(context);
         takeCleanScreenshot(context, outputDir, "01-arrow-stream-before");
 
         server.runOnServer(
@@ -965,6 +966,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             + afterStats[4]);
         }
 
+        before.verifyUnchanged(context);
         takeCleanScreenshot(context, outputDir, "02-arrow-stream-after");
 
         server.runOnServer(
@@ -1090,6 +1092,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             + ", after="
                             + opponentHealthAfterBeforeHit);
         }
+        final CameraPose before = cameraPose(context);
         takeCleanScreenshot(context, outputDir, "03-melee-combo-before");
 
         // Headless EmbeddedChannel actors do not run ServerPlayer.doTick() during waitTicks
@@ -1116,8 +1119,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
                     final ServerPlayer viewer = player(current, viewerId);
                     final ServerPlayer opponent = player(current, opponentId);
-                    final double viewerGroundY =
-                            groundY(level, Mth.floor(centerX), Mth.floor(viewerZ));
                     final double opponentGroundY =
                             groundY(level, Mth.floor(centerX), Mth.floor(opponentZ));
                     opponent.teleportTo(
@@ -1132,11 +1133,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     opponent.setOnGround(true);
                     opponent.setDeltaMovement(Vec3.ZERO);
                     opponent.setHealth(opponent.getMaxHealth());
-                    teleportViewerFeet(
-                            viewer,
-                            level,
-                            new Vec3(centerX, viewerGroundY, viewerZ),
-                            opponent.getBoundingBox().getCenter());
                     aimAt(opponent, viewer.getEyePosition());
                 });
         context.waitTicks(2);
@@ -1159,7 +1155,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     viewer.setOnGround(true);
                                     viewer.setSprinting(false);
                                     viewer.fallDistance = 0.0D;
-                                    aimAt(viewer, opponent.getBoundingBox().getCenter());
                                     viewer.attack(opponent);
                                     final float after = opponent.getHealth();
                                     if (after < health) {
@@ -1220,6 +1215,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                             + opponentHurtTime);
         }
 
+        before.verifyUnchanged(context);
         takeCleanScreenshot(context, outputDir, "04-melee-combo-after");
 
         server.runOnServer(
@@ -1508,20 +1504,34 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 "Timed out waiting for signed Mojang skins to download and register on client.");
     }
 
-    private static void takeCleanScreenshot(
-            final ClientGameTestContext context, final Path outputDir, final String name) {
-        context.runOnClient(
+    private record CameraPose(Vec3 position, float yaw, float pitch, int fov) {
+        void verifyUnchanged(final ClientGameTestContext context) {
+            final CameraPose after = cameraPose(context);
+            if (!equals(after)) {
+                throw new AssertionError("Gallery camera moved from " + this + " to " + after);
+            }
+        }
+    }
+
+    private static CameraPose cameraPose(final ClientGameTestContext context) {
+        return context.computeOnClient(
                 client -> {
                     final net.minecraft.client.player.LocalPlayer viewer =
                             java.util.Objects.requireNonNull(client.player);
-                    org.slf4j.LoggerFactory.getLogger(AcceleratedDamageNaturalGallery.class)
-                            .info(
-                                    "Gallery {} position={} yaw={} pitch={} FOV={}",
-                                    name,
-                                    viewer.position(),
-                                    viewer.getYRot(),
-                                    viewer.getXRot(),
-                                    client.options.fov().get());
+                    return new CameraPose(
+                            viewer.position(),
+                            viewer.getYRot(),
+                            viewer.getXRot(),
+                            client.options.fov().get());
+                });
+    }
+
+    private static void takeCleanScreenshot(
+            final ClientGameTestContext context, final Path outputDir, final String name) {
+        org.slf4j.LoggerFactory.getLogger(AcceleratedDamageNaturalGallery.class)
+                .info("Gallery {} {}", name, cameraPose(context));
+        context.runOnClient(
+                client -> {
                     client.gui.hud.getChat().clearMessages(true);
                     client.gui.toastManager().clear();
                     InputOverlay.setEnabled(false);
