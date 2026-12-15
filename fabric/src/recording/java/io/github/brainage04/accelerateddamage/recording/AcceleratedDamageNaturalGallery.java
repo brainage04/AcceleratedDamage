@@ -88,7 +88,7 @@ import net.minecraft.world.scores.Team;
 @SuppressWarnings("UnstableApiUsage")
 public final class AcceleratedDamageNaturalGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "accelerateddamage.gallery.outputDir";
-    private static final String NATURAL_WORLD_SEED = "accelerateddamage-meadow-42";
+    private static final String NATURAL_WORLD_SEED = System.getProperty("gallery.seed");
     private static final int IMAGE_WIDTH = 1920;
     private static final int IMAGE_HEIGHT = 1080;
     private static final int CLEAR_WEATHER_TICKS = 100_000;
@@ -267,6 +267,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
     @Override
     public void runTest(final ClientGameTestContext context) {
+        if (NATURAL_WORLD_SEED == null || NATURAL_WORLD_SEED.isBlank()) {
+            throw new IllegalStateException("Missing gallery.seed: run with MMC gallery.init.gradle");
+        }
         final Path outputDir = resolveOutputDir();
         ensureEulaAccepted();
         final Properties serverProperties = naturalServerProperties();
@@ -294,6 +297,20 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 ClientGameTestServers.connectToDedicatedServer(
                         context, server, "Accelerated Damage Natural Gallery");
                 ClientGameTestServers.assertClientWorldAndPlayerAvailable(context);
+                java.util.ServiceLoader.load(FabricClientGameTest.class).stream()
+                        .filter(
+                                provider ->
+                                        provider.type()
+                                                .getName()
+                                                .equals(
+                                                        "io.github.brainage04.gallery.GalleryTerrain"))
+                        .findFirst()
+                        .orElseThrow(
+                                () ->
+                                        new IllegalStateException(
+                                                "Missing GalleryTerrain: run with MMC gallery.init.gradle"))
+                        .get()
+                        .runTest(context);
 
                 final int viewerId =
                         server.computeOnServer(
@@ -355,6 +372,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
     private static GalleryLocations prepareNaturalWorld(final MinecraftServer server) {
         final ServerLevel level = server.overworld();
+        if (level.getSeed() != Long.parseLong(NATURAL_WORLD_SEED)) {
+            throw new IllegalStateException("Wrong gallery world seed: " + level.getSeed());
+        }
         if (level.isFlat()) {
             throw new AssertionError("Expected a naturally generated Overworld, not superflat.");
         }
@@ -994,8 +1014,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     new ItemStack(Items.IRON_BOOTS));
                             opponent.setItemInHand(
                                     InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
-                            opponent.setItemInHand(
-                                    InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+                            opponent.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                             setTankHealth(opponent, MELEE_ACTOR_MAX_HEALTH);
 
                             final ServerPlayer viewer = player(current, viewerId);
@@ -1184,8 +1203,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             }
             context.waitTicks(1);
         }
-
-        snapViewerAimToOpponent(context, server, viewerId, opponentId);
 
         final float totalDamage = initialOpponentHealth - previousHealth;
         final int opponentHurtTime =
@@ -1494,6 +1511,16 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final ClientGameTestContext context, final Path outputDir, final String name) {
         context.runOnClient(
                 client -> {
+                    final net.minecraft.client.player.LocalPlayer viewer =
+                            java.util.Objects.requireNonNull(client.player);
+                    org.slf4j.LoggerFactory.getLogger(AcceleratedDamageNaturalGallery.class)
+                            .info(
+                                    "Gallery {} position={} yaw={} pitch={} FOV={}",
+                                    name,
+                                    viewer.position(),
+                                    viewer.getYRot(),
+                                    viewer.getXRot(),
+                                    client.options.fov().get());
                     client.gui.hud.getChat().clearMessages(true);
                     client.gui.toastManager().clear();
                     InputOverlay.setEnabled(false);

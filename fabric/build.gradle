@@ -1,5 +1,18 @@
 import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestOptions
-import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestProductionRunTask
+import io.github.brainage04.minecraftmodconventions.gradle.production.ClientLaunchEnvironment
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
+import org.gradle.process.ExecSpec
+import org.gradle.work.DisableCachingByDefault
+
+@DisableCachingByDefault(because = 'Captures natural-world screenshots on a headless GPU.')
+abstract class NaturalGalleryProductionRunTask extends ClientProductionRunTask {
+	@Override
+	protected void configureCommand(ExecSpec exec) {
+		super.configureCommand(exec)
+		ClientLaunchEnvironment.useX11(exec)
+		exec.environment('ALSOFT_DRIVERS', 'null')
+	}
+}
 
 sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSet ->
 	def galleryRunDir = layout.buildDirectory.dir('run/naturalGallery')
@@ -20,6 +33,8 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 				'overrideWidth:1920',
 				'overrideHeight:1080',
 				'guiScale:3',
+				'chatWidth:1.0',
+				'preferredGraphicsBackend:"opengl"',
 				'fov:0.0',
 				'renderDistance:32',
 				'simulationDistance:8',
@@ -68,19 +83,24 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 		from(layout.projectDirectory.file('src/recording/gallery-mod/fabric.mod.json'))
 	}
 
-	tasks.register('captureNaturalGallery', ClientGameTestProductionRunTask) {
+	tasks.register('captureGallery', NaturalGalleryProductionRunTask) {
 		group = 'verification'
 		description = 'Captures natural-world 1920x1080 before/after gallery screenshots.'
 		dependsOn(naturalGalleryJar, prepareNaturalGalleryRun)
 		runDir.set(galleryRunDir)
 		mods.from(naturalGalleryJar.flatMap { it.archiveFile })
-		runtimeLibraries.from(configurations.named('productionGameTestRuntimeLibraries'))
-		includeRuntimeLibrariesInClasspath()
-		def managedXvfb = providers.environmentVariable('GALLERY_MANAGED_XVFB')
-			.map { Boolean.parseBoolean(it) }
-			.orElse(false)
-		useXVFB.set(managedXvfb.map { !it })
-		silenceAudio.set(true)
+		classpath.from(configurations.named('productionGameTestRuntimeLibraries'))
+		outputs.upToDateWhen { false }
+		doFirst {
+			if (!project.ext.has('galleryTerrain')) {
+				throw new GradleException('Use -I ../MinecraftModConventions/scripts/gallery.init.gradle')
+			}
+			def shader = project.providers.environmentVariable('GALLERY_SHADER').get()
+			if (shader.startsWith('ComplementaryUnbound_')) {
+				def settings = new File(galleryRunDir.get().asFile, "shaderpacks/${shader}.txt")
+				settings.text = 'BORDER_FOG=false\nATM_FOG_MULT=0.50\nATM_FOG_DISTANCE=200\nCLOUD_STYLE_DEFINE=50\n'
+			}
+		}
 		programArgs.addAll(['--width', '1920', '--height', '1080'])
 		jvmArgs.add('-Dfabric.client.gametest')
 		jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
