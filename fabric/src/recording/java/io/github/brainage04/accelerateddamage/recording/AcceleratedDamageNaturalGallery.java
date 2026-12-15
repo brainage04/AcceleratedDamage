@@ -94,10 +94,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int CLEAR_WEATHER_TICKS = 100_000;
     private static final int ARROW_BIOME_SEARCH_RADIUS = 1600;
     private static final int MELEE_BIOME_SEARCH_RADIUS = 6400;
-    private static final int CLEARING_SCAN_RADIUS = 64;
+    private static final int GALLERY_DISTANCE_CHUNKS = 32;
+    private static final int CLEARING_SCAN_RADIUS =
+            SectionPos.sectionToBlockCoord(GALLERY_DISTANCE_CHUNKS / 2);
     private static final int CLEARING_SCAN_STEP = 6;
     private static final int MAX_LANE_HEIGHT_DELTA = 1;
-    private static final int GALLERY_DISTANCE_CHUNKS = 32;
     private static final int GALLERY_SIMULATION_DISTANCE_CHUNKS = 8;
     private static final int RENDER_CHUNK_WINDOW_RADIUS = 10;
     private static final int CHUNK_WINDOW_TIMEOUT_TICKS = 400;
