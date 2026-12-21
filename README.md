@@ -1,6 +1,6 @@
-# Accelerated Damage
+# AcceleratedDamage
 
-Accelerated Damage is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds accelerated combat and damage mechanics as gamerules!
+AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds accelerated combat and damage mechanics as gamerules!
 
 ## Features
 

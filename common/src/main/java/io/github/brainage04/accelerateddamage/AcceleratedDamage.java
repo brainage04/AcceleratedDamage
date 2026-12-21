@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 
 public final class AcceleratedDamage {
     public static final String MOD_ID = "accelerateddamage";
-    public static final String MOD_NAME = "Accelerated Damage";
+    public static final String MOD_NAME = "AcceleratedDamage";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_NAME);
 
     private AcceleratedDamage() {}

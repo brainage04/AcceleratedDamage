@@ -6,7 +6,7 @@ issueTrackerURL="https://github.com/brainage04/AcceleratedDamage/issues"
 [[mods]]
 modId="accelerateddamage"
 version="${version}"
-displayName="Accelerated Damage"
+displayName="AcceleratedDamage"
 iconFile="assets/accelerateddamage/icon.png"
 logoBlur=false
 description='''Server-side gamerules for accelerated combat and environmental damage.'''
