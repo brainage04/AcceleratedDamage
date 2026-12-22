@@ -3,10 +3,12 @@ package io.github.brainage04.accelerateddamage.mixin.effect;
 import io.github.brainage04.accelerateddamage.util.EffectTickCadence;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import it.unimi.dsi.fastutil.ints.Int2IntFunction;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,9 +17,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(MobEffectInstance.class)
 public abstract class MobEffectInstanceMixin {
+    @Shadow @Final private Holder<MobEffect> effect;
+
     @Shadow private int duration;
 
+    @Shadow private int amplifier;
+
     @Unique private int accelerateddamage$pendingOffsets;
+
+    @Unique private int accelerateddamage$ticksAdvanced;
 
     @Unique private int accelerateddamage$infiniteTick;
 
@@ -54,6 +62,7 @@ public abstract class MobEffectInstanceMixin {
             this.accelerateddamage$wasAcceleratingInfinite = false;
         }
 
+        this.accelerateddamage$ticksAdvanced = ticksAdvanced;
         for (int offset = 0; offset < ticksAdvanced; offset++) {
             final int scheduledTick =
                     EffectTickCadence.scheduledTick(currentTick, offset, ascending);
@@ -62,6 +71,48 @@ public abstract class MobEffectInstanceMixin {
             }
         }
         return this.accelerateddamage$pendingOffsets != 0;
+    }
+
+    @Shadow
+    protected abstract boolean downgradeToHiddenEffect();
+
+    /**
+     * The weaker effect takes over partway through the server tick, so it applies on the virtual
+     * ticks the expired effect left.
+     */
+    @Redirect(
+            method = "tickServer",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/effect/MobEffectInstance;downgradeToHiddenEffect()Z"))
+    private boolean tickServer$finishWithHiddenEffect(
+            final MobEffectInstance self,
+            final ServerLevel level,
+            final LivingEntity entity,
+            final Runnable onEffectUpdate) {
+        if (!this.downgradeToHiddenEffect()) {
+            return false;
+        }
+        if (VirtualTime.isEnabled() && this.duration > 0) {
+            final MobEffect promoted = this.effect.value();
+            final int durationAtTickStart = this.duration + VirtualTime.ACCELERATION;
+            for (int offset = this.accelerateddamage$ticksAdvanced;
+                    offset < VirtualTime.ACCELERATION;
+                    offset++) {
+                if (promoted.shouldApplyEffectTickThisTick(
+                        durationAtTickStart - offset, this.amplifier)) {
+                    final int previousOffset = VirtualTime.enter(offset);
+                    try {
+                        promoted.applyEffectTick(level, entity, this.amplifier);
+                    } finally {
+                        VirtualTime.exit(previousOffset);
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     @Redirect(

@@ -8,6 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 
 public final class EffectSyncTicker {
+    private static boolean wasFasterEffectTicking;
+
     private EffectSyncTicker() {}
 
     public static void initialize(final IAcceleratedDamagePlatform platform) {
@@ -16,15 +18,24 @@ public final class EffectSyncTicker {
 
     /// The client counts an effect down once per tick while the accelerated server counts it down
     /// ten times, so between resends the client's copy runs up to 90 ticks ahead of the server's.
-    /// Resending every ten server ticks keeps that drift bounded.
-    static boolean shouldSync(final int tickCount, final boolean fasterEffectTicking) {
-        return tickCount % VirtualTime.ACCELERATION == 0 && fasterEffectTicking;
+    /// Resending every ten server ticks keeps that drift bounded, and one resend after the rule
+    /// turns off removes it.
+    static boolean shouldSync(
+            final int tickCount,
+            final boolean fasterEffectTicking,
+            final boolean wasFasterEffectTicking) {
+        return fasterEffectTicking
+                ? tickCount % VirtualTime.ACCELERATION == 0
+                : wasFasterEffectTicking;
     }
 
     private static void syncEffects(final MinecraftServer server) {
-        if (!shouldSync(
-                server.getTickCount(),
-                server.getGameRules().get(ModGameRules.fasterEffectTicking))) {
+        final boolean fasterEffectTicking =
+                server.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean sync =
+                shouldSync(server.getTickCount(), fasterEffectTicking, wasFasterEffectTicking);
+        wasFasterEffectTicking = fasterEffectTicking;
+        if (!sync) {
             return;
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {

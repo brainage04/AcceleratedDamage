@@ -17,7 +17,7 @@ public abstract class EvokerFangsMixin {
 
     /**
      * Warm-up {@code --warmupDelayTicks}; the fangs bite at exactly -8. Steps by 10 but stops on
-     * -8.
+     * -8. Changes the value read, because vanilla branches on the decremented value it stores.
      */
     @Redirect(
             method = "tick",
@@ -26,17 +26,16 @@ public abstract class EvokerFangsMixin {
                             value = "FIELD",
                             target =
                                     "Lnet/minecraft/world/entity/projectile/EvokerFangs;warmupDelayTicks:I",
-                            opcode = Opcodes.PUTFIELD))
-    private void tick$warmUpFaster(final EvokerFangs self, final int vanillaValue) {
+                            opcode = Opcodes.GETFIELD,
+                            ordinal = 0))
+    private int tick$warmUpFaster(final EvokerFangs self) {
         if (!VirtualTime.isEnabled(self.level())) {
-            this.warmupDelayTicks = vanillaValue;
-            return;
+            return this.warmupDelayTicks;
         }
-        final int accelerated = this.warmupDelayTicks - VirtualTime.ACCELERATION;
-        this.warmupDelayTicks =
-                this.warmupDelayTicks > VanillaConstants.EVOKER_FANGS_BITE_TICK
-                        ? Math.max(VanillaConstants.EVOKER_FANGS_BITE_TICK, accelerated)
-                        : accelerated;
+        final int accelerated = this.warmupDelayTicks - VirtualTime.LAST_OFFSET;
+        return this.warmupDelayTicks > VanillaConstants.EVOKER_FANGS_BITE_TICK
+                ? Math.max(VanillaConstants.EVOKER_FANGS_BITE_TICK + 1, accelerated)
+                : accelerated;
     }
 
     /** Server-side lifetime {@code --lifeTicks} (22) after the bite starts. */
