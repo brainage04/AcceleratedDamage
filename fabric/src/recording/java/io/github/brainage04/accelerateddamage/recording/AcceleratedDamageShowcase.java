@@ -18,6 +18,7 @@ import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -99,8 +100,15 @@ public final class AcceleratedDamageShowcase {
     private static final double CROSSBOW_DISTANCE = 4.5D;
     private static final double RANGED_DISTANCE = 8.0D;
     private static final float MELEE_PITCH = 12.0F;
-    private static final float DROP_PITCH = 65.0F;
-    private static final float LEAP_PITCH = -30.0F;
+    private static final float DROP_PITCH = 32.0F;
+    private static final float LEAP_PITCH = -15.0F;
+
+    /** One below the 18 from which a player heals by itself, which would hide lost health. */
+    private static final int FOOD_WITHOUT_HEALING = 17;
+
+    /** The scenes about the player itself, which the film shows from behind. */
+    private static final Set<String> FROM_BEHIND =
+            Set.of("riptide", "poison", "drowning", "freezing");
 
     /** Ten clicks a second. */
     private static final int CLICK_GAP_TICKS = 2;
@@ -233,6 +241,8 @@ public final class AcceleratedDamageShowcase {
             final ClientGameTestContext context, final TestDedicatedServerContext server) {
         ClientGameTestStages.allowSettingForTake(
                 context, "renderDistance", "Keep every strip loaded from the first scene on");
+        ClientGameTestStages.allowSettingForTake(
+                context, "cameraType", "Show the player when the scene is about the player");
         context.runOnClient(
                 client -> {
                     client.options.renderDistance().set(RENDER_DISTANCE);
@@ -315,14 +325,14 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> on > 2.0D * off),
                 new Scene(
                         "sword",
-                        "Iron Sword, ten clicks a second",
+                        "Diamond Sword, ten clicks a second",
                         "Vanilla behavior (most hits are weak or do nothing)",
                         "Both settings: every hit hurts in full and knocks back",
                         AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
                         true,
                         "Damage",
                         player -> {
-                            hold(player, new ItemStack(Items.IRON_SWORD));
+                            hold(player, new ItemStack(Items.DIAMOND_SWORD));
                             teleport(player, MAIN_X, MELEE_PITCH);
                             return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
                         },
@@ -349,7 +359,7 @@ public final class AcceleratedDamageShowcase {
                                             STAND_Y + LEDGE_HEIGHT,
                                             LEDGE_FAR_Z + 0.4D),
                                     DROP_PITCH);
-                            return spawn(player, EntityTypes.RAVAGER, LEDGE_X, 1.4D);
+                            return spawn(player, EntityTypes.RAVAGER, LEDGE_X, 2.4D);
                         },
                         Take::dropAndSmash,
                         Take::damage,
@@ -479,7 +489,6 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             hold(player, new ItemStack(Items.GOLDEN_APPLE));
                             player.setHealth(4.0F);
-                            player.getFoodData().setFoodLevel(17);
                             teleport(player, MAIN_X, 0.0F);
                             return player.getId();
                         },
@@ -657,6 +666,12 @@ public final class AcceleratedDamageShowcase {
                                 && client.level.getEntity(target) != null,
                 LOAD_TIMEOUT_TICKS);
         ClientGameTestCommands.clearChat(context);
+        context.runOnClient(
+                client ->
+                        client.options.setCameraType(
+                                FROM_BEHIND.contains(scene.id())
+                                        ? CameraType.THIRD_PERSON_BACK
+                                        : CameraType.FIRST_PERSON));
         // The weapon charges, and the smoke of the last scene clears, before the cut.
         context.waitTicks(SETTLE_TICKS);
         ClientGameTestWaits.waitForRenderSettled(context, MOVED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
@@ -1001,7 +1016,7 @@ public final class AcceleratedDamageShowcase {
         player.setHealth(player.getMaxHealth());
         player.setExperienceLevels(0);
         player.setExperiencePoints(0);
-        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setFoodLevel(FOOD_WITHOUT_HEALING);
         player.getFoodData().setSaturation(0.0F);
         player.setAirSupply(player.getMaxAirSupply());
         player.setTicksFrozen(0);
