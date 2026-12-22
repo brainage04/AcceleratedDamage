@@ -710,6 +710,8 @@ public final class AcceleratedDamageGameTestScenarios {
             effect = regeneration(hiddenDurations[i], hiddenDurations.length - i, effect);
         }
         effect = regeneration(13, hiddenDurations.length + 1, effect);
+        // At this age an infinite effect that restarted its count on promotion heals once less.
+        entity.tickCount = 2;
         for (int tick = 0; tick < serverTicks; tick++) {
             entity.tickCount++;
             if (!effect.tickServer(context.getLevel(), entity, () -> {})) {
