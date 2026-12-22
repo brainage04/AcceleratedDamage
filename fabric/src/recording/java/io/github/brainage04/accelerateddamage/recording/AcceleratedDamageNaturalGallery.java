@@ -279,10 +279,15 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         context.runOnClient(
                 client -> {
                     InputOverlay.setEnabled(false);
+                    // film-setting: the picture shows the landscape this far
                     client.options.renderDistance().set(GALLERY_DISTANCE_CHUNKS);
+                    // film-setting: the sky is part of the picture
                     client.options.cloudStatus().set(CloudStatus.FANCY);
+                    // film-setting: the picture shows every particle
                     client.options.particles().set(ParticleStatus.ALL);
+                    // film-setting: the picture has its own interface size
                     client.options.guiScale().set(3);
+                    // film-setting: the picture uses this field of view
                     client.options.fov().set(70);
                 });
 
@@ -383,7 +388,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
         final GameRules rules = level.getGameRules();
         rules.set(GameRules.PVP, true, server);
+        // film-setting: the pictures keep one time of day
         rules.set(GameRules.ADVANCE_TIME, false, server);
+        // film-setting: the pictures keep one weather
         rules.set(GameRules.ADVANCE_WEATHER, false, server);
         rules.set(GameRules.SPAWN_MOBS, false, server);
         rules.set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
@@ -393,9 +400,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         AcceleratedDamageConfigManager.config().setInstantShoot(false);
         AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
 
+        // film-setting: the pictures keep one time of day
         server.clockManager()
                 .moveToTimeMarker(
                         level.dimensionType().defaultClock().orElseThrow(), ClockTimeMarkers.NOON);
+        // film-setting: the pictures keep one weather
         server.setWeatherParameters(CLEAR_WEATHER_TICKS, 0, false, false);
 
         final Scoreboard scoreboard = server.getScoreboard();
@@ -1031,6 +1040,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
         context.runOnClient(
                 client -> {
+                    // film-setting: the picture is framed from this view
                     client.options.setCameraType(CameraType.FIRST_PERSON);
                     if (client.player != null) {
                         client.player.getInventory().setSelectedSlot(SLOT_SWORD);
