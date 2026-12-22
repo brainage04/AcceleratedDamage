@@ -50,7 +50,7 @@ unzip -p client-1.21.4.jar assets/minecraft/textures/gui/sprites/hud/heart/hardc
 |---|---|
 | `provenance/pixel2/render.py` | the author script that generated this icon (and the other round-3 pixel icons) |
 | `provenance/pixel2/metadata.json` | the round-3 record of the approved 36x36 `down1-left7` composition, extracted from `provenance/from-round3/pixel2/manifest.json`: label, method, source line, notes (it predates the 2026-10-02 crop/move/512 revision) |
-| `provenance/pixel2/sources/*.png` | the three client-jar sprites this icon is built from (the other two siblings belong to SimpleTwitchChat/BrainageMinigames/TwitchPlaysMinecraft) |
+| `provenance/pixel2/sources/*.png` | the three client-jar sprites this icon is built from (the other siblings belong to other icons) |
 | `provenance/pixel/sources/*.png` | the remaining textures the shared script reads for its other sections, kept so the script runs unmodified |
 | `provenance/pixel/source-provenance.json` | jar member / sha256 / origin per source file, and which files this icon uses |
 
