@@ -39,7 +39,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Takes Accelerated Damage's two pairs of store pictures: arrows in a meadow, a sword in a desert. */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class AcceleratedDamageNaturalGallery implements FabricClientGameTest {
     // The places are picked for the valley-range-around-ocean world in gallery-worlds.json.
     private static final GalleryView ARROW_VIEW =
