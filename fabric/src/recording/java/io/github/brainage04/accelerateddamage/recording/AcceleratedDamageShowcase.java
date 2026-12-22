@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage.recording;
 
+import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
@@ -138,6 +139,20 @@ public final class AcceleratedDamageShowcase {
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int ACTION_TIMEOUT_TICKS = 100;
     private static final int FUSE_LIMIT_TICKS = 60;
+
+    private static final int PROTECTION_LEVEL = 4;
+    private static final List<Item> NETHERITE =
+            List.of(
+                    Items.NETHERITE_HELMET,
+                    Items.NETHERITE_CHESTPLATE,
+                    Items.NETHERITE_LEGGINGS,
+                    Items.NETHERITE_BOOTS);
+    private static final List<Item> LEATHER =
+            List.of(
+                    Items.LEATHER_HELMET,
+                    Items.LEATHER_CHESTPLATE,
+                    Items.LEATHER_LEGGINGS,
+                    Items.LEATHER_BOOTS);
 
     private static final AABB PLATFORM =
             new AABB(
@@ -282,7 +297,7 @@ public final class AcceleratedDamageShowcase {
         for (final Scene scene : scenes()) {
             final double off = film(context, server, scene, false, false);
             final double on = film(context, server, scene, true, typed.add(scene.setting()));
-            System.out.println("[AD] " + scene.id() + ": off " + off + ", on " + on);
+            AcceleratedDamage.LOGGER.info("{}: off {}, on {}", scene.id(), off, on);
             if (!scene.difference().shows(off, on)) {
                 failures.add(scene.id() + ": off " + off + ", on " + on);
             }
@@ -557,7 +572,7 @@ public final class AcceleratedDamageShowcase {
                         false,
                         "Damage to the husk",
                         player -> {
-                            wearNetherite(player, Enchantments.PROTECTION, 4);
+                            wear(player, NETHERITE, Enchantments.PROTECTION);
                             player.setItemSlot(
                                     EquipmentSlot.CHEST,
                                     enchanted(
@@ -587,7 +602,7 @@ public final class AcceleratedDamageShowcase {
                         "shield",
                         "A skeleton shoots at a raised shield",
                         "Vanilla behavior (an arrow every second or two)",
-                        "faster_effect_ticking: ten times as often, and the shield blocks it all",
+                        "faster_effect_ticking: a stream of arrows, and the shield blocks them all",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         false,
                         "Shield durability used",
@@ -620,7 +635,7 @@ public final class AcceleratedDamageShowcase {
                         false,
                         "Fuse ticks",
                         player -> {
-                            wearNetherite(player, Enchantments.BLAST_PROTECTION, 4);
+                            wear(player, NETHERITE, Enchantments.BLAST_PROTECTION);
                             hold(player, new ItemStack(Items.FLINT_AND_STEEL));
                             teleport(player, MAIN_X, MELEE_PITCH);
                             return spawn(player, EntityTypes.CREEPER, MELEE_DISTANCE);
@@ -637,7 +652,7 @@ public final class AcceleratedDamageShowcase {
                         false,
                         "Health lost",
                         player -> {
-                            wearNetherite(player, Enchantments.FIRE_PROTECTION, 4);
+                            wear(player, LEATHER, Enchantments.FIRE_PROTECTION);
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
                         },
@@ -646,7 +661,7 @@ public final class AcceleratedDamageShowcase {
                             take.watch(60);
                         },
                         take -> take.player().getMaxHealth() - take.player().getHealth(),
-                        (off, on) -> on > off),
+                        (off, on) -> on > off + 1.0D),
                 new Scene(
                         "conduit",
                         "A conduit attacks a drowned",
@@ -980,20 +995,21 @@ public final class AcceleratedDamageShowcase {
                 level);
     }
 
-    private static void wearNetherite(
+    private static void wear(
             final ServerPlayer player,
-            final ResourceKey<Enchantment> enchantment,
-            final int level) {
-        player.setItemSlot(
-                EquipmentSlot.HEAD, enchanted(player, Items.NETHERITE_HELMET, enchantment, level));
-        player.setItemSlot(
-                EquipmentSlot.CHEST,
-                enchanted(player, Items.NETHERITE_CHESTPLATE, enchantment, level));
-        player.setItemSlot(
-                EquipmentSlot.LEGS,
-                enchanted(player, Items.NETHERITE_LEGGINGS, enchantment, level));
-        player.setItemSlot(
-                EquipmentSlot.FEET, enchanted(player, Items.NETHERITE_BOOTS, enchantment, level));
+            final List<Item> armor,
+            final ResourceKey<Enchantment> enchantment) {
+        final List<EquipmentSlot> slots =
+                List.of(
+                        EquipmentSlot.HEAD,
+                        EquipmentSlot.CHEST,
+                        EquipmentSlot.LEGS,
+                        EquipmentSlot.FEET);
+        for (int index = 0; index < slots.size(); index++) {
+            player.setItemSlot(
+                    slots.get(index),
+                    enchanted(player, armor.get(index), enchantment, PROTECTION_LEVEL));
+        }
     }
 
     private static int spawn(
