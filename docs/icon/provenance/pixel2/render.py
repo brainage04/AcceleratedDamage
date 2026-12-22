@@ -208,30 +208,6 @@ save(
     "Original deterministic pixel symbol",
 )
 
-# ---------------------------------------------------------------- TwitchPlaysMinecraft
-# SimpleTwitchChat bubble at 64x scale (1024x1024 canvas, not shrunk), purple
-# isosceles play triangle at high resolution inside on the LEFT and the grass
-# block at 4x resolution (384 px wide, true-isometric attitude) inside on the RIGHT.
-twitch = scale(twitch_bubble(with_dots=False), 64)
-d = ImageDraw.Draw(twitch)
-# interior of the 64x-scaled bubble spans x 128..895, y 128..605
-d.polygon([(232, 206), (232, 525), (423, 365)], fill="#9146ff")
-top_tex = load("grass_block_top").copy()
-top_tex.putdata(
-    [(r * 145 // 255, g * 189 // 255, b * 89 // 255, a) for r, g, b, a in top_tex.get_flattened_data()]
-)
-grass = iso_block(
-    top_tex, load("grass_block_side"), load("grass_block_side_overlay"), size=320, pitch=1.1547
-)
-twitch.alpha_composite(grass, (472, 194))
-save(
-    "TwitchPlaysMinecraft",
-    "twitch-plays-minecraft",
-    twitch,
-    "SimpleTwitchChat bubble at its native 16x scale rendered 64x (1024x1024, not shrunk): purple isosceles play triangle at 4x resolution inside on the left, 4x-resolution 384x414 isometric grass block inside on the right at the true isometric attitude (35.264 deg, top face 1:sqrt(3)), top face tinted with the plains grass colour (#91BD59). Both elements are centred on the centre of the SPEECH BUBBLE'S INTERIOR (x 128..895, y 128..605, centre 511.5,366.5) rather than the image centre: triangle 232..423 (y 206..525), block 472..791 (y 194..538, 320x345 keeping the 4x aspect), equal 104 px interior side margins and equal 66/67 px interior top/bottom margins around the block. The block canvas is sized to the cube's full projected height so no corner is clipped.",
-    VANILLA,
-)
-
 # ---------------------------------------------------------------- NPCAddons
 # The 7x7 top-right plus composition was confirmed perfect by the user, so this
 # revision does not re-emit NPCAddons; the first-pass files remain authoritative.

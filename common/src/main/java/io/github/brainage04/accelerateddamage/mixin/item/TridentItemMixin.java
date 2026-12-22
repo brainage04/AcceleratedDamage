@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.item;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.util.ServerContext;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.TridentItem;
@@ -16,7 +16,7 @@ public abstract class TridentItemMixin {
             constant = @Constant(intValue = 10))
     private int releaseUsing$useConfiguredThrowThreshold(final int original) {
         final MinecraftServer server = ServerContext.get();
-        return server != null && server.getGameRules().get(ModGameRules.instantShoot)
+        return server != null && AcceleratedDamageConfigManager.config().instantShoot()
                 ? 0
                 : original;
     }

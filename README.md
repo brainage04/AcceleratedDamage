@@ -1,11 +1,11 @@
 # AcceleratedDamage
 
-AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds accelerated combat and damage mechanics as gamerules!
+AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds accelerated combat and damage mechanics!
 
 ## Features
 
 - **Damage invincibility**: removes the repeated-damage invincibility window for every damage source, so every hit knocks back, flashes and plays the hurt sound (except hits a shield blocks completely)
-- **Temporary invulnerability**: separate fixed-time invulnerability, unchanged by `disable_i_frames` and `faster_effect_ticking`, rejects all damage except `/kill`, the void and a creative player's attack (skeleton trap horses and skeletons get 60 ticks, converted mobs keep what is left)
+- **Temporary invulnerability**: separate fixed-time invulnerability, unchanged by the `disable_i_frames` and `faster_effect_ticking` settings, rejects all damage except `/kill`, the void and a creative player's attack (skeleton trap horses and skeletons get 60 ticks, converted mobs keep what is left)
 - **Faster effect ticking**: damage and healing over time 10x faster: status effects, fire, freezing (including powder snow build-up), drowning, drying out, hunger-based and Peaceful regeneration, starvation, bees dying after a sting, lingering potion and dragon's breath clouds, beacon and conduit pulses (conduits attack 10x as often), self-healing of allays, horses, happy ghasts, the wither and the ender dragon
 - **Faster mob attacks**: 10x for melee cooldowns, ranged intervals, mob bow draw and crossbow charge, and wind-ups/cooldowns of guardian beams, blaze, ghast and ender dragon fireballs, dragon breath, shulker bullets, evoker fangs, vex summoning, creeper fuses, ravager roars, phantom swoops, wither skulls, warden sonic booms, breeze wind charges, goat rams, frog tongues (movement, pathfinding, targeting and spear charges unchanged)
 - **Shorter invincibility window**: with faster effect ticking, the damage invincibility window shrinks 10x to one server tick, so repeated contact damage (cactus, lava, fire, magma, suffocation, cramming, world border) lands 10x as often under vanilla's cap, and melee and projectile hits get it too
@@ -20,10 +20,21 @@ AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 th
 
 ## Commands
 
-- `/gamerule accelerateddamage:disable_i_frames` - disables damage invincibility
-- `/gamerule accelerateddamage:faster_effect_ticking` - runs damage, healing and mob attack timers ten times faster
-- `/gamerule accelerateddamage:disable_attack_cooldown` - makes attacks fully charged immediately
-- `/gamerule accelerateddamage:instant_shoot` - removes bow, crossbow and trident charge time
+The `config` commands need operator permission level 3, so command blocks cannot change the settings.
+
+- `/accelerateddamage config [status]` - shows every setting
+- `/accelerateddamage config <setting> [status]` - shows one setting
+- `/accelerateddamage config <setting> <enable|disable|toggle>` - changes one setting, saved at once
+- `/accelerateddamage config reload` - re-reads `config/accelerateddamage.json`
+
+## Config
+
+`config/accelerateddamage.json` applies to every world, and every setting is off by default.
+
+- **disable_i_frames**: disables damage invincibility
+- **faster_effect_ticking**: runs damage, healing and mob attack timers ten times faster
+- **disable_attack_cooldown**: no attack cooldown
+- **instant_shoot**: removes bow, crossbow and trident charge time
 
 ## Documentation
 

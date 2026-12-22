@@ -1,7 +1,7 @@
 package io.github.brainage04.accelerateddamage.recording;
 
 import com.mojang.authlib.GameProfile;
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestScenes;
 import io.github.brainage04.minecraftmodconventions.GalleryBot;
 import io.github.brainage04.minecraftmodconventions.GalleryKit;
@@ -34,7 +34,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -462,11 +461,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final boolean instantShoot,
             final boolean noIframes,
             final boolean noCooldown) {
-        final GameRules rules = server.getGameRules();
-        rules.set(ModGameRules.instantShoot, instantShoot, server);
-        rules.set(ModGameRules.disableIframes, noIframes, server);
-        rules.set(ModGameRules.disableAttackCooldown, noCooldown, server);
-        rules.set(ModGameRules.fasterEffectTicking, false, server);
+        final var config = AcceleratedDamageConfigManager.config();
+        config.setInstantShoot(instantShoot);
+        config.setDisableIFrames(noIframes);
+        config.setDisableAttackCooldown(noCooldown);
+        config.setFasterEffectTicking(false);
     }
 
     private static GalleryKit swordsman(final ServerLevel level) {

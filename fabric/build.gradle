@@ -1,0 +1,5 @@
+publishMods {
+	curseforge {
+		requires('fabric-api')
+	}
+}

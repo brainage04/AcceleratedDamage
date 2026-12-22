@@ -1,8 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.effect;
 
-import io.github.brainage04.accelerateddamage.util.EffectTickCadence;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
-import it.unimi.dsi.fastutil.ints.Int2IntFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -11,18 +9,69 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MobEffectInstance.class)
 public abstract class MobEffectInstanceMixin {
     @Shadow private int duration;
 
-    @Unique private int accelerateddamage$pendingOffsets;
+    @Unique private boolean accelerateddamage$replaying;
 
-    @Unique private int accelerateddamage$infiniteTick;
+    @Unique private boolean accelerateddamage$wasAccelerating;
 
-    @Unique private boolean accelerateddamage$wasAcceleratingInfinite;
+    @Unique private int accelerateddamage$virtualAge;
 
+    @Shadow
+    public abstract boolean tickServer(
+            ServerLevel serverLevel, LivingEntity target, Runnable onEffectUpdate);
+
+    @Shadow
+    private void tickDownDuration() {
+        throw new AssertionError();
+    }
+
+    @Inject(method = "tickServer", at = @At("HEAD"), cancellable = true)
+    private void tickServer$replayVirtualTicks(
+            final ServerLevel level,
+            final LivingEntity target,
+            final Runnable onEffectUpdate,
+            final CallbackInfoReturnable<Boolean> cir) {
+        if (this.accelerateddamage$replaying) {
+            return;
+        }
+        if (!VirtualTime.isEnabled()) {
+            this.accelerateddamage$wasAccelerating = false;
+            return;
+        }
+        if (!this.accelerateddamage$wasAccelerating) {
+            this.accelerateddamage$wasAccelerating = true;
+            this.accelerateddamage$virtualAge = target.tickCount;
+        }
+        boolean remains = true;
+        this.accelerateddamage$replaying = true;
+        try {
+            for (int offset = 0; remains && offset < VirtualTime.ACCELERATION; offset++) {
+                final int previousOffset = VirtualTime.enter(offset);
+                try {
+                    remains = this.tickServer(level, target, onEffectUpdate);
+                    this.accelerateddamage$virtualAge++;
+                } finally {
+                    VirtualTime.exit(previousOffset);
+                }
+            }
+        } finally {
+            this.accelerateddamage$replaying = false;
+        }
+        cir.setReturnValue(remains);
+    }
+
+    /**
+     * Vanilla times infinite effects by the entity's age, which only grows once per server tick, so
+     * the replays count their own age.
+     */
     @Redirect(
             method = "tickServer",
             at =
@@ -30,85 +79,23 @@ public abstract class MobEffectInstanceMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/effect/MobEffect;shouldApplyEffectTickThisTick(II)Z"))
-    private boolean tickServer$collectApplicationOffsets(
+    private boolean tickServer$timeInfiniteEffects(
             final MobEffect effect, final int tick, final int amplifier) {
-        this.accelerateddamage$pendingOffsets = 0;
+        final boolean replayingInfinite =
+                this.accelerateddamage$replaying
+                        && this.duration == MobEffectInstance.INFINITE_DURATION;
+        return effect.shouldApplyEffectTickThisTick(
+                replayingInfinite ? this.accelerateddamage$virtualAge : tick, amplifier);
+    }
+
+    /** In singleplayer the client counts down on the accelerated timeline too. */
+    @Inject(method = "tickClient", at = @At("HEAD"))
+    private void tickClient$countDownFaster(final CallbackInfo ci) {
         if (!VirtualTime.isEnabled()) {
-            this.accelerateddamage$wasAcceleratingInfinite = false;
-            return effect.shouldApplyEffectTickThisTick(tick, amplifier);
+            return;
         }
-
-        int currentTick = tick;
-        int ticksAdvanced = Math.min(VirtualTime.ACCELERATION, Math.max(this.duration, 0));
-        boolean ascending = false;
-        if (this.duration == MobEffectInstance.INFINITE_DURATION) {
-            if (!this.accelerateddamage$wasAcceleratingInfinite) {
-                this.accelerateddamage$infiniteTick = tick;
-                this.accelerateddamage$wasAcceleratingInfinite = true;
-            }
-            currentTick = this.accelerateddamage$infiniteTick;
-            this.accelerateddamage$infiniteTick += VirtualTime.ACCELERATION;
-            ticksAdvanced = VirtualTime.ACCELERATION;
-            ascending = true;
-        } else {
-            this.accelerateddamage$wasAcceleratingInfinite = false;
+        for (int extra = 0; extra < VirtualTime.LAST_OFFSET && this.duration > 1; extra++) {
+            this.tickDownDuration();
         }
-
-        for (int offset = 0; offset < ticksAdvanced; offset++) {
-            final int scheduledTick =
-                    EffectTickCadence.scheduledTick(currentTick, offset, ascending);
-            if (effect.shouldApplyEffectTickThisTick(scheduledTick, amplifier)) {
-                this.accelerateddamage$pendingOffsets |= 1 << offset;
-            }
-        }
-        return this.accelerateddamage$pendingOffsets != 0;
-    }
-
-    @Redirect(
-            method = "tickServer",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/world/effect/MobEffect;applyEffectTick(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;I)Z"))
-    private boolean tickServer$applyAtEachOffset(
-            final MobEffect effect,
-            final ServerLevel level,
-            final LivingEntity entity,
-            final int amplifier) {
-        int offsets = this.accelerateddamage$pendingOffsets;
-        this.accelerateddamage$pendingOffsets = 0;
-        if (offsets == 0) {
-            return effect.applyEffectTick(level, entity, amplifier);
-        }
-        while (offsets != 0) {
-            final int offset = Integer.numberOfTrailingZeros(offsets);
-            offsets &= offsets - 1;
-            final int previousOffset = VirtualTime.enter(offset);
-            try {
-                if (!effect.applyEffectTick(level, entity, amplifier)) {
-                    return false;
-                }
-            } finally {
-                VirtualTime.exit(previousOffset);
-            }
-        }
-        return true;
-    }
-
-    @Redirect(
-            method = "tickDownDuration",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/world/effect/MobEffectInstance;mapDuration(Lit/unimi/dsi/fastutil/ints/Int2IntFunction;)I"))
-    private int tickDownDuration$decrementDurationFaster(
-            final MobEffectInstance instance, final Int2IntFunction vanillaMapper) {
-        if (VirtualTime.isEnabled()) {
-            return instance.mapDuration(
-                    duration -> Math.max(0, duration - VirtualTime.ACCELERATION));
-        }
-        return instance.mapDuration(vanillaMapper);
     }
 }
