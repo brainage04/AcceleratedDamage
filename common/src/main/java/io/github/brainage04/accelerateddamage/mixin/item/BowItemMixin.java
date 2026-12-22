@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.mixin.item;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.util.ServerContext;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.BowItem;
@@ -15,7 +15,7 @@ public class BowItemMixin {
     private static void getPowerForTime$chargeImmediately(
             final int useTicks, final CallbackInfoReturnable<Float> cir) {
         final MinecraftServer server = ServerContext.get();
-        if (server != null && server.getGameRules().get(ModGameRules.instantShoot)) {
+        if (server != null && AcceleratedDamageConfigManager.config().instantShoot()) {
             cir.setReturnValue(1.0F);
         }
     }

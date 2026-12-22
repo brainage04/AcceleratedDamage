@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.gametest;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.Holder;
@@ -31,7 +31,6 @@ import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
 /// Knockback comes only from a hit that takes the full-damage path of `LivingEntity#hurtServer`.
@@ -44,11 +43,9 @@ public final class AcceleratedDamageKnockbackScenarios {
 
     public static void everyHitKnocksBackWhileIFramesAreDisabled(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             final Zombie attacker = spawnZombie(context, 3.5, 1.5);
             final Zombie victim = spawnZombie(context, 4.5, 5.5);
             final DamageSource melee = level.damageSources().mobAttack(attacker);
@@ -63,7 +60,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim, "Expected vanilla invincibility to skip the second hit's knockback");
 
             victim.discard();
-            rules.set(ModGameRules.disableIframes, true, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(true);
             final Zombie repeated = spawnZombie(context, 4.5, 5.5);
             for (int hit = 1; hit <= 3; hit++) {
                 assertTrue(
@@ -77,7 +74,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     "Expected three accepted one-damage hits to stack, health was "
                             + repeated.getHealth());
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -85,11 +82,9 @@ public final class AcceleratedDamageKnockbackScenarios {
 
     public static void fullyBlockedHitsNeverKnockBack(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, true, false, false, false);
+            TestConfig.setAll(true, false, false, false);
             final Zombie attacker = spawnZombie(context, 3.5, 1.5);
             final Zombie victim = spawnZombie(context, 4.5, 5.5);
             victim.setYRot(180.0F);
@@ -121,7 +116,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     "Expected the unblocked hit to damage its target");
             assertKnockedBack(victim, "Expected the unblocked hit to knock its target back");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -130,11 +125,10 @@ public final class AcceleratedDamageKnockbackScenarios {
     public static void crossbowFireworkRocketsKnockBackOnEveryHit(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
         final ServerPlayer shooter = TestPlayers.join(context);
 
         try {
-            setRules(rules, server, true, false, false, false);
+            TestConfig.setAll(true, false, false, false);
             final Zombie victim = spawnZombie(context, 4.5, 5.5);
 
             final float first = landFireworkRocket(level, shooter, victim);
@@ -153,7 +147,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim,
                     "Expected the second crossbow firework rocket to knock its target back too");
 
-            rules.set(ModGameRules.disableIframes, false, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
             reset(victim);
             assertTrue(
                     landFireworkRocket(level, shooter, victim) > 0.0F,
@@ -167,7 +161,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim,
                     "Expected vanilla invincibility to skip the discarded rocket's knockback");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             removePlayer(server, shooter);
         }
 
@@ -177,11 +171,10 @@ public final class AcceleratedDamageKnockbackScenarios {
     public static void multishotCrossbowsKnockBackOncePerProjectile(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
         final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
         final ServerPlayer shooter = TestPlayers.join(context);
 
         try {
-            setRules(rules, server, true, false, false, false);
+            TestConfig.setAll(true, false, false, false);
             Zombie victim = spawnZombie(context, 4.5, 5.5);
             assertEquals(
                     3,
@@ -192,7 +185,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     landEveryProjectile(level, victim),
                     "Expected every multishot projectile to land while invincibility is disabled");
 
-            rules.set(ModGameRules.disableIframes, false, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
             victim.discard();
             victim = spawnZombie(context, 4.5, 5.5);
             assertEquals(
@@ -204,7 +197,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     landEveryProjectile(level, victim),
                     "Expected vanilla invincibility to keep only the first multishot projectile");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
             removePlayer(server, shooter);
         }
 
@@ -213,11 +206,9 @@ public final class AcceleratedDamageKnockbackScenarios {
 
     public static void windChargesDamageOnEveryHit(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, true, false, false, false);
+            TestConfig.setAll(true, false, false, false);
             final Zombie victim = spawnZombie(context, 4.5, 5.5);
             for (int charge = 1; charge <= 3; charge++) {
                 final float before = victim.getHealth();
@@ -227,7 +218,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                         "Expected wind charge " + charge + " to damage its target");
             }
 
-            rules.set(ModGameRules.disableIframes, false, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
             reset(victim);
             final float before = victim.getHealth();
             burstWindCharge(level, victim);
@@ -243,7 +234,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                         "Expected vanilla invincibility to discard wind charge " + charge);
             }
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -251,11 +242,9 @@ public final class AcceleratedDamageKnockbackScenarios {
 
     public static void snowballsKnockBackWithoutDamage(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final MinecraftServer server = level.getServer();
-        final GameRules rules = level.getGameRules();
 
         try {
-            setRules(rules, server, true, false, false, false);
+            TestConfig.setAll(true, false, false, false);
             final Zombie victim = spawnZombie(context, 4.5, 5.5);
             for (int snowball = 1; snowball <= 3; snowball++) {
                 resetDelta(victim);
@@ -268,7 +257,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                         victim, "Expected snowball " + snowball + " to knock its target back");
             }
 
-            rules.set(ModGameRules.disableIframes, false, server);
+            AcceleratedDamageConfigManager.config().setDisableIFrames(false);
             reset(victim);
             landSnowball(level, victim);
             assertKnockedBack(
@@ -280,7 +269,7 @@ public final class AcceleratedDamageKnockbackScenarios {
                     victim,
                     "Expected vanilla invincibility to skip the second snowball's knockback");
         } finally {
-            setRules(rules, server, false, false, false, false);
+            TestConfig.setAll(false, false, false, false);
         }
 
         context.succeed();
@@ -484,19 +473,6 @@ public final class AcceleratedDamageKnockbackScenarios {
         if (player != null && server.getPlayerList().getPlayer(player.getUUID()) != null) {
             server.getPlayerList().remove(player);
         }
-    }
-
-    private static void setRules(
-            final GameRules rules,
-            final MinecraftServer server,
-            final boolean disableIFrames,
-            final boolean fasterEffects,
-            final boolean disableAttackCooldown,
-            final boolean instantShoot) {
-        rules.set(ModGameRules.disableIframes, disableIFrames, server);
-        rules.set(ModGameRules.fasterEffectTicking, fasterEffects, server);
-        rules.set(ModGameRules.disableAttackCooldown, disableAttackCooldown, server);
-        rules.set(ModGameRules.instantShoot, instantShoot, server);
     }
 
     private static void assertTrue(final boolean condition, final String message) {

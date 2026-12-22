@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage.neoforge;
 
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageConfigCommandScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTestScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageTimerScenarios;
@@ -92,6 +93,12 @@ public final class NeoForgeAcceleratedDamageGameTests {
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 id("snowballs_knock_back_without_damage"),
                 () -> AcceleratedDamageKnockbackScenarios::snowballsKnockBackWithoutDamage);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
+                id("config_commands_change_settings_and_reload"),
+                () ->
+                        AcceleratedDamageConfigCommandScenarios
+                                ::configCommandsChangeSettingsAndReload);
     }
 
     private static Identifier id(final String path) {

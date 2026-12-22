@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:config_commands",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 100,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:config_commands_change_settings_and_reload"
+}

@@ -1,11 +1,15 @@
 package io.github.brainage04.accelerateddamage.platform;
 
+import com.mojang.brigadier.CommandDispatcher;
+import java.nio.file.Path;
 import java.util.function.Consumer;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.gamerules.GameRule;
 
 public interface IAcceleratedDamagePlatform {
-    GameRule<Boolean> registerBooleanGameRule(String path);
+    Path configDirectory();
+
+    void registerCommands(Consumer<CommandDispatcher<CommandSourceStack>> callback);
 
     void registerServerStarted(Consumer<MinecraftServer> callback);
 

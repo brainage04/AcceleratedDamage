@@ -1,8 +1,10 @@
 package io.github.brainage04.accelerateddamage;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.command.AcceleratedDamageCommand;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.platform.IAcceleratedDamagePlatform;
 import io.github.brainage04.accelerateddamage.util.EffectSyncTicker;
+import io.github.brainage04.accelerateddamage.util.ServerContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,7 +17,10 @@ public final class AcceleratedDamage {
 
     public static void initialize(final IAcceleratedDamagePlatform platform) {
         LOGGER.info("{} initialising...", MOD_NAME);
-        ModGameRules.initialize(platform);
+        AcceleratedDamageConfigManager.initialize(platform.configDirectory());
+        platform.registerServerStarted(ServerContext::set);
+        platform.registerServerStopped(ServerContext::clear);
+        platform.registerCommands(AcceleratedDamageCommand::initialize);
         EffectSyncTicker.initialize(platform);
         LOGGER.info("{} initialised.", MOD_NAME);
     }

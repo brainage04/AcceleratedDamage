@@ -1,0 +1,183 @@
+package io.github.brainage04.accelerateddamage.gametest;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestion;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
+import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionSet;
+
+public final class AcceleratedDamageConfigCommandScenarios {
+    private static final String CONFIG = "accelerateddamage config ";
+    private static final int SUCCESS = 1;
+    private static final int FAILURE = 0;
+
+    private AcceleratedDamageConfigCommandScenarios() {}
+
+    public static void configCommandsChangeSettingsAndReload(final GameTestHelper context) {
+        final MinecraftServer server = context.getLevel().getServer();
+        final CommandDispatcher<CommandSourceStack> dispatcher =
+                server.getCommands().getDispatcher();
+        final CommandSourceStack operator =
+                server.createCommandSourceStack()
+                        .withPermission(PermissionSet.ALL_PERMISSIONS)
+                        .withSuppressedOutput();
+        final CommandSourceStack player =
+                server.createCommandSourceStack()
+                        .withPermission(PermissionSet.NO_PERMISSIONS)
+                        .withSuppressedOutput();
+        final Path directory = createTempDirectory();
+        final Path file = directory.resolve(AcceleratedDamageConfigManager.FILE_NAME);
+        try {
+            AcceleratedDamageConfigManager.initialize(directory);
+            for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
+                final String prefix = CONFIG + setting.key() + " ";
+                context.assertTrue(
+                        run(dispatcher, operator, CONFIG + setting.key()) == SUCCESS
+                                && run(dispatcher, operator, prefix + "status") == SUCCESS,
+                        setting.key() + " must report its state");
+                context.assertTrue(
+                        run(dispatcher, operator, prefix + "enable") == SUCCESS
+                                && setting.get(AcceleratedDamageConfigManager.config())
+                                && read(file).contains(quoted(setting) + ": true"),
+                        setting.key() + " enable must apply at once and be saved");
+                context.assertTrue(
+                        run(dispatcher, operator, prefix + "toggle") == SUCCESS
+                                && !setting.get(AcceleratedDamageConfigManager.config())
+                                && read(file).contains(quoted(setting) + ": false"),
+                        setting.key() + " toggle must flip the setting and save it");
+                context.assertTrue(
+                        run(dispatcher, operator, prefix + "toggle") == SUCCESS
+                                && run(dispatcher, operator, prefix + "disable") == SUCCESS
+                                && !setting.get(AcceleratedDamageConfigManager.config()),
+                        setting.key() + " disable must apply at once");
+            }
+            context.assertTrue(
+                    run(dispatcher, operator, CONFIG.trim()) == SUCCESS
+                            && run(dispatcher, operator, CONFIG + "status") == SUCCESS,
+                    "config and config status must list every setting");
+
+            write(file, "{\"instant_shoot\": true}");
+            context.assertTrue(
+                    run(dispatcher, operator, CONFIG + "reload") == SUCCESS
+                            && AcceleratedDamageConfigManager.config().instantShoot()
+                            && !AcceleratedDamageConfigManager.config().disableIFrames(),
+                    "reload must apply a hand-edited file to the running server");
+
+            write(file, "{broken");
+            context.assertTrue(
+                    run(dispatcher, operator, CONFIG + "reload") == FAILURE
+                            && AcceleratedDamageConfigManager.config().instantShoot(),
+                    "a failed reload must report the failure and keep the settings");
+            context.assertTrue(
+                    run(dispatcher, operator, CONFIG + "instant_shoot disable") == FAILURE
+                            && !AcceleratedDamageConfigManager.config().instantShoot()
+                            && read(file).equals("{broken"),
+                    "a change while the file is unreadable must apply for the session and leave"
+                            + " the file alone");
+
+            final List<String> suggested =
+                    suggestions(dispatcher, operator, CONFIG).stream().sorted().toList();
+            final List<String> expected =
+                    Stream.concat(
+                                    EnumAcceleratedDamageSetting.ALL.stream()
+                                            .map(EnumAcceleratedDamageSetting::key),
+                                    Stream.of("reload", "status"))
+                            .sorted()
+                            .toList();
+            context.assertTrue(
+                    suggested.equals(expected),
+                    "config must suggest every setting, got " + suggested);
+            context.assertTrue(
+                    suggestions(dispatcher, operator, CONFIG + "instant_shoot ")
+                            .containsAll(List.of("status", "enable", "disable", "toggle")),
+                    "a setting must suggest status, enable, disable and toggle");
+            context.assertTrue(
+                    suggestions(dispatcher, player, CONFIG).isEmpty(),
+                    "a player without permission must get no config suggestions");
+            boolean refused = false;
+            try {
+                dispatcher.execute(CONFIG + "instant_shoot enable", player);
+            } catch (CommandSyntaxException expectedRefusal) {
+                refused = true;
+            }
+            context.assertTrue(refused, "config must require operator permission");
+        } finally {
+            TestConfig.setAll(false, false, false, false);
+            deleteRecursively(directory);
+        }
+        context.succeed();
+    }
+
+    private static int run(
+            final CommandDispatcher<CommandSourceStack> dispatcher,
+            final CommandSourceStack source,
+            final String command) {
+        try {
+            return dispatcher.execute(command, source);
+        } catch (CommandSyntaxException exception) {
+            throw new IllegalStateException("Command failed to parse: " + command, exception);
+        }
+    }
+
+    private static Path createTempDirectory() {
+        try {
+            return Files.createTempDirectory("accelerateddamage-config-test");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static String read(final Path file) {
+        try {
+            return Files.readString(file);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static void write(final Path file, final String content) {
+        try {
+            Files.writeString(file, content);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static String quoted(final EnumAcceleratedDamageSetting setting) {
+        return "\"" + setting.key() + "\"";
+    }
+
+    private static List<String> suggestions(
+            final CommandDispatcher<CommandSourceStack> dispatcher,
+            final CommandSourceStack source,
+            final String input) {
+        return dispatcher
+                .getCompletionSuggestions(dispatcher.parse(input, source))
+                .join()
+                .getList()
+                .stream()
+                .map(Suggestion::getText)
+                .toList();
+    }
+
+    private static void deleteRecursively(final Path directory) {
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+}

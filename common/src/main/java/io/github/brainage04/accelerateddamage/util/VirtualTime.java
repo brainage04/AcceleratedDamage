@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.util;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -23,13 +23,13 @@ public final class VirtualTime {
     private VirtualTime() {}
 
     public static boolean isEnabled(final Level level) {
-        return level instanceof ServerLevel serverLevel
-                && serverLevel.getGameRules().get(ModGameRules.fasterEffectTicking);
+        return level instanceof ServerLevel
+                && AcceleratedDamageConfigManager.config().fasterEffectTicking();
     }
 
     public static boolean isEnabled() {
         final MinecraftServer server = ServerContext.get();
-        return server != null && server.getGameRules().get(ModGameRules.fasterEffectTicking);
+        return server != null && AcceleratedDamageConfigManager.config().fasterEffectTicking();
     }
 
     public static int enter(final int offset) {

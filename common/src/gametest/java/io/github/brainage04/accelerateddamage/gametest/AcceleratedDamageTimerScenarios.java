@@ -1,6 +1,6 @@
 package io.github.brainage04.accelerateddamage.gametest;
 
-import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,12 +38,10 @@ public final class AcceleratedDamageTimerScenarios {
     private AcceleratedDamageTimerScenarios() {}
 
     public static void airDryingHealingAndMobWeapons(final GameTestHelper context) {
-        final ServerLevel level = context.getLevel();
-        final boolean previous = level.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
-                level.getGameRules()
-                        .set(ModGameRules.fasterEffectTicking, enabled, level.getServer());
+                AcceleratedDamageConfigManager.config().setFasterEffectTicking(enabled);
                 final int elapsed = enabled ? 10 : 1;
                 assertAirLoss(context, EntityTypes.COD, elapsed);
                 assertAirLoss(context, EntityTypes.SALMON, elapsed);
@@ -76,20 +74,19 @@ public final class AcceleratedDamageTimerScenarios {
                         "Non-weapon item use must keep vanilla speed");
             }
         } finally {
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, previous, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
         context.succeed();
     }
 
     public static void hungerAndStingingAndCreeperFuses(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final boolean previous = level.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         final ServerPlayer player = TestPlayers.join(context);
         try {
             player.setGameMode(GameType.SURVIVAL);
             for (boolean enabled : new boolean[] {false, true}) {
-                level.getGameRules()
-                        .set(ModGameRules.fasterEffectTicking, enabled, level.getServer());
+                AcceleratedDamageConfigManager.config().setFasterEffectTicking(enabled);
                 player.getFoodData().setFoodLevel(20);
                 player.getFoodData().setSaturation(5.0F);
                 player.setHealth(10.0F);
@@ -123,7 +120,7 @@ public final class AcceleratedDamageTimerScenarios {
                         "A stung bee must exhaust its lifetime within 120 accelerated ticks, not 120 vanilla ticks");
             }
         } finally {
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, previous, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
             level.getServer().getPlayerList().remove(player);
         }
         context.succeed();
@@ -131,11 +128,10 @@ public final class AcceleratedDamageTimerScenarios {
 
     public static void lingeringCloudsExpireOnTheSelectedTimeline(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final boolean previous = level.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
-                level.getGameRules()
-                        .set(ModGameRules.fasterEffectTicking, enabled, level.getServer());
+                AcceleratedDamageConfigManager.config().setFasterEffectTicking(enabled);
                 final Vec3 position = context.absoluteVec(new Vec3(3.5, 3.0, 3.5));
                 final AreaEffectCloud cloud =
                         new AreaEffectCloud(level, position.x, position.y, position.z);
@@ -155,18 +151,17 @@ public final class AcceleratedDamageTimerScenarios {
                 }
             }
         } finally {
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, previous, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
         context.succeed();
     }
 
     public static void healingMeleeAndRamCooldowns(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final boolean previous = level.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
-                level.getGameRules()
-                        .set(ModGameRules.fasterEffectTicking, enabled, level.getServer());
+                AcceleratedDamageConfigManager.config().setFasterEffectTicking(enabled);
                 final HappyGhast ghast = create(context, EntityTypes.HAPPY_GHAST);
                 ghast.setHealth(5.0F);
                 ghast.tickCount = 60;
@@ -213,7 +208,7 @@ public final class AcceleratedDamageTimerScenarios {
                         "Ram cooldown memory must expire on the compressed timeline only when enabled");
             }
         } finally {
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, previous, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
         context.succeed();
     }
@@ -232,7 +227,7 @@ public final class AcceleratedDamageTimerScenarios {
 
     private static void assertBlockPulses(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
-        final boolean previous = level.getGameRules().get(ModGameRules.fasterEffectTicking);
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         final BlockPos center = context.absolutePos(new BlockPos(3, 3, 3));
         final Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
         final ServerPlayer player = TestPlayers.join(context);
@@ -255,12 +250,12 @@ public final class AcceleratedDamageTimerScenarios {
             player.baseTick();
             final ConduitBlockEntity conduit =
                     new ConduitBlockEntity(center, Blocks.CONDUIT.defaultBlockState());
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, false, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             ConduitBlockEntity.serverTick(level, center, conduit.getBlockState(), conduit);
             context.assertTrue(
                     !conduit.isActive() && !player.hasEffect(MobEffects.CONDUIT_POWER),
                     "A vanilla conduit must not pulse on an eight-tick boundary");
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, true, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             ConduitBlockEntity.serverTick(level, center, conduit.getBlockState(), conduit);
             context.assertTrue(
                     conduit.isActive() && player.hasEffect(MobEffects.CONDUIT_POWER),
@@ -283,14 +278,14 @@ public final class AcceleratedDamageTimerScenarios {
             primaryPower.setAccessible(true);
             primaryPower.set(beacon, MobEffects.SPEED);
             player.setPos(Vec3.atCenterOf(center.above()));
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, false, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
             for (int tick = 0; tick < 3; tick++) {
                 BeaconBlockEntity.tick(level, center, beacon.getBlockState(), beacon);
             }
             context.assertTrue(
                     !player.hasEffect(MobEffects.SPEED),
                     "A vanilla beacon must not pulse on an eight-tick boundary");
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, true, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
             BeaconBlockEntity.tick(level, center, beacon.getBlockState(), beacon);
             context.assertTrue(
                     player.hasEffect(MobEffects.SPEED),
@@ -303,7 +298,7 @@ public final class AcceleratedDamageTimerScenarios {
             for (Map.Entry<BlockPos, BlockState> entry : originalBlocks.entrySet()) {
                 level.setBlockAndUpdate(entry.getKey(), entry.getValue());
             }
-            level.getGameRules().set(ModGameRules.fasterEffectTicking, previous, level.getServer());
+            AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
     }
 
