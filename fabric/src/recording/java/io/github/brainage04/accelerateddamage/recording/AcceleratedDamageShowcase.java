@@ -60,10 +60,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
- * the same inputs, apart from the crossbow, which vanilla loads only by holding the key: first with every setting off, as in vanilla, and then with the setting it is
- * about. The first scene of each setting turns it on with the command, on screen. A counter over
- * the hotbar shows what each scene measures, and each pair fails unless the two numbers differ as
- * the setting promises.
+ * the same inputs, apart from the crossbow, which vanilla loads only by holding the key: first with
+ * every setting off, as in vanilla, and then with the setting it is about. The first scene of each
+ * setting turns it on with the command, on screen. A counter over the hotbar shows what each scene
+ * measures, and each pair fails unless the two numbers differ as the setting promises.
  *
  * <p>Everything stands on strips of one platform, built before the client joins. Server-side calls
  * only build it, prepare a scene before its caption, wake its mob, and read what it did.
@@ -130,6 +130,7 @@ public final class AcceleratedDamageShowcase {
 
     /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
     private static final int SHIELD_RAISED_TICKS = 12;
+
     private static final int SHOOTING_TICKS = 85;
 
     private static final int COMMAND_VISIBLE_TICKS = 14;
@@ -623,7 +624,8 @@ public final class AcceleratedDamageShowcase {
                         "Shield durability used",
                         player -> {
                             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-                            // Looking down lifts the camera, which then sees over the player's head.
+                            // Looking down lifts the camera, which then sees over the player's
+                            // head.
                             teleport(player, MAIN_X, OVER_HEAD_PITCH);
                             final int skeleton =
                                     spawn(player, EntityTypes.SKELETON, SKELETON_DISTANCE);
@@ -934,8 +936,7 @@ public final class AcceleratedDamageShowcase {
                 this.wake();
                 this.watch(SHOOTING_TICKS);
                 this.onServer(
-                        player ->
-                                ((Mob) player.level().getEntity(this.target)).setNoAi(true));
+                        player -> ((Mob) player.level().getEntity(this.target)).setNoAi(true));
                 this.watch(RESULT_TICKS);
             } finally {
                 this.context.getInput().releaseKey(options -> options.keyUse);
@@ -1099,6 +1100,8 @@ public final class AcceleratedDamageShowcase {
     private static void reset(final ServerPlayer player) {
         final Predicate<Entity> leftover = entity -> !(entity instanceof Player);
         player.level().getEntities(player, PLATFORM, leftover).forEach(Entity::discard);
+        // The last scene's number would still be fading over the hotbar.
+        player.sendOverlayMessage(Component.empty());
         player.stopUsingItem();
         player.getInventory().clearContent();
         player.getInventory().setSelectedSlot(0);

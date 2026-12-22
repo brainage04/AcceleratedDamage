@@ -41,13 +41,13 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
 /// Films the showcase (`AcceleratedDamageShowcase`). A run that is not a recording then checks each
-/// setting hit by hit: the melee and ranged stages hit player-shaped targets and the
-/// environmental stage burns and poisons a mob, with the target's health printed in the caption
-/// panel after each hit, so a hit landing is visible twice. Each positive stage is followed by the
-/// same actions with the rule off, where the repeat hits do nothing. The fire and poison stage is
-/// compared against a fresh mob instead. All player actions go through
-/// `ClientGameTestPlayerActions`, so the player only ever turns to a target, walks into vanilla
-/// reach and presses the real attack or use key on the crosshair target.
+/// setting hit by hit: the melee and ranged stages hit player-shaped targets and the environmental
+/// stage burns and poisons a mob, with the target's health printed in the caption panel after each
+/// hit, so a hit landing is visible twice. Each positive stage is followed by the same actions with
+/// the rule off, where the repeat hits do nothing. The fire and poison stage is compared against a
+/// fresh mob instead. All player actions go through `ClientGameTestPlayerActions`, so the player
+/// only ever turns to a target, walks into vanilla reach and presses the real attack or use key on
+/// the crosshair target.
 @SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class AcceleratedDamageClientGameTest implements FabricClientGameTest {
     private static final int ARENA_Y = 64;
