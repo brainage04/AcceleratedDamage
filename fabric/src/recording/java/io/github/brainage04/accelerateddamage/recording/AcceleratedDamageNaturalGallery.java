@@ -85,7 +85,7 @@ import net.minecraft.world.scores.Team;
 /// Captures four 1920x1080 natural-Overworld 1v1 before/after gallery screenshots with real Mojang
 /// player skins and distinct natural biomes: a spectator arrow-stream pair in plains/meadow and a
 /// first-person melee-combo pair in a desert biome.
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class AcceleratedDamageNaturalGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "accelerateddamage.gallery.outputDir";
     private static final String NATURAL_WORLD_SEED = System.getProperty("gallery.seed");

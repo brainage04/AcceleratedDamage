@@ -45,7 +45,7 @@ import net.minecraft.world.phys.Vec3;
 /// compared against a fresh mob instead. All player actions go through
 /// `ClientGameTestPlayerActions`, so the player only ever turns to a target, walks into vanilla
 /// reach and presses the real attack or use key on the crosshair target.
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class AcceleratedDamageClientGameTest implements FabricClientGameTest {
     private static final int ARENA_Y = 64;
     private static final double MELEE_DISTANCE = 2.6D;
