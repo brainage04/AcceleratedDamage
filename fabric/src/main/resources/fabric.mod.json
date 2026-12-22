@@ -11,5 +11,5 @@
   "environment": "*",
   "entrypoints": {"main": ["io.github.brainage04.accelerateddamage.fabric.AcceleratedDamageFabric"]},
   "mixins": ["accelerateddamage.mixins.json"],
-  "depends": {"fabricloader": ">=${loader_version}", "minecraft": "~${minecraft_version}", "java": ">=${java_version}", "fabric-api": "*"}
+  "depends": {"fabricloader": ">=0.19.5", "minecraft": "~${minecraft_version}", "java": ">=${java_version}", "fabric-api": "*"}
 }
