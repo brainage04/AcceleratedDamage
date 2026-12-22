@@ -2,6 +2,7 @@ package io.github.brainage04.accelerateddamage.gametest;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestAssertException;
@@ -182,25 +183,28 @@ public final class AcceleratedDamageGameTestScenarios {
                     oddFire.getHealth(),
                     "Expected the compressed 95..56 window to cross the 80 and 60 damage ticks");
 
-            setRules(rules, server, false, false, false, false);
-            final Zombie vanillaFire = createZombie(context);
-            vanillaFire.setHealth(20.0F);
-            vanillaFire.setRemainingFireTicks(100);
-            tickBase(vanillaFire, 4);
-            assertEquals(
-                    96,
-                    vanillaFire.getRemainingFireTicks(),
-                    "Expected the disabled rule to retain vanilla fire duration");
-            assertEquals(19.0F, vanillaFire.getHealth(), "Expected one vanilla fire damage tick");
+            for (boolean disableIframes : new boolean[] {false, true}) {
+                setRules(rules, server, disableIframes, false, false, false);
+                final Zombie vanillaFire = createZombie(context);
+                vanillaFire.setHealth(20.0F);
+                vanillaFire.setRemainingFireTicks(100);
+                tickBase(vanillaFire, 4);
+                assertEquals(
+                        96,
+                        vanillaFire.getRemainingFireTicks(),
+                        "Expected the disabled rule to retain vanilla fire duration");
+                assertEquals(
+                        19.0F, vanillaFire.getHealth(), "Expected one vanilla fire damage tick");
 
-            final Zombie vanillaFreeze = createZombie(context);
-            vanillaFreeze.setHealth(20.0F);
-            vanillaFreeze.setTicksFrozen(vanillaFreeze.getTicksRequiredToFreeze() + 200);
-            tickFreeze(vanillaFreeze, 10);
-            assertEquals(
-                    19.0F,
-                    vanillaFreeze.getHealth(),
-                    "Expected one vanilla freeze damage tick across forty ticks");
+                final Zombie vanillaFreeze = createZombie(context);
+                vanillaFreeze.setHealth(20.0F);
+                vanillaFreeze.setTicksFrozen(vanillaFreeze.getTicksRequiredToFreeze() + 200);
+                tickFreeze(vanillaFreeze, 10);
+                assertEquals(
+                        19.0F,
+                        vanillaFreeze.getHealth(),
+                        "Expected one vanilla freeze damage tick across forty ticks");
+            }
 
             setRules(rules, server, true, true, false, false);
             final Zombie acceleratedFreeze = createZombie(context);
@@ -287,14 +291,21 @@ public final class AcceleratedDamageGameTestScenarios {
                     "Expected the promoted hidden effect to advance on the same compressed timeline");
             assertEquals(1, transitions[0], "Expected one hidden-effect transition callback");
 
-            entity.setHealth(10.0F);
-            final MobEffectInstance weaker = new MobEffectInstance(MobEffects.REGENERATION, 55, 0);
-            new MobEffectInstance(MobEffects.REGENERATION, 5, 1, false, true, true, weaker)
-                    .tickServer(level, entity, () -> {});
-            assertEquals(
-                    11.0F,
-                    entity.getHealth(),
-                    "Expected a promoted hidden effect to heal on its virtual tick 50 in the same server tick");
+            for (int[] hiddenDurations :
+                    new int[][] {
+                        {55}, {8}, {MobEffectInstance.INFINITE_DURATION}, {6, 9}, {6, 55}
+                    }) {
+                rules.set(ModGameRules.fasterEffectTicking, false, server);
+                final float vanillaHealing =
+                        healingOverVirtualTicks(context, VirtualTime.ACCELERATION, hiddenDurations);
+                rules.set(ModGameRules.fasterEffectTicking, true, server);
+                assertEquals(
+                        vanillaHealing,
+                        healingOverVirtualTicks(context, 1, hiddenDurations),
+                        "Expected hidden effects lasting "
+                                + Arrays.toString(hiddenDurations)
+                                + " to heal as much in one accelerated tick as in ten vanilla ticks");
+            }
 
             entity.setHealth(10.0F);
             final MobEffectInstance regeneration =
@@ -655,6 +666,8 @@ public final class AcceleratedDamageGameTestScenarios {
     }
 
     private static void tickFreeze(final Zombie zombie, final int applications) {
+        // aiStep also runs the zombie's randomized sunlight ignition. Freezing ignores armour.
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
         for (int application = 1; application <= applications; application++) {
             zombie.setTicksFrozen(zombie.getTicksRequiredToFreeze() + 20);
             zombie.tickCount = application * 4;
@@ -685,6 +698,31 @@ public final class AcceleratedDamageGameTestScenarios {
             cloud.discard();
             victim.discard();
         }
+    }
+
+    /// A regeneration effect of three ticks over weaker hidden ones of the given durations.
+    private static float healingOverVirtualTicks(
+            final GameTestHelper context, final int serverTicks, final int... hiddenDurations) {
+        final Zombie entity = createZombie(context);
+        entity.setHealth(1.0F);
+        MobEffectInstance effect = null;
+        for (int i = hiddenDurations.length - 1; i >= 0; i--) {
+            effect = regeneration(hiddenDurations[i], hiddenDurations.length - i, effect);
+        }
+        effect = regeneration(3, hiddenDurations.length + 1, effect);
+        for (int tick = 0; tick < serverTicks; tick++) {
+            entity.tickCount++;
+            if (!effect.tickServer(context.getLevel(), entity, () -> {})) {
+                break;
+            }
+        }
+        return entity.getHealth() - 1.0F;
+    }
+
+    private static MobEffectInstance regeneration(
+            final int duration, final int amplifier, final MobEffectInstance hidden) {
+        return new MobEffectInstance(
+                MobEffects.REGENERATION, duration, amplifier + 2, false, true, true, hidden);
     }
 
     private static float poisonDamageOverServerTicks(
