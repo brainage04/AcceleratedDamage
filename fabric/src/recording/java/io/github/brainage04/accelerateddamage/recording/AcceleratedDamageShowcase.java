@@ -101,7 +101,7 @@ public final class AcceleratedDamageShowcase {
     private static final double CROSSBOW_DISTANCE = 4.5D;
     private static final double RANGED_DISTANCE = 8.0D;
     private static final float MELEE_PITCH = 12.0F;
-    private static final float DROP_PITCH = 32.0F;
+    private static final float DROP_PITCH = 26.0F;
     private static final float LEAP_PITCH = -15.0F;
 
     /** One below the 18 from which a player heals by itself, which would hide lost health. */
@@ -362,7 +362,7 @@ public final class AcceleratedDamageShowcase {
                                             STAND_Y + LEDGE_HEIGHT,
                                             LEDGE_FAR_Z + 0.4D),
                                     DROP_PITCH);
-                            return spawn(player, EntityTypes.RAVAGER, LEDGE_X, 2.4D);
+                            return spawn(player, EntityTypes.RAVAGER, LEDGE_X, 3.2D);
                         },
                         Take::dropAndSmash,
                         Take::damage,
@@ -515,7 +515,7 @@ public final class AcceleratedDamageShowcase {
                             teleport(player, new Vec3(TANK_X + 0.5D, STAND_Y, TANK_Z + 0.5D), 0.0F);
                             return player.getId();
                         },
-                        take -> take.watch(42),
+                        take -> take.watch(20),
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
                 new Scene(
@@ -657,9 +657,7 @@ public final class AcceleratedDamageShowcase {
         final int target =
                 server.computeOnServer(
                         minecraftServer -> {
-                            useSettings(
-                                    accelerated && !typesCommand ? scene.setting() : "",
-                                    accelerated && scene.withInvincibilityOff());
+                            useSettings("", false);
                             final ServerPlayer player = player(minecraftServer);
                             reset(player);
                             final int id = scene.setup().prepare(player);
@@ -683,6 +681,17 @@ public final class AcceleratedDamageShowcase {
         // The weapon charges, and the smoke of the last scene clears, before the cut.
         context.waitTicks(SETTLE_TICKS);
         ClientGameTestWaits.waitForRenderSettled(context, MOVED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+
+        // Air and warmth run out while the scene settles, so the scene starts with both full.
+        server.runOnServer(
+                minecraftServer -> {
+                    final ServerPlayer player = player(minecraftServer);
+                    player.setAirSupply(player.getMaxAirSupply());
+                    player.setTicksFrozen(0);
+                    useSettings(
+                            accelerated && !typesCommand ? scene.setting() : "",
+                            accelerated && scene.withInvincibilityOff());
+                });
 
         final String id = "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
         ClientGameTestStages.markStage(id);
