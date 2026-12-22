@@ -3,6 +3,7 @@ package io.github.brainage04.accelerateddamage.recording;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
+import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
@@ -58,7 +59,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
- * the same inputs: first with every setting off, as in vanilla, and then with the setting it is
+ * the same inputs, apart from the crossbow, which vanilla loads only by holding the key: first with every setting off, as in vanilla, and then with the setting it is
  * about. The first scene of each setting turns it on with the command, on screen. A counter over
  * the hotbar shows what each scene measures, and each pair fails unless the two numbers differ as
  * the setting promises.
@@ -128,6 +129,7 @@ public final class AcceleratedDamageShowcase {
 
     /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
     private static final int SHIELD_RAISED_TICKS = 12;
+    private static final int SHOOTING_TICKS = 85;
 
     private static final int COMMAND_VISIBLE_TICKS = 14;
     private static final int BEFORE_TICKS = 6;
@@ -292,6 +294,19 @@ public final class AcceleratedDamageShowcase {
                 LOAD_TIMEOUT_TICKS);
         ClientGameTestWaits.waitForWholeView(context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
 
+        try {
+            filmScenes(context, server);
+        } finally {
+            // The typed commands saved their setting.
+            server.runOnServer(
+                    minecraftServer ->
+                            EnumAcceleratedDamageSetting.ALL.forEach(
+                                    setting -> AcceleratedDamageConfigManager.set(setting, false)));
+        }
+    }
+
+    private static void filmScenes(
+            final ClientGameTestContext context, final TestDedicatedServerContext server) {
         final Set<String> typed = new HashSet<>();
         final List<String> failures = new ArrayList<>();
         for (final Scene scene : scenes()) {
@@ -302,7 +317,6 @@ public final class AcceleratedDamageShowcase {
                 failures.add(scene.id() + ": off " + off + ", on " + on);
             }
         }
-        server.runOnServer(minecraftServer -> useSettings("", false));
         check(failures.isEmpty(), "These scenes do not show their setting: " + failures);
     }
 
@@ -625,7 +639,7 @@ public final class AcceleratedDamageShowcase {
                                     "The shield must block every arrow");
                             return take.player().getOffhandItem().getDamageValue();
                         },
-                        (off, on) -> on > 2.0D * off),
+                        (off, on) -> off > 0.0D && on > 2.0D * off),
                 new Scene(
                         "creeper",
                         "Lighting a creeper",
@@ -907,7 +921,7 @@ public final class AcceleratedDamageShowcase {
             try {
                 this.watch(SHIELD_RAISED_TICKS);
                 this.wake();
-                this.watch(60);
+                this.watch(SHOOTING_TICKS);
                 this.onServer(
                         player ->
                                 ((Mob) player.level().getEntity(this.target)).setNoAi(true));
