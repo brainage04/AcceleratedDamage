@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage.gametest;
 
 import io.github.brainage04.accelerateddamage.gamerule.ModGameRules;
+import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestAssertException;
@@ -35,6 +36,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class AcceleratedDamageGameTestScenarios {
+    /// `monster/illager/Evoker.java:161-170`: a line of fangs starts with delays 0 to 15.
+    private static final int EVOKER_FANGS_IN_LINE = 16;
+
+    /// `projectile/EvokerFangs.java:88-89`: fangs bite eight ticks after their delay.
+    private static final int EVOKER_FANGS_BITE_DELAY = 8;
+
     private AcceleratedDamageGameTestScenarios() {}
 
     public static void damageRulesAndSourceBoundaries(final GameTestHelper context) {
@@ -175,7 +182,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     oddFire.getHealth(),
                     "Expected the compressed 95..56 window to cross the 80 and 60 damage ticks");
 
-            rules.set(ModGameRules.fasterEffectTicking, false, server);
+            setRules(rules, server, false, false, false, false);
             final Zombie vanillaFire = createZombie(context);
             vanillaFire.setHealth(20.0F);
             vanillaFire.setRemainingFireTicks(100);
@@ -195,7 +202,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     vanillaFreeze.getHealth(),
                     "Expected one vanilla freeze damage tick across forty ticks");
 
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
+            setRules(rules, server, true, true, false, false);
             final Zombie acceleratedFreeze = createZombie(context);
             acceleratedFreeze.setHealth(20.0F);
             acceleratedFreeze.setTicksFrozen(acceleratedFreeze.getTicksRequiredToFreeze() + 200);
@@ -279,6 +286,15 @@ public final class AcceleratedDamageGameTestScenarios {
                     visible.getDuration(),
                     "Expected the promoted hidden effect to advance on the same compressed timeline");
             assertEquals(1, transitions[0], "Expected one hidden-effect transition callback");
+
+            entity.setHealth(10.0F);
+            final MobEffectInstance weaker = new MobEffectInstance(MobEffects.REGENERATION, 55, 0);
+            new MobEffectInstance(MobEffects.REGENERATION, 5, 1, false, true, true, weaker)
+                    .tickServer(level, entity, () -> {});
+            assertEquals(
+                    11.0F,
+                    entity.getHealth(),
+                    "Expected a promoted hidden effect to heal on its virtual tick 50 in the same server tick");
 
             entity.setHealth(10.0F);
             final MobEffectInstance regeneration =
@@ -375,16 +391,22 @@ public final class AcceleratedDamageGameTestScenarios {
 
         try {
             setRules(rules, server, false, false, false, false);
-            assertEquals(
-                    8,
-                    serverTicksUntilFangsBite(context),
-                    "Expected vanilla evoker fangs to bite on their eighth tick");
+            for (int delay = 0; delay < EVOKER_FANGS_IN_LINE; delay++) {
+                final int vanillaBiteTick = delay + EVOKER_FANGS_BITE_DELAY;
+                rules.set(ModGameRules.fasterEffectTicking, false, server);
+                assertEquals(
+                        vanillaBiteTick,
+                        serverTicksUntilFangsBite(context, delay),
+                        "Expected vanilla evoker fangs with delay " + delay + " to bite on time");
 
-            rules.set(ModGameRules.fasterEffectTicking, true, server);
-            assertEquals(
-                    1,
-                    serverTicksUntilFangsBite(context),
-                    "Expected accelerated evoker fangs to bite within the server tick holding virtual tick eight");
+                rules.set(ModGameRules.fasterEffectTicking, true, server);
+                assertEquals(
+                        Math.ceilDiv(vanillaBiteTick, VirtualTime.ACCELERATION),
+                        serverTicksUntilFangsBite(context, delay),
+                        "Expected accelerated evoker fangs with delay "
+                                + delay
+                                + " to bite within the server tick holding their virtual bite tick");
+            }
         } finally {
             setRules(rules, server, false, false, false, false);
         }
@@ -577,14 +599,21 @@ public final class AcceleratedDamageGameTestScenarios {
         sequence.thenSucceed();
     }
 
-    private static int serverTicksUntilFangsBite(final GameTestHelper context) {
+    private static int serverTicksUntilFangsBite(
+            final GameTestHelper context, final int warmupDelay) {
         final Zombie victim = context.spawn(EntityTypes.ZOMBIE, new Vec3(1.5, 2.0, 1.5));
         victim.setNoAi(true);
         final float health = victim.getHealth();
         final Vec3 position = victim.position();
         final EvokerFangs fangs =
                 new EvokerFangs(
-                        context.getLevel(), position.x, position.y, position.z, 0.0F, 0, null);
+                        context.getLevel(),
+                        position.x,
+                        position.y,
+                        position.z,
+                        0.0F,
+                        warmupDelay,
+                        null);
         try {
             for (int tick = 1; tick <= 30; tick++) {
                 fangs.tick();
