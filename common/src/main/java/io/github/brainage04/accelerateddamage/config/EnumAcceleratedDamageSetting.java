@@ -5,7 +5,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
-/** One boolean setting: its JSON key, which is also its command literal, and its accessors. */
 public enum EnumAcceleratedDamageSetting {
     DISABLE_I_FRAMES(
             AcceleratedDamageConfig.DISABLE_I_FRAMES,

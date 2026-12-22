@@ -9,11 +9,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionSet;
@@ -37,16 +40,24 @@ public final class AcceleratedDamageConfigCommandScenarios {
                 server.createCommandSourceStack()
                         .withPermission(PermissionSet.NO_PERMISSIONS)
                         .withSuppressedOutput();
+        final RecordingSource output = new RecordingSource();
+        final CommandSourceStack reader =
+                server.createCommandSourceStack()
+                        .withPermission(PermissionSet.ALL_PERMISSIONS)
+                        .withSource(output);
         final Path directory = createTempDirectory();
         final Path file = directory.resolve(AcceleratedDamageConfigManager.FILE_NAME);
         try {
             AcceleratedDamageConfigManager.initialize(directory);
             for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
                 final String prefix = CONFIG + setting.key() + " ";
-                context.assertTrue(
-                        run(dispatcher, operator, CONFIG + setting.key()) == SUCCESS
-                                && run(dispatcher, operator, prefix + "status") == SUCCESS,
-                        setting.key() + " must report its state");
+                for (String command : List.of(CONFIG + setting.key(), prefix + "status")) {
+                    context.assertTrue(
+                            run(dispatcher, reader, command) == SUCCESS
+                                    && output.take()
+                                            .equals(List.of(statusLine(setting, "disabled"))),
+                            command + " must report the setting's state");
+                }
                 context.assertTrue(
                         run(dispatcher, operator, prefix + "enable") == SUCCESS
                                 && setting.get(AcceleratedDamageConfigManager.config())
@@ -63,17 +74,31 @@ public final class AcceleratedDamageConfigCommandScenarios {
                                 && !setting.get(AcceleratedDamageConfigManager.config()),
                         setting.key() + " disable must apply at once");
             }
-            context.assertTrue(
-                    run(dispatcher, operator, CONFIG.trim()) == SUCCESS
-                            && run(dispatcher, operator, CONFIG + "status") == SUCCESS,
-                    "config and config status must list every setting");
-
             write(file, "{\"instant_shoot\": true}");
             context.assertTrue(
                     run(dispatcher, operator, CONFIG + "reload") == SUCCESS
                             && AcceleratedDamageConfigManager.config().instantShoot()
                             && !AcceleratedDamageConfigManager.config().disableIFrames(),
                     "reload must apply a hand-edited file to the running server");
+
+            final List<String> everySetting =
+                    EnumAcceleratedDamageSetting.ALL.stream()
+                            .map(
+                                    setting ->
+                                            statusLine(
+                                                    setting,
+                                                    setting
+                                                                    == EnumAcceleratedDamageSetting
+                                                                            .INSTANT_SHOOT
+                                                            ? "enabled"
+                                                            : "disabled"))
+                            .toList();
+            for (String command : List.of(CONFIG.trim(), CONFIG + "status")) {
+                context.assertTrue(
+                        run(dispatcher, reader, command) == SUCCESS
+                                && output.take().containsAll(everySetting),
+                        command + " must list every setting with its state");
+            }
 
             write(file, "{broken");
             context.assertTrue(
@@ -121,6 +146,41 @@ public final class AcceleratedDamageConfigCommandScenarios {
             deleteRecursively(directory);
         }
         context.succeed();
+    }
+
+    private static String statusLine(
+            final EnumAcceleratedDamageSetting setting, final String state) {
+        return "[AcceleratedDamage] " + setting.key() + " is " + state + ".";
+    }
+
+    private static final class RecordingSource implements CommandSource {
+        private final List<String> lines = new ArrayList<>();
+
+        private List<String> take() {
+            final List<String> taken = List.copyOf(this.lines);
+            this.lines.clear();
+            return taken;
+        }
+
+        @Override
+        public void sendSystemMessage(final Component message) {
+            this.lines.add(message.getString());
+        }
+
+        @Override
+        public boolean acceptsSuccess() {
+            return true;
+        }
+
+        @Override
+        public boolean acceptsFailure() {
+            return true;
+        }
+
+        @Override
+        public boolean shouldInformAdmins() {
+            return false;
+        }
     }
 
     private static boolean refuses(

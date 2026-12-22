@@ -64,7 +64,10 @@ class AcceleratedDamageConfigManagerTest {
                     "{\"instant_shoot\": \"yes\"}",
                     "{\"instant_shoot\": 1}",
                     "{\"instant_shoot\": null}",
-                    "{\"instant_shot\": true}"
+                    "{\"instant_shot\": true}",
+                    "{instant_shoot: true}",
+                    "{\"instant_shoot\" = true}",
+                    "{\"instant_shoot\": true} {}"
                 }) {
             AcceleratedDamageConfigManager.initialize(this.directory);
             assertTrue(
