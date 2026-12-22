@@ -5,13 +5,13 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import net.minecraft.util.StrictJsonParser;
 
 /**
  * The global {@code accelerateddamage.json}. A file that fails to load keeps the settings in effect
@@ -53,7 +53,7 @@ public final class AcceleratedDamageConfigManager {
 
     public static synchronized boolean reload() {
         try {
-            current = decode(JsonParser.parseString(Files.readString(file)));
+            current = decode(StrictJsonParser.parse(Files.readString(file)));
             loaded = true;
         } catch (IOException | JsonParseException exception) {
             AcceleratedDamage.LOGGER.error("Could not load {}", file, exception);
