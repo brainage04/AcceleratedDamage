@@ -9,7 +9,7 @@ abstract class NaturalGalleryProductionRunTask extends ClientProductionRunTask {
 	@Override
 	protected void configureCommand(ExecSpec exec) {
 		super.configureCommand(exec)
-		ClientLaunchEnvironment.useX11(exec)
+		ClientLaunchEnvironment.selectVideoDriver(exec)
 		exec.environment('ALSOFT_DRIVERS', 'null')
 	}
 }
@@ -109,11 +109,5 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 		jvmArgs.add('-Dminecraftmodconventions.clientGameTest=false')
 		jvmArgs.add('-Dminecraftmodconventions.clientGameTestRecorder.inputOverlay=false')
 		jvmArgs.add("-Daccelerateddamage.gallery.outputDir=${galleryOutputDir.get().asFile.absolutePath}")
-	}
-}
-
-publishMods {
-	curseforge {
-		requires('fabric-api')
 	}
 }
