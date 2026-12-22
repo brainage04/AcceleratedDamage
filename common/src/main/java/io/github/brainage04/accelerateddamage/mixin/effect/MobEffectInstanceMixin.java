@@ -20,9 +20,9 @@ public abstract class MobEffectInstanceMixin {
 
     @Unique private boolean accelerateddamage$replaying;
 
-    @Unique private int accelerateddamage$infiniteTick;
+    @Unique private boolean accelerateddamage$wasAccelerating;
 
-    @Unique private boolean accelerateddamage$wasAcceleratingInfinite;
+    @Unique private int accelerateddamage$virtualAge;
 
     @Shadow
     public abstract boolean tickServer(
@@ -33,20 +33,22 @@ public abstract class MobEffectInstanceMixin {
         throw new AssertionError();
     }
 
-    @Shadow
-    private boolean downgradeToHiddenEffect() {
-        throw new AssertionError();
-    }
-
-    /** Runs the whole vanilla tick once per virtual tick, hidden effects and expiry included. */
     @Inject(method = "tickServer", at = @At("HEAD"), cancellable = true)
     private void tickServer$replayVirtualTicks(
             final ServerLevel level,
             final LivingEntity target,
             final Runnable onEffectUpdate,
             final CallbackInfoReturnable<Boolean> cir) {
-        if (this.accelerateddamage$replaying || !VirtualTime.isEnabled()) {
+        if (this.accelerateddamage$replaying) {
             return;
+        }
+        if (!VirtualTime.isEnabled()) {
+            this.accelerateddamage$wasAccelerating = false;
+            return;
+        }
+        if (!this.accelerateddamage$wasAccelerating) {
+            this.accelerateddamage$wasAccelerating = true;
+            this.accelerateddamage$virtualAge = target.tickCount;
         }
         boolean remains = true;
         this.accelerateddamage$replaying = true;
@@ -55,6 +57,7 @@ public abstract class MobEffectInstanceMixin {
                 final int previousOffset = VirtualTime.enter(offset);
                 try {
                     remains = this.tickServer(level, target, onEffectUpdate);
+                    this.accelerateddamage$virtualAge++;
                 } finally {
                     VirtualTime.exit(previousOffset);
                 }
@@ -67,7 +70,7 @@ public abstract class MobEffectInstanceMixin {
 
     /**
      * Vanilla times infinite effects by the entity's age, which only grows once per server tick, so
-     * a replay counts its own ticks from the age at which it started.
+     * the replays count their own age.
      */
     @Redirect(
             method = "tickServer",
@@ -78,17 +81,11 @@ public abstract class MobEffectInstanceMixin {
                                     "Lnet/minecraft/world/effect/MobEffect;shouldApplyEffectTickThisTick(II)Z"))
     private boolean tickServer$timeInfiniteEffects(
             final MobEffect effect, final int tick, final int amplifier) {
-        if (!this.accelerateddamage$replaying
-                || this.duration != MobEffectInstance.INFINITE_DURATION) {
-            this.accelerateddamage$wasAcceleratingInfinite = false;
-            return effect.shouldApplyEffectTickThisTick(tick, amplifier);
-        }
-        if (!this.accelerateddamage$wasAcceleratingInfinite) {
-            this.accelerateddamage$infiniteTick = tick + VirtualTime.offset();
-            this.accelerateddamage$wasAcceleratingInfinite = true;
-        }
+        final boolean replayingInfinite =
+                this.accelerateddamage$replaying
+                        && this.duration == MobEffectInstance.INFINITE_DURATION;
         return effect.shouldApplyEffectTickThisTick(
-                this.accelerateddamage$infiniteTick++, amplifier);
+                replayingInfinite ? this.accelerateddamage$virtualAge : tick, amplifier);
     }
 
     /** In singleplayer the client counts down on the accelerated timeline too. */
@@ -99,7 +96,6 @@ public abstract class MobEffectInstanceMixin {
         }
         for (int extra = 0; extra < VirtualTime.LAST_OFFSET && this.duration > 1; extra++) {
             this.tickDownDuration();
-            this.downgradeToHiddenEffect();
         }
     }
 }

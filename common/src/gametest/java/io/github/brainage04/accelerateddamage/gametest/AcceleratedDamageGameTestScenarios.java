@@ -293,18 +293,19 @@ public final class AcceleratedDamageGameTestScenarios {
 
             for (int[] hiddenDurations :
                     new int[][] {
-                        {55}, {8}, {MobEffectInstance.INFINITE_DURATION}, {6, 9}, {6, 55}
+                        {55}, {18}, {MobEffectInstance.INFINITE_DURATION}, {16, 19}, {16, 55}
                     }) {
                 rules.set(ModGameRules.fasterEffectTicking, false, server);
                 final float vanillaHealing =
-                        healingOverVirtualTicks(context, VirtualTime.ACCELERATION, hiddenDurations);
+                        healingOverServerTicks(
+                                context, 3 * VirtualTime.ACCELERATION, hiddenDurations);
                 rules.set(ModGameRules.fasterEffectTicking, true, server);
                 assertEquals(
                         vanillaHealing,
-                        healingOverVirtualTicks(context, 1, hiddenDurations),
+                        healingOverServerTicks(context, 3, hiddenDurations),
                         "Expected hidden effects lasting "
                                 + Arrays.toString(hiddenDurations)
-                                + " to heal as much in one accelerated tick as in ten vanilla ticks");
+                                + " to heal as much in 3 accelerated ticks as in 30 vanilla ticks");
             }
 
             entity.setHealth(10.0F);
@@ -700,8 +701,7 @@ public final class AcceleratedDamageGameTestScenarios {
         }
     }
 
-    /// A regeneration effect of three ticks over weaker hidden ones of the given durations.
-    private static float healingOverVirtualTicks(
+    private static float healingOverServerTicks(
             final GameTestHelper context, final int serverTicks, final int... hiddenDurations) {
         final Zombie entity = createZombie(context);
         entity.setHealth(1.0F);
@@ -709,7 +709,7 @@ public final class AcceleratedDamageGameTestScenarios {
         for (int i = hiddenDurations.length - 1; i >= 0; i--) {
             effect = regeneration(hiddenDurations[i], hiddenDurations.length - i, effect);
         }
-        effect = regeneration(3, hiddenDurations.length + 1, effect);
+        effect = regeneration(13, hiddenDurations.length + 1, effect);
         for (int tick = 0; tick < serverTicks; tick++) {
             entity.tickCount++;
             if (!effect.tickServer(context.getLevel(), entity, () -> {})) {

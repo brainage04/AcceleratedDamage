@@ -43,11 +43,7 @@ public final class VirtualTime {
         OFFSET.get()[0] = previousOffset;
     }
 
-    public static int offset() {
-        return OFFSET.get()[0];
-    }
-
     public static int remainingInTick() {
-        return LAST_OFFSET - offset();
+        return LAST_OFFSET - OFFSET.get()[0];
     }
 }

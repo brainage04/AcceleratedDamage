@@ -14,6 +14,7 @@ public final class EffectSyncTicker {
 
     public static void initialize(final IAcceleratedDamagePlatform platform) {
         platform.registerEndServerTick(EffectSyncTicker::syncEffects);
+        platform.registerServerStopped(server -> wasFasterEffectTicking = false);
     }
 
     /// The client counts an effect down once per tick while the accelerated server counts it down
