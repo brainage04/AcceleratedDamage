@@ -124,6 +124,10 @@ public final class AcceleratedDamageShowcase {
     private static final int WINDOW_GAP_TICKS = 11;
 
     private static final int TAP_TICKS = 3;
+
+    /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
+    private static final int SHIELD_RAISED_TICKS = 12;
+
     private static final int COMMAND_VISIBLE_TICKS = 14;
     private static final int BEFORE_TICKS = 6;
     private static final int SETTLE_TICKS = 40;
@@ -595,6 +599,7 @@ public final class AcceleratedDamageShowcase {
                             final Mob mob = (Mob) player.level().getEntity(skeleton);
                             // Beside the player's back, where the camera sees it.
                             mob.setPos(mob.position().add(SKELETON_SIDE, 0.0D, 0.0D));
+                            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0D);
                             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                             mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
                             return skeleton;
@@ -886,7 +891,7 @@ public final class AcceleratedDamageShowcase {
         private void blockShots() {
             this.context.getInput().holdKey(options -> options.keyUse);
             try {
-                this.watch(BEFORE_TICKS);
+                this.watch(SHIELD_RAISED_TICKS);
                 this.wake();
                 this.watch(60);
                 this.onServer(
