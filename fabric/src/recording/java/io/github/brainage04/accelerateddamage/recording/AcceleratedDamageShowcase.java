@@ -45,6 +45,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -664,7 +665,7 @@ public final class AcceleratedDamageShowcase {
                         "faster_effect_ticking: fireballs without a pause",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         false,
-                        "Health lost",
+                        "Fireballs",
                         player -> {
                             wear(player, LEATHER, Enchantments.FIRE_PROTECTION);
                             teleport(player, MAIN_X, 0.0F);
@@ -674,8 +675,8 @@ public final class AcceleratedDamageShowcase {
                             take.wake();
                             take.watch(60);
                         },
-                        take -> take.player().getMaxHealth() - take.player().getHealth(),
-                        (off, on) -> on > off + 1.0D),
+                        Take::fireballs,
+                        (off, on) -> on > 2.0D * off),
                 new Scene(
                         "conduit",
                         "A conduit attacks a drowned",
@@ -783,6 +784,7 @@ public final class AcceleratedDamageShowcase {
         private final boolean accelerated;
         private MinecraftServer minecraftServer;
         private String counter = "";
+        private final Set<Integer> fireballs = new HashSet<>();
         private double lastDamage;
         private int fuseTicks;
 
@@ -811,6 +813,15 @@ public final class AcceleratedDamageShowcase {
             return entity instanceof Mob mob
                     ? mob.getMaxHealth() - mob.getHealth()
                     : this.lastDamage;
+        }
+
+        /** How many fireballs have flown in this take. */
+        private double fireballs() {
+            this.player()
+                    .level()
+                    .getEntitiesOfClass(SmallFireball.class, PLATFORM)
+                    .forEach(fireball -> this.fireballs.add(fireball.getId()));
+            return this.fireballs.size();
         }
 
         private double result() {
