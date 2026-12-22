@@ -105,9 +105,9 @@ public final class AcceleratedDamageShowcase {
     private static final double RANGED_DISTANCE = 8.0D;
     private static final double SKELETON_DISTANCE = 5.0D;
     private static final double BLAZE_DISTANCE = 6.0D;
-    private static final double SKELETON_SIDE = 2.0D;
     private static final float MELEE_PITCH = 12.0F;
     private static final float DROP_PITCH = 26.0F;
+    private static final float OVER_HEAD_PITCH = 22.0F;
     private static final float LEAP_PITCH = -15.0F;
 
     /** One below the 18 from which a player heals by itself, which would hide lost health. */
@@ -593,12 +593,11 @@ public final class AcceleratedDamageShowcase {
                         "Shield durability used",
                         player -> {
                             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-                            teleport(player, MAIN_X, 0.0F);
+                            // Looking down lifts the camera, which then sees over the player's head.
+                            teleport(player, MAIN_X, OVER_HEAD_PITCH);
                             final int skeleton =
                                     spawn(player, EntityTypes.SKELETON, SKELETON_DISTANCE);
                             final Mob mob = (Mob) player.level().getEntity(skeleton);
-                            // Beside the player's back, where the camera sees it.
-                            mob.setPos(mob.position().add(SKELETON_SIDE, 0.0D, 0.0D));
                             mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0D);
                             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                             mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
