@@ -8,6 +8,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
@@ -267,15 +268,17 @@ public final class AcceleratedDamageShowcase {
         ClientGameTestWaits.waitForWholeView(context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
 
         final Set<String> typed = new HashSet<>();
+        final List<String> failures = new ArrayList<>();
         for (final Scene scene : scenes()) {
             final double off = film(context, server, scene, false, false);
             final double on = film(context, server, scene, true, typed.add(scene.setting()));
             System.out.println("[AD] " + scene.id() + ": off " + off + ", on " + on);
-            check(
-                    scene.difference().shows(off, on),
-                    scene.id() + " must show its setting: off " + off + ", on " + on);
+            if (!scene.difference().shows(off, on)) {
+                failures.add(scene.id() + ": off " + off + ", on " + on);
+            }
         }
         server.runOnServer(minecraftServer -> useSettings("", false));
+        check(failures.isEmpty(), "These scenes do not show their setting: " + failures);
     }
 
     private static List<Scene> scenes() {
@@ -463,21 +466,26 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> on > 1.5D * off),
                 new Scene(
                         "fire",
-                        "A zombie burning in the sun",
-                        "Vanilla behavior (1 damage a second)",
-                        "faster_effect_ticking: 10 damage a second",
+                        "One hit with Fire Aspect II",
+                        "Vanilla behavior (it burns for 8 seconds)",
+                        "faster_effect_ticking: the whole burn in under a second",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         false,
                         "Damage",
                         player -> {
-                            teleport(player, MAIN_X, 0.0F);
-                            final int zombie = spawn(player, EntityTypes.ZOMBIE, CROSSBOW_DISTANCE);
-                            player.level().getEntity(zombie).igniteForSeconds(8.0F);
-                            return zombie;
+                            hold(
+                                    player,
+                                    enchanted(
+                                            player,
+                                            Items.WOODEN_SWORD,
+                                            Enchantments.FIRE_ASPECT,
+                                            2));
+                            teleport(player, MAIN_X, MELEE_PITCH);
+                            return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
                         },
-                        take -> take.watch(50),
+                        take -> take.click(options -> options.keyAttack, 40, 1),
                         Take::damage,
-                        (off, on) -> on > 3.0D * off),
+                        (off, on) -> on > 1.5D * off),
                 new Scene(
                         "healing",
                         "Eating a Golden Apple",
