@@ -15,6 +15,7 @@ import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionSet;
 
 public final class AcceleratedDamageConfigCommandScenarios {
@@ -105,18 +106,30 @@ public final class AcceleratedDamageConfigCommandScenarios {
             context.assertTrue(
                     suggestions(dispatcher, player, CONFIG).isEmpty(),
                     "a player without permission must get no config suggestions");
-            boolean refused = false;
-            try {
-                dispatcher.execute(CONFIG + "instant_shoot enable", player);
-            } catch (CommandSyntaxException expectedRefusal) {
-                refused = true;
-            }
-            context.assertTrue(refused, "config must require operator permission");
+            context.assertTrue(
+                    refuses(dispatcher, player), "config must require operator permission");
+            context.assertTrue(
+                    refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.GAMEMASTER)),
+                    "command blocks and functions must not change settings every world shares");
+            context.assertTrue(
+                    !refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.ADMIN)),
+                    "an admin must be able to change settings");
         } finally {
             TestConfig.setAll(false, false, false, false);
             deleteRecursively(directory);
         }
         context.succeed();
+    }
+
+    private static boolean refuses(
+            final CommandDispatcher<CommandSourceStack> dispatcher,
+            final CommandSourceStack source) {
+        try {
+            dispatcher.execute(CONFIG + "instant_shoot enable", source);
+            return false;
+        } catch (CommandSyntaxException refusal) {
+            return true;
+        }
     }
 
     private static int run(
