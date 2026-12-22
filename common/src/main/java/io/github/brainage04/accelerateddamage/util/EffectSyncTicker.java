@@ -30,7 +30,7 @@ public final class EffectSyncTicker {
                 : wasFasterEffectTicking;
     }
 
-    private static void syncEffects(final MinecraftServer server) {
+    public static void syncEffects(final MinecraftServer server) {
         final boolean fasterEffectTicking =
                 AcceleratedDamageConfigManager.config().fasterEffectTicking();
         final boolean sync =

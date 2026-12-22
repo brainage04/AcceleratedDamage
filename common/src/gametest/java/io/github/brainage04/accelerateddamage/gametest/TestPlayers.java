@@ -18,6 +18,12 @@ final class TestPlayers {
     private TestPlayers() {}
 
     static ServerPlayer join(final GameTestHelper helper) {
+        final Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        return join(helper, connection);
+    }
+
+    static ServerPlayer join(final GameTestHelper helper, final Connection connection) {
         final CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(
                         new GameProfile(UUID.randomUUID(), "test-mock-player"), false);
@@ -32,8 +38,6 @@ final class TestPlayers {
                         return GameType.CREATIVE;
                     }
                 };
-        final Connection connection = new Connection(PacketFlow.SERVERBOUND);
-        new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
         return player;
     }

@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage;
 
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageConfigCommandScenarios;
+import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageEffectSyncScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageGameTestScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageKnockbackScenarios;
 import io.github.brainage04.accelerateddamage.gametest.AcceleratedDamageTimerScenarios;
@@ -11,6 +12,11 @@ public final class AcceleratedDamageGameTest {
     @GameTest(environment = "accelerateddamage:config_commands")
     public void configCommandsChangeSettingsAndReload(final GameTestHelper context) {
         AcceleratedDamageConfigCommandScenarios.configCommandsChangeSettingsAndReload(context);
+    }
+
+    @GameTest(environment = "accelerateddamage:effect_sync")
+    public void turningAccelerationOffResendsActiveEffects(final GameTestHelper context) {
+        AcceleratedDamageEffectSyncScenarios.turningAccelerationOffResendsActiveEffects(context);
     }
 
     @GameTest(environment = "accelerateddamage:damage_rules")

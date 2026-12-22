@@ -3,7 +3,6 @@ package io.github.brainage04.accelerateddamage.gametest;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 
-/** Sets the in-memory config for a scenario. Nothing here writes {@code accelerateddamage.json}. */
 public final class TestConfig {
     private TestConfig() {}
 

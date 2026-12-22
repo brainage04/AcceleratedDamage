@@ -111,3 +111,9 @@ sourceSets.matching { it.name == 'recording' }.all { SourceSet recordingSourceSe
 		jvmArgs.add("-Daccelerateddamage.gallery.outputDir=${galleryOutputDir.get().asFile.absolutePath}")
 	}
 }
+
+publishMods {
+	curseforge {
+		requires('fabric-api')
+	}
+}
