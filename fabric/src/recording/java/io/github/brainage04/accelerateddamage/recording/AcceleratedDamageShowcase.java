@@ -41,6 +41,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -100,6 +101,7 @@ public final class AcceleratedDamageShowcase {
     private static final double RAVAGER_DISTANCE = 3.7D;
     private static final double CROSSBOW_DISTANCE = 4.5D;
     private static final double RANGED_DISTANCE = 8.0D;
+    private static final double SKELETON_DISTANCE = 6.0D;
     private static final float MELEE_PITCH = 12.0F;
     private static final float DROP_PITCH = 26.0F;
     private static final float LEAP_PITCH = -15.0F;
@@ -109,7 +111,7 @@ public final class AcceleratedDamageShowcase {
 
     /** The scenes about the player itself, which the film shows from behind. */
     private static final Set<String> FROM_BEHIND =
-            Set.of("riptide", "poison", "drowning", "freezing");
+            Set.of("riptide", "poison", "drowning", "freezing", "shield");
 
     /** Ten clicks a second. */
     private static final int CLICK_GAP_TICKS = 2;
@@ -550,8 +552,17 @@ public final class AcceleratedDamageShowcase {
                                             Items.NETHERITE_CHESTPLATE,
                                             Enchantments.THORNS,
                                             3));
-                            teleport(player, MAIN_X, MELEE_PITCH);
-                            return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
+                            // With the ledge behind the player, no hit parts the two.
+                            teleport(
+                                    player,
+                                    new Vec3(LEDGE_X + 0.5D, STAND_Y, LEDGE_FAR_Z - 0.4D),
+                                    MELEE_PITCH);
+                            final int husk =
+                                    spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.0D);
+                            ((Mob) player.level().getEntity(husk))
+                                    .getAttribute(Attributes.KNOCKBACK_RESISTANCE)
+                                    .setBaseValue(1.0D);
+                            return husk;
                         },
                         take -> {
                             take.wake();
@@ -571,7 +582,7 @@ public final class AcceleratedDamageShowcase {
                             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
                             teleport(player, MAIN_X, 0.0F);
                             final int skeleton =
-                                    spawn(player, EntityTypes.SKELETON, RANGED_DISTANCE);
+                                    spawn(player, EntityTypes.SKELETON, SKELETON_DISTANCE);
                             final Mob mob = (Mob) player.level().getEntity(skeleton);
                             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                             mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
@@ -863,7 +874,11 @@ public final class AcceleratedDamageShowcase {
             try {
                 this.watch(BEFORE_TICKS);
                 this.wake();
-                this.watch(70);
+                this.watch(60);
+                this.onServer(
+                        player ->
+                                ((Mob) player.level().getEntity(this.target)).setNoAi(true));
+                this.watch(RESULT_TICKS);
             } finally {
                 this.context.getInput().releaseKey(options -> options.keyUse);
             }
