@@ -3,7 +3,7 @@
   "id": "${mod_id}",
   "version": "${mod_version}",
   "name": "${mod_name}",
-  "description": "Server-side settings for accelerated combat and environmental damage.",
+  "description": "Removes invincibility frames + attack cooldowns and speeds up damage over time",
   "authors": ["brainage04"],
   "contact": {"homepage": "https://github.com/brainage04/AcceleratedDamage", "sources": "https://github.com/brainage04/AcceleratedDamage", "issues": "https://github.com/brainage04/AcceleratedDamage/issues"},
   "license": "MIT",

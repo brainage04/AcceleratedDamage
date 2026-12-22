@@ -9,7 +9,7 @@ version="${version}"
 displayName="AcceleratedDamage"
 iconFile="assets/accelerateddamage/icon.png"
 logoBlur=false
-description='''Server-side settings for accelerated combat and environmental damage.'''
+description='''Removes invincibility frames + attack cooldowns and speeds up damage over time'''
 authors="brainage04"
 displayURL="https://github.com/brainage04/AcceleratedDamage"
 
