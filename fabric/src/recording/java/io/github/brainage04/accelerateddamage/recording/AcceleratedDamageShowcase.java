@@ -1,0 +1,1038 @@
+package io.github.brainage04.accelerateddamage.recording;
+
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
+ * the same inputs: first with every setting off, as in vanilla, and then with the setting it is
+ * about. The first scene of each setting turns it on with the command, on screen. A counter over
+ * the hotbar shows what each scene measures, and each pair fails unless the two numbers differ as
+ * the setting promises.
+ *
+ * <p>Everything stands on strips of one platform, built before the client joins. Server-side calls
+ * only build it, prepare a scene before its caption, wake its mob, and read what it did.
+ */
+@SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
+public final class AcceleratedDamageShowcase {
+    private static final int FLOOR_Y = 100;
+
+    /** From any place in the film the whole platform stays loaded, so no scene loads it again. */
+    private static final int RENDER_DISTANCE = 32;
+
+    private static final int STAND_Y = FLOOR_Y + 1;
+    private static final float NORTH = 180.0F;
+
+    private static final int STRIP_NEAR_Z = 12;
+    private static final int STRIP_FAR_Z = -60;
+    private static final int STRIP_HALF_WIDTH = 8;
+    private static final int STRIPE_LENGTH = 4;
+
+    private static final int LEDGE_X = -40;
+    private static final int POOL_X = -20;
+    private static final int MAIN_X = 0;
+    private static final int TANK_X = 20;
+    private static final int CONDUIT_X = 40;
+    private static final int SNOW_X = 60;
+
+    private static final double STAND_Z = 0.5D;
+    private static final int LEDGE_HEIGHT = 8;
+    private static final int LEDGE_FAR_Z = 2;
+    private static final int LEDGE_NEAR_Z = 5;
+    private static final int TANK_RADIUS = 3;
+    private static final int TANK_HEIGHT = 6;
+    private static final int TANK_Z = -8;
+    private static final int CONDUIT_Y = STAND_Y + 3;
+    private static final int CONDUIT_FRAME_RADIUS = 2;
+
+    private static final double MELEE_DISTANCE = 2.4D;
+    private static final double RAVAGER_DISTANCE = 3.2D;
+    private static final double CROSSBOW_DISTANCE = 4.5D;
+    private static final double RANGED_DISTANCE = 8.0D;
+    private static final float MELEE_PITCH = 12.0F;
+    private static final float DROP_PITCH = 65.0F;
+    private static final float LEAP_PITCH = -30.0F;
+
+    /** Ten clicks a second. */
+    private static final int CLICK_GAP_TICKS = 2;
+
+    /** One click each time a target's half second of vanilla invincibility has just ended. */
+    private static final int WINDOW_GAP_TICKS = 11;
+
+    private static final int TAP_TICKS = 3;
+    private static final int COMMAND_VISIBLE_TICKS = 14;
+    private static final int BEFORE_TICKS = 6;
+    private static final int RESULT_TICKS = 12;
+    private static final int HOLD_AFTER_END_TICKS = 6;
+    private static final int LOADED_IDLE_TICKS = 15;
+    private static final int MOVED_IDLE_TICKS = 2;
+    private static final int LOAD_TIMEOUT_TICKS = 2400;
+    private static final int ACTION_TIMEOUT_TICKS = 100;
+    private static final int FUSE_LIMIT_TICKS = 60;
+
+    private static final AABB PLATFORM =
+            new AABB(
+                    LEDGE_X - STRIP_HALF_WIDTH,
+                    FLOOR_Y - 40,
+                    STRIP_FAR_Z - 30,
+                    SNOW_X + STRIP_HALF_WIDTH,
+                    FLOOR_Y + 40,
+                    STRIP_NEAR_Z + 10);
+
+    /** Puts the player and its target in place, and returns the target's id. */
+    @FunctionalInterface
+    private interface ISetup {
+        int prepare(ServerPlayer player);
+    }
+
+    /** What the player does while the camera runs. */
+    @FunctionalInterface
+    private interface IAct {
+        void play(Take take);
+    }
+
+    /** Whether the numbers of the two takes differ as the setting promises. */
+    @FunctionalInterface
+    private interface IDifference {
+        boolean shows(double off, double on);
+    }
+
+    /**
+     * One pair of takes.
+     *
+     * @param setting the setting the scene is about, typed on camera the first time
+     * @param withInvincibilityOff whether the take with the setting on also turns on {@code
+     *     disable_i_frames}
+     * @param counter the text before the number over the hotbar
+     */
+    private record Scene(
+            String id,
+            String title,
+            String vanilla,
+            String accelerated,
+            String setting,
+            boolean withInvincibilityOff,
+            String counter,
+            ISetup setup,
+            IAct act,
+            ToDoubleFunction<Take> result,
+            IDifference difference) {}
+
+    private AcceleratedDamageShowcase() {}
+
+    public static Properties serverProperties() {
+        final Properties properties = ClientGameTestServers.flatServerProperties();
+        properties.setProperty("view-distance", Integer.toString(RENDER_DISTANCE));
+        return properties;
+    }
+
+    /** Builds everything the film shows, before the client joins. */
+    public static void buildStage(final MinecraftServer server) {
+        final ServerLevel level = server.overworld();
+        for (final int x : new int[] {LEDGE_X, POOL_X, MAIN_X, TANK_X, CONDUIT_X, SNOW_X}) {
+            for (int z = STRIP_NEAR_Z; z >= STRIP_FAR_Z; z--) {
+                fill(
+                        level,
+                        new BlockPos(x - STRIP_HALF_WIDTH, FLOOR_Y, z),
+                        new BlockPos(x + STRIP_HALF_WIDTH, FLOOR_Y, z),
+                        Math.floorDiv(z, STRIPE_LENGTH) % 2 == 0
+                                ? Blocks.SMOOTH_QUARTZ
+                                : Blocks.CONCRETE.black());
+            }
+        }
+        fill(
+                level,
+                new BlockPos(LEDGE_X - 1, STAND_Y, LEDGE_FAR_Z),
+                new BlockPos(LEDGE_X + 1, STAND_Y + LEDGE_HEIGHT - 1, LEDGE_NEAR_Z),
+                Blocks.SMOOTH_QUARTZ);
+        fill(
+                level,
+                new BlockPos(POOL_X - 1, FLOOR_Y - 1, -1),
+                new BlockPos(POOL_X + 1, FLOOR_Y - 1, 1),
+                Blocks.SMOOTH_QUARTZ);
+        fill(
+                level,
+                new BlockPos(POOL_X - 1, FLOOR_Y, -1),
+                new BlockPos(POOL_X + 1, FLOOR_Y, 1),
+                Blocks.WATER);
+        tank(level, TANK_X);
+        tank(level, CONDUIT_X);
+        conduitFrame(level);
+        fill(
+                level,
+                new BlockPos(SNOW_X - 1, STAND_Y, -1),
+                new BlockPos(SNOW_X + 1, STAND_Y, 1),
+                Blocks.POWDER_SNOW);
+
+        // film-setting: the whole film is at one time of day
+        command(server, "gamerule advance_time false");
+        // film-setting: the whole film has one weather
+        command(server, "gamerule advance_weather false");
+        command(server, "gamerule spawn_mobs false");
+        command(server, "gamerule mob_griefing false");
+        // Peaceful would take the hostile mobs away.
+        command(server, "difficulty easy");
+        // film-setting: the whole film has one weather
+        command(server, "weather clear");
+        // film-setting: the whole film is at one time of day
+        command(server, "time set noon");
+    }
+
+    /** Films every scene, off and then on, and leaves every setting off. */
+    public static void film(
+            final ClientGameTestContext context, final TestDedicatedServerContext server) {
+        ClientGameTestStages.allowSettingForTake(
+                context, "renderDistance", "Keep every strip loaded from the first scene on");
+        context.runOnClient(
+                client -> {
+                    client.options.renderDistance().set(RENDER_DISTANCE);
+                    // The server only sends chunks out to the render distance the client last told
+                    // it.
+                    client.options.broadcastOptions();
+                });
+        server.runOnServer(
+                minecraftServer -> {
+                    final ServerPlayer player = player(minecraftServer);
+                    command(minecraftServer, "op " + player.getScoreboardName());
+                    command(minecraftServer, "advancement grant @a everything");
+                    teleport(player, MAIN_X, 0.0F);
+                });
+        ClientGameTestWaits.waitForRegionLoaded(
+                context,
+                SectionPos.blockToSectionCoord(LEDGE_X - STRIP_HALF_WIDTH),
+                SectionPos.blockToSectionCoord(STRIP_FAR_Z),
+                SectionPos.blockToSectionCoord(SNOW_X + STRIP_HALF_WIDTH),
+                SectionPos.blockToSectionCoord(STRIP_NEAR_Z),
+                LOAD_TIMEOUT_TICKS);
+        ClientGameTestWaits.waitForWholeView(context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+
+        final Set<String> typed = new HashSet<>();
+        for (final Scene scene : scenes()) {
+            final double off = film(context, server, scene, false, false);
+            final double on = film(context, server, scene, true, typed.add(scene.setting()));
+            System.out.println("[AD] " + scene.id() + ": off " + off + ", on " + on);
+            check(
+                    scene.difference().shows(off, on),
+                    scene.id() + " must show its setting: off " + off + ", on " + on);
+        }
+        server.runOnServer(minecraftServer -> useSettings("", false));
+    }
+
+    private static List<Scene> scenes() {
+        return List.of(
+                new Scene(
+                        "axe",
+                        "Iron Axe, clicked twice a second",
+                        "Vanilla behavior (a swing before the axe has recharged is weak)",
+                        "disable_attack_cooldown: every swing hits at full strength",
+                        AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
+                        false,
+                        "Damage",
+                        player -> {
+                            hold(player, new ItemStack(Items.IRON_AXE));
+                            teleport(player, MAIN_X, MELEE_PITCH);
+                            return spawn(player, EntityTypes.RAVAGER, RAVAGER_DISTANCE);
+                        },
+                        take -> take.click(options -> options.keyAttack, WINDOW_GAP_TICKS, 6),
+                        Take::damage,
+                        (off, on) -> on > 1.5D * off),
+                new Scene(
+                        "multishot",
+                        "Multishot crossbow",
+                        "Vanilla behavior (one of the three arrows hurts)",
+                        "disable_i_frames: all three arrows hurt",
+                        AcceleratedDamageConfig.DISABLE_I_FRAMES,
+                        false,
+                        "Damage",
+                        player -> {
+                            hold(
+                                    player,
+                                    enchanted(
+                                            player,
+                                            Items.CROSSBOW,
+                                            Enchantments.MULTISHOT,
+                                            1,
+                                            Enchantments.QUICK_CHARGE,
+                                            3));
+                            teleport(player, MAIN_X, 0.0F);
+                            return spawn(player, EntityTypes.RAVAGER, CROSSBOW_DISTANCE);
+                        },
+                        take -> {
+                            take.chargeAndShoot();
+                            take.chargeAndShoot();
+                        },
+                        Take::damage,
+                        (off, on) -> on > 2.0D * off),
+                new Scene(
+                        "sword",
+                        "Iron Sword, ten clicks a second",
+                        "Vanilla behavior (most hits are weak or do nothing)",
+                        "Both settings: every hit hurts in full and knocks back",
+                        AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
+                        true,
+                        "Damage",
+                        player -> {
+                            hold(player, new ItemStack(Items.IRON_SWORD));
+                            teleport(player, MAIN_X, MELEE_PITCH);
+                            return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
+                        },
+                        take -> {
+                            take.wake();
+                            take.clickUntilDead(options -> options.keyAttack, 20);
+                        },
+                        Take::damage,
+                        (off, on) -> on > 1.5D * off),
+                new Scene(
+                        "mace",
+                        "Mace with Density V, 8 block fall",
+                        "Vanilla behavior (one smash, then weak hits)",
+                        "Both settings: a smash, and full hits right after it",
+                        AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
+                        true,
+                        "Damage",
+                        player -> {
+                            hold(player, enchanted(player, Items.MACE, Enchantments.DENSITY, 5));
+                            teleport(
+                                    player,
+                                    new Vec3(
+                                            LEDGE_X + 0.5D,
+                                            STAND_Y + LEDGE_HEIGHT,
+                                            LEDGE_FAR_Z + 0.4D),
+                                    DROP_PITCH);
+                            return spawn(player, EntityTypes.RAVAGER, LEDGE_X, 1.4D);
+                        },
+                        Take::dropAndSmash,
+                        Take::damage,
+                        (off, on) -> on > 1.3D * off),
+                new Scene(
+                        "bow",
+                        "Bow, tapped twice a second",
+                        "Vanilla behavior (a tap barely draws the bow)",
+                        "instant_shoot: every tap shoots at full power",
+                        AcceleratedDamageConfig.INSTANT_SHOOT,
+                        false,
+                        "Damage",
+                        player -> {
+                            hold(player, new ItemStack(Items.BOW));
+                            teleport(player, MAIN_X, 0.0F);
+                            return spawn(player, EntityTypes.RAVAGER, RANGED_DISTANCE);
+                        },
+                        take -> take.tap(5, WINDOW_GAP_TICKS),
+                        Take::damage,
+                        (off, on) -> on > 3.0D * off + 10.0D),
+                new Scene(
+                        "crossbow",
+                        "Crossbow with Quick Charge III",
+                        "Vanilla behavior (half a second to load each arrow)",
+                        "With disable_i_frames: five arrows a second, and all of them hurt",
+                        AcceleratedDamageConfig.INSTANT_SHOOT,
+                        true,
+                        "Damage",
+                        player -> {
+                            hold(
+                                    player,
+                                    enchanted(
+                                            player, Items.CROSSBOW, Enchantments.QUICK_CHARGE, 3));
+                            teleport(player, MAIN_X, 0.0F);
+                            return spawn(player, EntityTypes.RAVAGER, RANGED_DISTANCE);
+                        },
+                        take -> {
+                            if (take.accelerated) {
+                                take.click(options -> options.keyUse, CLICK_GAP_TICKS, 24);
+                            } else {
+                                take.chargeAndShoot();
+                                take.chargeAndShoot();
+                                take.chargeAndShoot();
+                            }
+                        },
+                        Take::damage,
+                        (off, on) -> on > 2.0D * off),
+                new Scene(
+                        "trident",
+                        "Trident with Loyalty III, tapped",
+                        "Vanilla behavior (a tap does not throw it)",
+                        "instant_shoot: a tap throws it, and it still comes back",
+                        AcceleratedDamageConfig.INSTANT_SHOOT,
+                        false,
+                        "Damage",
+                        player -> {
+                            hold(player, enchanted(player, Items.TRIDENT, Enchantments.LOYALTY, 3));
+                            teleport(player, MAIN_X, 0.0F);
+                            return spawn(player, EntityTypes.RAVAGER, CROSSBOW_DISTANCE);
+                        },
+                        take -> take.tap(2, 30),
+                        Take::damage,
+                        (off, on) -> off == 0.0D && on > 0.0D),
+                new Scene(
+                        "riptide",
+                        "Trident with Riptide III, tapped in water",
+                        "Vanilla behavior (a tap does nothing)",
+                        "instant_shoot: a tap launches you",
+                        AcceleratedDamageConfig.INSTANT_SHOOT,
+                        false,
+                        "Blocks flown",
+                        player -> {
+                            hold(player, enchanted(player, Items.TRIDENT, Enchantments.RIPTIDE, 3));
+                            teleport(player, new Vec3(POOL_X + 0.5D, FLOOR_Y, STAND_Z), LEAP_PITCH);
+                            return player.getId();
+                        },
+                        take -> take.tap(1, 40),
+                        take -> Math.max(0.0D, STAND_Z - take.player().getZ()),
+                        (off, on) -> off < 1.0D && on > 8.0D),
+                new Scene(
+                        "poison",
+                        "Poison II for 5 seconds",
+                        "Vanilla behavior (it hurts bit by bit)",
+                        "faster_effect_ticking: the same poison in half a second",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Health lost",
+                        player -> {
+                            teleport(player, MAIN_X, 0.0F);
+                            return player.getId();
+                        },
+                        take -> {
+                            take.onServer(
+                                    player ->
+                                            player.addEffect(
+                                                    new MobEffectInstance(
+                                                            MobEffects.POISON, 100, 1)));
+                            take.watch(40);
+                        },
+                        Take::damage,
+                        (off, on) -> on > 1.5D * off),
+                new Scene(
+                        "fire",
+                        "A zombie burning in the sun",
+                        "Vanilla behavior (1 damage a second)",
+                        "faster_effect_ticking: 10 damage a second",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Damage",
+                        player -> {
+                            teleport(player, MAIN_X, 0.0F);
+                            final int zombie = spawn(player, EntityTypes.ZOMBIE, CROSSBOW_DISTANCE);
+                            player.level().getEntity(zombie).igniteForSeconds(8.0F);
+                            return zombie;
+                        },
+                        take -> take.watch(50),
+                        Take::damage,
+                        (off, on) -> on > 3.0D * off),
+                new Scene(
+                        "healing",
+                        "Eating a Golden Apple",
+                        "Vanilla behavior (you heal bit by bit)",
+                        "faster_effect_ticking: you heal at once",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Health",
+                        player -> {
+                            hold(player, new ItemStack(Items.GOLDEN_APPLE));
+                            player.setHealth(4.0F);
+                            player.getFoodData().setFoodLevel(17);
+                            teleport(player, MAIN_X, 0.0F);
+                            return player.getId();
+                        },
+                        Take::eat,
+                        take -> take.player().getHealth(),
+                        (off, on) -> on > 1.5D * off),
+                new Scene(
+                        "drowning",
+                        "Under water",
+                        "Vanilla behavior (15 seconds of air)",
+                        "faster_effect_ticking: 1.5 seconds of air, then you drown",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Health lost",
+                        player -> {
+                            teleport(player, new Vec3(TANK_X + 0.5D, STAND_Y, TANK_Z + 0.5D), 0.0F);
+                            return player.getId();
+                        },
+                        take -> take.watch(42),
+                        Take::damage,
+                        (off, on) -> off == 0.0D && on > 3.0D),
+                new Scene(
+                        "freezing",
+                        "In powder snow",
+                        "Vanilla behavior (7 seconds until it hurts)",
+                        "faster_effect_ticking: it hurts within a second",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Health lost",
+                        player -> {
+                            teleport(player, SNOW_X, 0.0F);
+                            return player.getId();
+                        },
+                        take -> take.watch(45),
+                        Take::damage,
+                        (off, on) -> off == 0.0D && on > 3.0D),
+                new Scene(
+                        "thorns",
+                        "A husk attacks Thorns III armor",
+                        "Vanilla behavior (one attack a second)",
+                        "faster_effect_ticking: ten attacks a second, and Thorns answers",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Damage to the husk",
+                        player -> {
+                            wearNetherite(player, Enchantments.PROTECTION, 4);
+                            player.setItemSlot(
+                                    EquipmentSlot.CHEST,
+                                    enchanted(
+                                            player,
+                                            Items.NETHERITE_CHESTPLATE,
+                                            Enchantments.THORNS,
+                                            3));
+                            teleport(player, MAIN_X, MELEE_PITCH);
+                            return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
+                        },
+                        take -> {
+                            take.wake();
+                            take.watchUntilDead(60);
+                        },
+                        Take::damage,
+                        (off, on) -> on > off),
+                new Scene(
+                        "shield",
+                        "A skeleton shoots at a raised shield",
+                        "Vanilla behavior (an arrow every second or two)",
+                        "faster_effect_ticking: ten times as many, and the shield blocks them all",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Shield durability used",
+                        player -> {
+                            player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+                            teleport(player, MAIN_X, 0.0F);
+                            final int skeleton =
+                                    spawn(player, EntityTypes.SKELETON, RANGED_DISTANCE);
+                            final Mob mob = (Mob) player.level().getEntity(skeleton);
+                            mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+                            mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                            return skeleton;
+                        },
+                        Take::blockShots,
+                        take -> {
+                            check(
+                                    take.player().getHealth() == take.player().getMaxHealth(),
+                                    "The shield must block every arrow");
+                            return take.player().getOffhandItem().getDamageValue();
+                        },
+                        (off, on) -> on > 2.0D * off),
+                new Scene(
+                        "creeper",
+                        "Lighting a creeper",
+                        "Vanilla behavior (a 1.5 second fuse)",
+                        "faster_effect_ticking: a 0.15 second fuse",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Fuse ticks",
+                        player -> {
+                            wearNetherite(player, Enchantments.BLAST_PROTECTION, 4);
+                            hold(player, new ItemStack(Items.FLINT_AND_STEEL));
+                            teleport(player, MAIN_X, MELEE_PITCH);
+                            return spawn(player, EntityTypes.CREEPER, MELEE_DISTANCE);
+                        },
+                        Take::lightCreeper,
+                        take -> take.fuseTicks,
+                        (off, on) -> on < 0.4D * off),
+                new Scene(
+                        "blaze",
+                        "A blaze attacks",
+                        "Vanilla behavior (three fireballs, then a long pause)",
+                        "faster_effect_ticking: fireballs without a pause",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Health lost",
+                        player -> {
+                            wearNetherite(player, Enchantments.FIRE_PROTECTION, 4);
+                            teleport(player, MAIN_X, 0.0F);
+                            return spawn(player, EntityTypes.BLAZE, RANGED_DISTANCE);
+                        },
+                        take -> {
+                            take.wake();
+                            take.watch(60);
+                        },
+                        take -> take.player().getMaxHealth() - take.player().getHealth(),
+                        (off, on) -> on > off),
+                new Scene(
+                        "conduit",
+                        "A conduit attacks a drowned",
+                        "Vanilla behavior (4 damage every 2 seconds)",
+                        "faster_effect_ticking: 4 damage every 0.2 seconds",
+                        AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
+                        false,
+                        "Damage",
+                        player -> {
+                            // Placed only now: it reaches the drowning scene's tank too, where
+                            // it would let the player breathe.
+                            player.level()
+                                    .setBlockAndUpdate(
+                                            new BlockPos(CONDUIT_X, CONDUIT_Y, TANK_Z),
+                                            Blocks.CONDUIT.defaultBlockState());
+                            teleport(player, CONDUIT_X, -8.0F);
+                            return spawn(
+                                    player,
+                                    EntityTypes.DROWNED,
+                                    CONDUIT_X,
+                                    STAND_Z - (TANK_Z + TANK_RADIUS) - 0.5D);
+                        },
+                        take -> take.watchUntilDead(60),
+                        Take::damage,
+                        (off, on) -> on > 1.5D * off));
+    }
+
+    private static double film(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final Scene scene,
+            final boolean accelerated,
+            final boolean typesCommand) {
+        final int target =
+                server.computeOnServer(
+                        minecraftServer -> {
+                            useSettings(
+                                    accelerated && !typesCommand ? scene.setting() : "",
+                                    accelerated && scene.withInvincibilityOff());
+                            final ServerPlayer player = player(minecraftServer);
+                            reset(player);
+                            final int id = scene.setup().prepare(player);
+                            player.getInventory().setItem(9, new ItemStack(Items.ARROW, 64));
+                            return id;
+                        });
+        final Vec3 stand =
+                server.computeOnServer(minecraftServer -> player(minecraftServer).position());
+        context.waitFor(
+                client ->
+                        client.player.position().distanceTo(stand) < 0.5D
+                                && client.level.getEntity(target) != null,
+                LOAD_TIMEOUT_TICKS);
+        ClientGameTestCommands.clearChat(context);
+        context.waitFor(
+                client -> client.player.getAttackStrengthScale(0.0F) >= 1.0F, LOAD_TIMEOUT_TICKS);
+        ClientGameTestWaits.waitForRenderSettled(context, MOVED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+
+        final String id = "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
+        ClientGameTestStages.markStage(id);
+        ClientGameTestRecorder.showStep(
+                context, id, scene.title(), accelerated ? scene.accelerated() : scene.vanilla());
+        if (typesCommand) {
+            ClientGameTestCommands.typeCommand(
+                    context,
+                    "accelerateddamage config " + scene.setting() + " enable",
+                    COMMAND_VISIBLE_TICKS);
+            ClientGameTestCommands.awaitChat(context, scene.setting());
+        }
+        ClientGameTestStages.hold(context, BEFORE_TICKS);
+        final Take take = new Take(context, server, scene, target, accelerated);
+        scene.act().play(take);
+        take.watch(RESULT_TICKS);
+        final double result = take.result();
+        server.runOnServer(
+                minecraftServer ->
+                        check(player(minecraftServer).isAlive(), "The player must survive " + id));
+        ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
+        return result;
+    }
+
+    /** One filmed take: its inputs, its counter and what it measured. */
+    private static final class Take {
+        private final ClientGameTestContext context;
+        private final TestDedicatedServerContext server;
+        private final Scene scene;
+        private final int target;
+        private final boolean accelerated;
+        private MinecraftServer minecraftServer;
+        private String counter = "";
+        private double lastDamage;
+        private int fuseTicks;
+
+        private Take(
+                final ClientGameTestContext context,
+                final TestDedicatedServerContext server,
+                final Scene scene,
+                final int target,
+                final boolean accelerated) {
+            this.context = context;
+            this.server = server;
+            this.scene = scene;
+            this.target = target;
+            this.accelerated = accelerated;
+        }
+
+        private ServerPlayer player() {
+            return AcceleratedDamageShowcase.player(this.minecraftServer);
+        }
+
+        private double damage() {
+            final Entity entity = this.player().level().getEntity(this.target);
+            if (entity instanceof Player player) {
+                return player.getMaxHealth() - player.getHealth();
+            }
+            return entity instanceof Mob mob
+                    ? mob.getMaxHealth() - mob.getHealth()
+                    : this.lastDamage;
+        }
+
+        private double result() {
+            return this.server.computeOnServer(
+                    current -> {
+                        this.minecraftServer = current;
+                        final Entity entity = this.player().level().getEntity(this.target);
+                        if (entity instanceof Mob mob) {
+                            this.lastDamage = mob.getMaxHealth() - mob.getHealth();
+                        }
+                        return this.scene.result().applyAsDouble(this);
+                    });
+        }
+
+        /** Waits a tick, and writes the scene's number over the hotbar when it changed. */
+        private void tick() {
+            this.context.waitTick();
+            final double value = this.result();
+            final String text = this.scene.counter() + ": " + Math.round(value);
+            if (!text.equals(this.counter)) {
+                this.counter = text;
+                this.server.runOnServer(
+                        current ->
+                                AcceleratedDamageShowcase.player(current)
+                                        .sendOverlayMessage(Component.literal(text)));
+            }
+        }
+
+        private void watch(final int ticks) {
+            for (int tick = 0; tick < ticks; tick++) {
+                this.tick();
+            }
+        }
+
+        private void watchUntilDead(final int ticks) {
+            for (int tick = 0; tick < ticks && this.isTargetAlive(); tick++) {
+                this.tick();
+            }
+        }
+
+        private boolean isTargetAlive() {
+            return this.server.computeOnServer(
+                    current ->
+                            AcceleratedDamageShowcase.player(current).level().getEntity(this.target)
+                                            instanceof Mob mob
+                                    && mob.isAlive());
+        }
+
+        private void onServer(final Consumer<ServerPlayer> action) {
+            this.server.runOnServer(
+                    current -> action.accept(AcceleratedDamageShowcase.player(current)));
+        }
+
+        private void wake() {
+            this.onServer(
+                    player -> {
+                        final Mob mob = (Mob) player.level().getEntity(this.target);
+                        mob.setNoAi(false);
+                        mob.setTarget(player);
+                    });
+        }
+
+        private void click(
+                final Function<Options, KeyMapping> key, final int gapTicks, final int clicks) {
+            for (int click = 0; click < clicks; click++) {
+                this.context.getInput().pressKey(key);
+                this.watch(gapTicks);
+            }
+        }
+
+        private void clickUntilDead(final Function<Options, KeyMapping> key, final int clicks) {
+            for (int click = 0; click < clicks && this.isTargetAlive(); click++) {
+                this.click(key, CLICK_GAP_TICKS, 1);
+            }
+        }
+
+        private void use(final int ticks) {
+            this.context.getInput().holdKey(options -> options.keyUse);
+            try {
+                this.watch(ticks);
+            } finally {
+                this.context.getInput().releaseKey(options -> options.keyUse);
+            }
+        }
+
+        private void tap(final int taps, final int gapTicks) {
+            for (int tap = 0; tap < taps; tap++) {
+                this.use(TAP_TICKS);
+                this.watch(gapTicks - TAP_TICKS);
+            }
+        }
+
+        /** Loads a Quick Charge III crossbow, which takes ten ticks, and shoots it. */
+        private void chargeAndShoot() {
+            this.use(13);
+            this.watch(3);
+            this.use(2);
+            this.watch(4);
+        }
+
+        private void eat() {
+            this.use(34);
+            this.watch(30);
+        }
+
+        private void blockShots() {
+            this.context.getInput().holdKey(options -> options.keyUse);
+            try {
+                this.watch(BEFORE_TICKS);
+                this.wake();
+                this.watch(70);
+            } finally {
+                this.context.getInput().releaseKey(options -> options.keyUse);
+            }
+        }
+
+        private void dropAndSmash() {
+            this.context.getInput().holdKey(options -> options.keyUp);
+            try {
+                this.context.waitFor(
+                        client -> client.player.getY() < STAND_Y + LEDGE_HEIGHT - 0.5D,
+                        ACTION_TIMEOUT_TICKS);
+            } finally {
+                this.context.getInput().releaseKey(options -> options.keyUp);
+            }
+            this.context.waitFor(client -> isTarget(client, this.target), ACTION_TIMEOUT_TICKS);
+            this.click(options -> options.keyAttack, CLICK_GAP_TICKS, 10);
+        }
+
+        private void lightCreeper() {
+            ClientGameTestPlayerActions.requireLookingAtEntity(this.context, this.target);
+            this.context.getInput().pressKey(options -> options.keyUse);
+            while (this.fuseTicks < FUSE_LIMIT_TICKS && this.isTargetAlive()) {
+                this.fuseTicks++;
+                this.tick();
+            }
+        }
+    }
+
+    private static boolean isTarget(final Minecraft client, final int entityId) {
+        return client.hitResult instanceof EntityHitResult hit
+                && hit.getEntity().getId() == entityId;
+    }
+
+    /** Turns on the named setting, and invincibility off beside it, and everything else off. */
+    private static void useSettings(final String setting, final boolean invincibilityOff) {
+        final AcceleratedDamageConfig config = AcceleratedDamageConfigManager.config();
+        config.setDisableIFrames(
+                invincibilityOff || setting.equals(AcceleratedDamageConfig.DISABLE_I_FRAMES));
+        config.setDisableAttackCooldown(
+                setting.equals(AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN));
+        config.setInstantShoot(setting.equals(AcceleratedDamageConfig.INSTANT_SHOOT));
+        config.setFasterEffectTicking(
+                setting.equals(AcceleratedDamageConfig.FASTER_EFFECT_TICKING));
+    }
+
+    private static void hold(final ServerPlayer player, final ItemStack stack) {
+        player.getInventory().setItem(0, stack);
+    }
+
+    private static ItemStack enchanted(
+            final ServerPlayer player,
+            final Item item,
+            final ResourceKey<Enchantment> enchantment,
+            final int level) {
+        final ItemStack stack = new ItemStack(item);
+        enchant(player, stack, enchantment, level);
+        return stack;
+    }
+
+    private static ItemStack enchanted(
+            final ServerPlayer player,
+            final Item item,
+            final ResourceKey<Enchantment> first,
+            final int firstLevel,
+            final ResourceKey<Enchantment> second,
+            final int secondLevel) {
+        final ItemStack stack = enchanted(player, item, first, firstLevel);
+        enchant(player, stack, second, secondLevel);
+        return stack;
+    }
+
+    private static void enchant(
+            final ServerPlayer player,
+            final ItemStack stack,
+            final ResourceKey<Enchantment> enchantment,
+            final int level) {
+        stack.enchant(
+                player.registryAccess()
+                        .lookupOrThrow(Registries.ENCHANTMENT)
+                        .getOrThrow(enchantment),
+                level);
+    }
+
+    private static void wearNetherite(
+            final ServerPlayer player,
+            final ResourceKey<Enchantment> enchantment,
+            final int level) {
+        player.setItemSlot(
+                EquipmentSlot.HEAD, enchanted(player, Items.NETHERITE_HELMET, enchantment, level));
+        player.setItemSlot(
+                EquipmentSlot.CHEST,
+                enchanted(player, Items.NETHERITE_CHESTPLATE, enchantment, level));
+        player.setItemSlot(
+                EquipmentSlot.LEGS,
+                enchanted(player, Items.NETHERITE_LEGGINGS, enchantment, level));
+        player.setItemSlot(
+                EquipmentSlot.FEET, enchanted(player, Items.NETHERITE_BOOTS, enchantment, level));
+    }
+
+    private static int spawn(
+            final ServerPlayer player,
+            final EntityType<? extends Mob> type,
+            final double distance) {
+        return spawn(player, type, MAIN_X, distance);
+    }
+
+    /** Spawns a still mob north of the strip's start, facing the player. */
+    private static int spawn(
+            final ServerPlayer player,
+            final EntityType<? extends Mob> type,
+            final int stripX,
+            final double distance) {
+        final Mob mob = type.create(player.level(), EntitySpawnReason.COMMAND);
+        check(mob != null, "Failed to create " + type);
+        mob.setPos(new Vec3(stripX + 0.5D, STAND_Y, STAND_Z - distance));
+        mob.setYRot(0.0F);
+        mob.setYBodyRot(0.0F);
+        mob.setYHeadRot(0.0F);
+        mob.setNoAi(true);
+        mob.setPersistenceRequired();
+        check(player.level().addFreshEntity(mob), "Failed to spawn " + type);
+        return mob.getId();
+    }
+
+    private static void tank(final ServerLevel level, final int x) {
+        final BlockPos low = new BlockPos(x - TANK_RADIUS, STAND_Y, TANK_Z - TANK_RADIUS);
+        final BlockPos high =
+                new BlockPos(x + TANK_RADIUS, STAND_Y + TANK_HEIGHT, TANK_Z + TANK_RADIUS);
+        fill(level, low.offset(-1, 0, -1), high.offset(1, 0, 1), Blocks.GLASS);
+        fill(level, low, high, Blocks.WATER);
+    }
+
+    /** The full frame of three rings, which lets the conduit inside it attack. */
+    private static void conduitFrame(final ServerLevel level) {
+        final BlockPos centre = new BlockPos(CONDUIT_X, CONDUIT_Y, TANK_Z);
+        final int radius = CONDUIT_FRAME_RADIUS;
+        for (final BlockPos pos :
+                BlockPos.betweenClosed(
+                        centre.offset(-radius, -radius, -radius),
+                        centre.offset(radius, radius, radius))) {
+            final int x = Math.abs(pos.getX() - centre.getX());
+            final int y = Math.abs(pos.getY() - centre.getY());
+            final int z = Math.abs(pos.getZ() - centre.getZ());
+            final boolean onAxisPlane = x == 0 || y == 0 || z == 0;
+            if (onAxisPlane && Math.max(x, Math.max(y, z)) == radius) {
+                level.setBlock(pos, Blocks.PRISMARINE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    private static void fill(
+            final ServerLevel level, final BlockPos from, final BlockPos to, final Block block) {
+        for (final BlockPos pos : BlockPos.betweenClosed(from, to)) {
+            level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    private static void reset(final ServerPlayer player) {
+        final Predicate<Entity> leftover = entity -> !(entity instanceof Player);
+        player.level().getEntities(player, PLATFORM, leftover).forEach(Entity::discard);
+        player.stopUsingItem();
+        player.getInventory().clearContent();
+        player.getInventory().setSelectedSlot(0);
+        player.setGameMode(GameType.SURVIVAL);
+        player.removeAllEffects();
+        player.setAbsorptionAmount(0.0F);
+        player.setHealth(player.getMaxHealth());
+        player.setExperienceLevels(0);
+        player.setExperiencePoints(0);
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(0.0F);
+        player.setAirSupply(player.getMaxAirSupply());
+        player.setTicksFrozen(0);
+        player.clearFire();
+        player.setArrowCount(0);
+        player.resetFallDistance();
+        player.setDeltaMovement(Vec3.ZERO);
+    }
+
+    private static void teleport(final ServerPlayer player, final int stripX, final float pitch) {
+        teleport(player, new Vec3(stripX + 0.5D, STAND_Y, STAND_Z), pitch);
+    }
+
+    private static void teleport(final ServerPlayer player, final Vec3 stand, final float pitch) {
+        player.teleportTo(player.level(), stand.x, stand.y, stand.z, Set.of(), NORTH, pitch, true);
+    }
+
+    private static ServerPlayer player(final MinecraftServer server) {
+        return server.getPlayerList().getPlayers().getFirst();
+    }
+
+    private static void command(final MinecraftServer server, final String command) {
+        final CommandSourceStack source =
+                server.createCommandSourceStack()
+                        .withPermission(PermissionSet.ALL_PERMISSIONS)
+                        .withSuppressedOutput();
+        server.getCommands().performPrefixedCommand(source, command);
+    }
+
+    private static void check(final boolean condition, final String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+}
