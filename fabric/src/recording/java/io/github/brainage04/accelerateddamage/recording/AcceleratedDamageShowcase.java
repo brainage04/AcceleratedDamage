@@ -95,7 +95,7 @@ public final class AcceleratedDamageShowcase {
     private static final int CONDUIT_FRAME_RADIUS = 2;
 
     private static final double MELEE_DISTANCE = 2.4D;
-    private static final double RAVAGER_DISTANCE = 3.2D;
+    private static final double RAVAGER_DISTANCE = 3.7D;
     private static final double CROSSBOW_DISTANCE = 4.5D;
     private static final double RANGED_DISTANCE = 8.0D;
     private static final float MELEE_PITCH = 12.0F;
@@ -111,6 +111,7 @@ public final class AcceleratedDamageShowcase {
     private static final int TAP_TICKS = 3;
     private static final int COMMAND_VISIBLE_TICKS = 14;
     private static final int BEFORE_TICKS = 6;
+    private static final int SETTLE_TICKS = 40;
     private static final int RESULT_TICKS = 12;
     private static final int HOLD_AFTER_END_TICKS = 6;
     private static final int LOADED_IDLE_TICKS = 15;
@@ -656,8 +657,8 @@ public final class AcceleratedDamageShowcase {
                                 && client.level.getEntity(target) != null,
                 LOAD_TIMEOUT_TICKS);
         ClientGameTestCommands.clearChat(context);
-        context.waitFor(
-                client -> client.player.getAttackStrengthScale(0.0F) >= 1.0F, LOAD_TIMEOUT_TICKS);
+        // The weapon charges, and the smoke of the last scene clears, before the cut.
+        context.waitTicks(SETTLE_TICKS);
         ClientGameTestWaits.waitForRenderSettled(context, MOVED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
 
         final String id = "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
