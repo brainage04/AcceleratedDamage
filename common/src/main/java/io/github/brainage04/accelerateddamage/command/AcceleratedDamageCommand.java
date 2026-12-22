@@ -21,7 +21,7 @@ public final class AcceleratedDamageCommand {
     public static void initialize(final CommandDispatcher<CommandSourceStack> dispatcher) {
         final LiteralArgumentBuilder<CommandSourceStack> config =
                 literal("config")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                         .executes(context -> showAll(context.getSource()))
                         .then(literal("status").executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));

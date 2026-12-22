@@ -20,7 +20,7 @@ AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 th
 
 ## Commands
 
-The `config` commands need operator permission.
+The `config` commands need operator permission level 3, so command blocks cannot change the settings.
 
 - `/accelerateddamage config [status]` - shows every setting
 - `/accelerateddamage config <setting> [status]` - shows one setting

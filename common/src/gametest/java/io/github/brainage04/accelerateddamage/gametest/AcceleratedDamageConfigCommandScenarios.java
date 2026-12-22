@@ -115,6 +115,8 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     !refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.ADMIN)),
                     "an admin must be able to change settings");
         } finally {
+            AcceleratedDamageConfigManager.initialize(
+                    server.getServerDirectory().resolve("config"));
             TestConfig.setAll(false, false, false, false);
             deleteRecursively(directory);
         }

@@ -45,14 +45,12 @@ public final class AcceleratedDamageConfigManager {
         return current;
     }
 
-    /** Changes one setting and saves it. Returns false when the save failed. */
     public static synchronized boolean set(
             final EnumAcceleratedDamageSetting setting, final boolean value) {
         setting.set(current, value);
         return loaded && save();
     }
 
-    /** Re-reads the file. Returns false, keeping the settings in effect, when it fails to load. */
     public static synchronized boolean reload() {
         try {
             current = decode(JsonParser.parseString(Files.readString(file)));

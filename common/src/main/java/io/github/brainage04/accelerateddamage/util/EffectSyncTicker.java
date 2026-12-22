@@ -17,8 +17,8 @@ public final class EffectSyncTicker {
         platform.registerServerStopped(server -> wasFasterEffectTicking = false);
     }
 
-    /// The client counts an effect down once per tick while the accelerated server counts it down
-    /// ten times, so between resends the client's copy runs up to 90 ticks ahead of the server's.
+    /// A remote client counts an effect down once per tick while the accelerated server counts it
+    /// down ten times, so between resends its copy runs up to 90 ticks ahead of the server's.
     /// Resending every ten server ticks keeps that drift bounded, and one resend after the setting
     /// turns off removes it.
     static boolean shouldSync(
