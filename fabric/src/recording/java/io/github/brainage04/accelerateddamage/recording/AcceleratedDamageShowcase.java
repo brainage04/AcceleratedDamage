@@ -96,12 +96,16 @@ public final class AcceleratedDamageShowcase {
     private static final int TANK_Z = -8;
     private static final int CONDUIT_Y = STAND_Y + 3;
     private static final int CONDUIT_FRAME_RADIUS = 2;
+    private static final double CONDUIT_STAND_Z = -0.5D;
+    private static final float CONDUIT_PITCH = -6.0F;
 
     private static final double MELEE_DISTANCE = 2.4D;
     private static final double RAVAGER_DISTANCE = 3.7D;
     private static final double CROSSBOW_DISTANCE = 4.5D;
     private static final double RANGED_DISTANCE = 8.0D;
-    private static final double SKELETON_DISTANCE = 6.0D;
+    private static final double SKELETON_DISTANCE = 5.0D;
+    private static final double BLAZE_DISTANCE = 6.0D;
+    private static final double SKELETON_SIDE = 2.0D;
     private static final float MELEE_PITCH = 12.0F;
     private static final float DROP_PITCH = 26.0F;
     private static final float LEAP_PITCH = -15.0F;
@@ -339,11 +343,16 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             hold(player, new ItemStack(Items.DIAMOND_SWORD));
                             teleport(player, MAIN_X, MELEE_PITCH);
-                            return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
+                            final int husk = spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
+                            // It stays where a hit throws it, so both takes play the same way.
+                            ((Mob) player.level().getEntity(husk))
+                                    .getAttribute(Attributes.MOVEMENT_SPEED)
+                                    .setBaseValue(0.0D);
+                            return husk;
                         },
                         take -> {
                             take.wake();
-                            take.clickUntilDead(options -> options.keyAttack, 20);
+                            take.clickUntilDead(options -> options.keyAttack, 12);
                         },
                         Take::damage,
                         (off, on) -> on > 1.5D * off),
@@ -574,7 +583,7 @@ public final class AcceleratedDamageShowcase {
                         "shield",
                         "A skeleton shoots at a raised shield",
                         "Vanilla behavior (an arrow every second or two)",
-                        "faster_effect_ticking: ten times as many, and the shield blocks them all",
+                        "faster_effect_ticking: ten times as often, and the shield blocks it all",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         false,
                         "Shield durability used",
@@ -584,6 +593,8 @@ public final class AcceleratedDamageShowcase {
                             final int skeleton =
                                     spawn(player, EntityTypes.SKELETON, SKELETON_DISTANCE);
                             final Mob mob = (Mob) player.level().getEntity(skeleton);
+                            // Beside the player's back, where the camera sees it.
+                            mob.setPos(mob.position().add(SKELETON_SIDE, 0.0D, 0.0D));
                             mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                             mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
                             return skeleton;
@@ -624,7 +635,7 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             wearNetherite(player, Enchantments.FIRE_PROTECTION, 4);
                             teleport(player, MAIN_X, 0.0F);
-                            return spawn(player, EntityTypes.BLAZE, RANGED_DISTANCE);
+                            return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
                         },
                         take -> {
                             take.wake();
@@ -647,7 +658,10 @@ public final class AcceleratedDamageShowcase {
                                     .setBlockAndUpdate(
                                             new BlockPos(CONDUIT_X, CONDUIT_Y, TANK_Z),
                                             Blocks.CONDUIT.defaultBlockState());
-                            teleport(player, CONDUIT_X, -8.0F);
+                            teleport(
+                                    player,
+                                    new Vec3(CONDUIT_X + 0.5D, STAND_Y, CONDUIT_STAND_Z),
+                                    CONDUIT_PITCH);
                             return spawn(
                                     player,
                                     EntityTypes.DROWNED,
@@ -1003,11 +1017,12 @@ public final class AcceleratedDamageShowcase {
         return mob.getId();
     }
 
+    /** Walls that do not show keep the water in and the view clear. */
     private static void tank(final ServerLevel level, final int x) {
         final BlockPos low = new BlockPos(x - TANK_RADIUS, STAND_Y, TANK_Z - TANK_RADIUS);
         final BlockPos high =
                 new BlockPos(x + TANK_RADIUS, STAND_Y + TANK_HEIGHT, TANK_Z + TANK_RADIUS);
-        fill(level, low.offset(-1, 0, -1), high.offset(1, 0, 1), Blocks.GLASS);
+        fill(level, low.offset(-1, 0, -1), high.offset(1, 0, 1), Blocks.BARRIER);
         fill(level, low, high, Blocks.WATER);
     }
 
