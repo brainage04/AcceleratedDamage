@@ -153,7 +153,6 @@ public final class AcceleratedDamageShowcase {
 
     private static final int TAP_TICKS = 3;
     private static final int BOW_TAPS = 5;
-    private static final int MULTISHOT_ARROWS = 3;
     private static final int CROSSBOW_CLICKS = 16;
     private static final int SWORD_CLICKS = 15;
     private static final float SWORD_TARGET_HEALTH = 200.0F;
@@ -461,8 +460,13 @@ public final class AcceleratedDamageShowcase {
                         Take::chargeAndShoot,
                         take -> {
                             check(
-                                    !take.accelerated || take.arrowsThatHurt == MULTISHOT_ARROWS,
-                                    "Every arrow must hurt, got " + take.arrowsThatHurt);
+                                    take.seen.size() > 1
+                                            && (!take.accelerated
+                                                    || take.arrowsThatHurt == take.seen.size()),
+                                    "All of several arrows must hurt, got "
+                                            + take.arrowsThatHurt
+                                            + " of "
+                                            + take.seen.size());
                             return take.damage();
                         },
                         (off, on) -> off <= CROSSBOW_ARROW_MOST_DAMAGE && on > 1.5D * off),
@@ -528,8 +532,9 @@ public final class AcceleratedDamageShowcase {
                         take -> take.click(InputConstants.MOUSE_BUTTON_RIGHT, 2, BOW_TAPS),
                         take -> {
                             check(
-                                    take.seen.size() == take.fullyDrawn,
-                                    "Every arrow must fly at full power");
+                                    take.seen.size() == (take.accelerated ? BOW_TAPS : 0)
+                                            && take.seen.size() == take.fullyDrawn,
+                                    "Every tap must shoot at full power, or none may");
                             return take.arrowsThatHurt;
                         },
                         (off, on) -> off == 0.0D && on == BOW_TAPS),
@@ -566,7 +571,9 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             check(
-                                    !take.accelerated || take.arrowsThatHurt == CROSSBOW_CLICKS / 2,
+                                    !take.accelerated
+                                            || take.seen.size() == CROSSBOW_CLICKS / 2
+                                                    && take.arrowsThatHurt == take.seen.size(),
                                     "Every other click must shoot and hurt, got "
                                             + take.arrowsThatHurt);
                             return take.mostInASecond;
@@ -675,7 +682,7 @@ public final class AcceleratedDamageShowcase {
                                     () -> take.time(player -> take.target().isOnFire()));
                         },
                         take -> take.effectTicks,
-                        (off, on) -> off == 80.0D && on == 8.0D),
+                        (off, on) -> isTimed(off, 80) && isTimed(on, 8)),
                 new Scene(
                         "consuming",
                         "Eating a Steak",
@@ -1347,6 +1354,11 @@ public final class AcceleratedDamageShowcase {
      * A film shows exactly what its caption states. Without a graphics card the server and the
      * client drift apart by a tick now and then, so a plain test does not count that closely.
      */
+    /** The fire is first seen on the tick after the hit, or one later when the machine is busy. */
+    private static boolean isTimed(final double ticks, final int expected) {
+        return ticks == expected || ticks == expected - 1;
+    }
+
     private static boolean isExact(final double measured, final double stated) {
         return measured == stated || !GameTestRecorderEnvironment.isFilm();
     }

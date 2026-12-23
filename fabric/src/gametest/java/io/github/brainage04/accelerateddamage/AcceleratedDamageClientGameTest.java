@@ -1,6 +1,7 @@
 package io.github.brainage04.accelerateddamage;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.recording.AcceleratedDamageShowcase;
 import io.github.brainage04.accelerateddamage.util.VanillaConstants;
@@ -71,11 +72,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         server.getWorldData().setAllowCommands(false);
         final ServerPlayer owner = server.getPlayerList().getPlayers().getFirst();
         final ServerPlayer guest =
-                new ServerPlayer(
-                        server,
-                        owner.level(),
-                        new GameProfile(UUID.randomUUID(), "LanGuest"),
-                        owner.clientInformation());
+                player(server, spawnTarget(server, "LanGuest", owner.position()));
         final CommandSourceStack block =
                 new CommandBlockEntity(BlockPos.ZERO, Blocks.COMMAND_BLOCK.defaultBlockState())
                         .getCommandBlock()
@@ -104,22 +101,23 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 false,
                 "function called by a level 2 operator");
         checkConfig(server.createCommandSourceStack(), true, "console");
+        removeTarget(server, guest.getId());
     }
 
     private static void checkConfig(
             final CommandSourceStack source, final boolean allowed, final String role) {
-        // Parsing asks every part of the command for permission. A run would answer the guest, who
-        // has no connection.
-        final boolean permitted =
-                !source.getServer()
-                        .getCommands()
-                        .getDispatcher()
-                        .parse("accelerateddamage config status", source)
-                        .getReader()
-                        .canRead();
-        if (permitted != allowed) {
-            throw new AssertionError(
-                    role + (allowed ? " could not use config" : " could use config"));
+        try {
+            source.getServer()
+                    .getCommands()
+                    .getDispatcher()
+                    .execute("accelerateddamage config status", source);
+            if (!allowed) {
+                throw new AssertionError(role + " could use config");
+            }
+        } catch (final CommandSyntaxException denied) {
+            if (allowed) {
+                throw new AssertionError(role + " could not use config", denied);
+            }
         }
     }
 
