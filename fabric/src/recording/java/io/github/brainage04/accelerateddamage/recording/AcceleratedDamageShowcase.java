@@ -130,6 +130,8 @@ public final class AcceleratedDamageShowcase {
     private static final int TAP_TICKS = 3;
     private static final int BETWEEN_SHOTS_TICKS = 4;
     private static final String BLAZE = "blaze";
+    private static final String THORNS = "thorns";
+    private static final int HUSK_ARRIVING_TICKS = 14;
     private static final int BLAZE_BURNING_TICKS = 45;
     private static final int THROW_AND_RETURN_TICKS = 30;
     private static final int FLIGHT_TICKS = 40;
@@ -137,7 +139,6 @@ public final class AcceleratedDamageShowcase {
     private static final int DROWNING_TICKS = 33;
     private static final double CROSSBOW_ARROW_MOST_DAMAGE = 11.0D;
     private static final int HUNGRY_FOOD_LEVEL = 8;
-    private static final double CREEPING_SPEED = 0.01D;
     private static final float THORNS_HEALTH = 40.0F;
 
     /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
@@ -661,7 +662,7 @@ public final class AcceleratedDamageShowcase {
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
                 new Scene(
-                        "thorns",
+                        THORNS,
                         "A husk attacks Thorns III armor",
                         "Vanilla behavior (one attack a second)",
                         "Faster Effect Ticking: ten attacks a second, and Thorns answers",
@@ -685,18 +686,14 @@ public final class AcceleratedDamageShowcase {
                                     new Vec3(LEDGE_X + 0.5D, STAND_Y, LEDGE_FAR_Z - 0.4D),
                                     MELEE_PITCH);
                             final int husk =
-                                    spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.3D);
+                                    spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.0D);
                             final Mob mob = (Mob) player.level().getEntity(husk);
-                            // It is in reach, and arriving would start its attack over. At no speed at all
-                            // it would give up its path.
-                            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(CREEPING_SPEED);
                             // Thorns would kill it before a whole second of attacks.
                             mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(THORNS_HEALTH);
                             mob.setHealth(THORNS_HEALTH);
                             return husk;
                         },
                         take -> {
-                            take.wake();
                             take.watchUntilDead(60);
                         },
                         take -> take.mostInASecond,
@@ -855,6 +852,10 @@ public final class AcceleratedDamageShowcase {
             // Vanilla's blaze burns for three seconds before it shoots.
             take.wake();
             context.waitTicks(BLAZE_BURNING_TICKS);
+        } else if (scene.id().equals(THORNS)) {
+            // Once it stands in front of the player, its attacks come at an even pace.
+            take.wake();
+            context.waitTicks(HUSK_ARRIVING_TICKS);
         }
         final String id = "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
         ClientGameTestStages.markStage(id);
