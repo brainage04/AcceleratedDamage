@@ -117,7 +117,11 @@ public final class AcceleratedDamageShowcase {
     private static final int CONDUIT_Y = STAND_Y + 3;
     private static final int CONDUIT_FRAME_RADIUS = 2;
     private static final double CONDUIT_STAND_Z = 4.5D;
-    private static final double TANK_STAND_Z = TANK_Z + TANK_RADIUS + 0.3D;
+
+    /** Room for the camera behind the player, and for the whole walk in front of it. */
+    private static final double TANK_STAND_Z = TANK_Z + TANK_RADIUS - 3.5D;
+
+    private static final int LONG_TANK_NORTH = 9;
     private static final int SNOW_FAR_Z = -9;
     private static final float CONDUIT_PITCH = -6.0F;
 
@@ -289,8 +293,8 @@ public final class AcceleratedDamageShowcase {
                 new BlockPos(POOL_X - 1, FLOOR_Y, -1),
                 new BlockPos(POOL_X + 1, FLOOR_Y, 1),
                 Blocks.WATER);
-        tank(level, TANK_X);
-        tank(level, CONDUIT_X);
+        tank(level, TANK_X, LONG_TANK_NORTH);
+        tank(level, CONDUIT_X, TANK_RADIUS);
         conduitFrame(level);
         fill(
                 level,
@@ -700,18 +704,14 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             hold(player, new ItemStack(Items.GOLDEN_APPLE));
                             player.setHealth(4.0F);
-                            teleport(player, MAIN_X, 0.0F);
+                            // The floor in view moves on every frame of the walk.
+                            teleport(player, MAIN_X, DROP_PITCH);
                             return player.getId();
                         },
                         take -> {
                             take.eat();
-                            take.holding(
-                                    options -> options.keyUp,
-                                    () ->
-                                            take.watch(
-                                                    take.accelerated
-                                                            ? RESULT_TICKS
-                                                            : HEALING_TICKS));
+                            take.holdUntilEnd(options -> options.keyUp);
+                            take.watch(take.accelerated ? RESULT_TICKS : HEALING_TICKS);
                         },
                         take -> take.player().getHealth(),
                         (off, on) -> on > off + 3.0D),
@@ -738,12 +738,8 @@ public final class AcceleratedDamageShowcase {
                             take.accelerate();
                             take.onServer(player -> player.setAirSupply(player.getMaxAirSupply()));
                             take.isTiming = true;
-                            take.holding(
-                                    options -> options.keyUp,
-                                    () ->
-                                            take.time(
-                                                    player -> player.getAirSupply() > 0,
-                                                    DROWNING_TICKS));
+                            take.holdUntilEnd(options -> options.keyUp);
+                            take.time(player -> player.getAirSupply() > 0, DROWNING_TICKS);
                         },
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 1.0D),
@@ -1004,6 +1000,7 @@ public final class AcceleratedDamageShowcase {
         take.watch(RESULT_TICKS);
         final double result = take.result();
         ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
+        take.releaseHeldKey();
         server.runOnServer(minecraftServer -> running = null);
         AcceleratedDamage.LOGGER.info("{}: {}, events {}", id, take.counter, take.events);
         server.runOnServer(
@@ -1043,6 +1040,7 @@ public final class AcceleratedDamageShowcase {
         private int hitGapTicks;
         private boolean hasObserved;
 
+        private Function<Options, KeyMapping> heldKey;
         private boolean isTiming;
         private boolean hasTimed;
         private int effectTicks;
@@ -1242,6 +1240,20 @@ public final class AcceleratedDamageShowcase {
             }
         }
 
+        /**
+         * Keeps a walk going past the end of the scene, so that it does not end in a slow drift.
+         */
+        private void holdUntilEnd(final Function<Options, KeyMapping> key) {
+            this.context.getInput().holdKey(key);
+            this.heldKey = key;
+        }
+
+        private void releaseHeldKey() {
+            if (this.heldKey != null) {
+                this.context.getInput().releaseKey(this.heldKey);
+            }
+        }
+
         private void sneaking(final Function<Options, KeyMapping> key, final Runnable action) {
             this.holding(options -> options.keyShift, () -> this.holding(key, action));
         }
@@ -1431,8 +1443,8 @@ public final class AcceleratedDamageShowcase {
     }
 
     /** Walls that do not show keep the water in and the view clear. */
-    private static void tank(final ServerLevel level, final int x) {
-        final BlockPos low = new BlockPos(x - TANK_RADIUS, STAND_Y, TANK_Z - TANK_RADIUS);
+    private static void tank(final ServerLevel level, final int x, final int north) {
+        final BlockPos low = new BlockPos(x - TANK_RADIUS, STAND_Y, TANK_Z - north);
         final BlockPos high =
                 new BlockPos(x + TANK_RADIUS, STAND_Y + TANK_HEIGHT, TANK_Z + TANK_RADIUS);
         fill(level, low.offset(-1, 0, -1), high.offset(1, 0, 1), Blocks.BARRIER);
