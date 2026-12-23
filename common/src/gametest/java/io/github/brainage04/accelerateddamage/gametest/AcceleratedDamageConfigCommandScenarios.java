@@ -87,8 +87,9 @@ public final class AcceleratedDamageConfigCommandScenarios {
                 context.assertTrue(
                         run(dispatcher, operator, prefix + "toggle") == SUCCESS
                                 && run(dispatcher, operator, prefix + "enable") == SUCCESS
-                                && setting.get(AcceleratedDamageConfigManager.config()),
-                        setting.key() + " enable must apply at once");
+                                && setting.get(AcceleratedDamageConfigManager.config())
+                                && read(file).contains(quoted(setting) + ": true"),
+                        setting.key() + " enable must apply at once and be saved");
             }
             write(file, "{\"instant_shoot\": false}");
             context.assertTrue(
