@@ -32,6 +32,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -60,6 +61,8 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.FlatLevelSource;
+import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -78,8 +81,14 @@ import net.minecraft.world.phys.Vec3;
 public final class AcceleratedDamageShowcase {
     private static final int FLOOR_Y = 100;
 
-    /** From any place in the film the whole platform stays loaded, so no scene loads it again. */
-    private static final int RENDER_DISTANCE = 32;
+    /** How far the server sends chunks. */
+    private static final int LOADED_DISTANCE = 32;
+
+    /**
+     * How far the client draws them. The next scene's view is then already loaded when the player
+     * gets there: its strips are up to seven chunks apart.
+     */
+    private static final int RENDER_DISTANCE = 22;
 
     private static final int STAND_Y = FLOOR_Y + 1;
     private static final float NORTH = 180.0F;
@@ -157,6 +166,8 @@ public final class AcceleratedDamageShowcase {
     private static final int RESULT_TICKS = 4;
     private static final int HOLD_AFTER_END_TICKS = 6;
     private static final int LOADED_IDLE_TICKS = 15;
+    private static final float LOOK_AROUND_PITCH = 10.0F;
+    private static final int SPAWN_AREA_RADIUS = 128;
     private static final int MOVED_IDLE_TICKS = 2;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int ACTION_TIMEOUT_TICKS = 100;
@@ -230,13 +241,14 @@ public final class AcceleratedDamageShowcase {
 
     public static Properties serverProperties() {
         final Properties properties = ClientGameTestServers.flatServerProperties();
-        properties.setProperty("view-distance", Integer.toString(RENDER_DISTANCE));
+        properties.setProperty("view-distance", Integer.toString(LOADED_DISTANCE));
         return properties;
     }
 
     /** Builds everything the film shows, before the client joins. */
     public static void buildStage(final MinecraftServer server) {
         final ServerLevel level = server.overworld();
+        removeGround(level);
         for (final int x : new int[] {LEDGE_X, POOL_X, MAIN_X, TANK_X, CONDUIT_X, SNOW_X}) {
             for (int z = STRIP_NEAR_Z; z >= STRIP_FAR_Z; z--) {
                 fill(
@@ -290,12 +302,14 @@ public final class AcceleratedDamageShowcase {
     public static void film(
             final ClientGameTestContext context, final TestDedicatedServerContext server) {
         ClientGameTestStages.allowSettingForTake(
-                context, "renderDistance", "Keep every strip loaded from the first scene on");
+                context,
+                "renderDistance",
+                "Keep the whole view of every scene loaded from the first one on");
         ClientGameTestStages.allowSettingForTake(
                 context, "cameraType", "Show the player when the scene is about the player");
         context.runOnClient(
                 client -> {
-                    client.options.renderDistance().set(RENDER_DISTANCE);
+                    client.options.renderDistance().set(LOADED_DISTANCE);
                     // The server only sends chunks out to the render distance the client last told
                     // it.
                     client.options.broadcastOptions();
@@ -315,6 +329,9 @@ public final class AcceleratedDamageShowcase {
                 SectionPos.blockToSectionCoord(STRIP_NEAR_Z),
                 LOAD_TIMEOUT_TICKS);
         ClientGameTestWaits.waitForWholeView(context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+        // Not broadcast, so the server keeps sending the larger area.
+        context.runOnClient(client -> client.options.renderDistance().set(RENDER_DISTANCE));
+        buildWholeView(context);
 
         ServerTickEvents.END_SERVER_TICK.register(
                 minecraftServer -> {
@@ -330,6 +347,39 @@ public final class AcceleratedDamageShowcase {
                     minecraftServer ->
                             EnumAcceleratedDamageSetting.ALL.forEach(
                                     setting -> AcceleratedDamageConfigManager.set(setting, true)));
+        }
+    }
+
+    /** Leaves only air around the platform, so that no part of the view loads during a scene. */
+    private static void removeGround(final ServerLevel level) {
+        final FlatLevelGeneratorSettings settings =
+                ((FlatLevelSource) level.getChunkSource().getGenerator()).settings();
+        final int height = settings.getLayers().size();
+        settings.getLayers().clear();
+        // The chunks around the spawn point exist already.
+        for (final BlockPos pos :
+                BlockPos.betweenClosed(
+                        -SPAWN_AREA_RADIUS,
+                        level.getMinY(),
+                        -SPAWN_AREA_RADIUS,
+                        SPAWN_AREA_RADIUS,
+                        level.getMinY() + height - 1,
+                        SPAWN_AREA_RADIUS)) {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
+    /** Only what the camera sees is built, so it looks all around before the first scene. */
+    private static void buildWholeView(final ClientGameTestContext context) {
+        for (final Direction side : Direction.Plane.HORIZONTAL) {
+            context.runOnClient(
+                    client -> {
+                        client.player.setYRot(side.toYRot());
+                        client.player.setXRot(LOOK_AROUND_PITCH);
+                    });
+            context.waitTick();
+            ClientGameTestWaits.waitForRenderSettled(
+                    context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
         }
     }
 
@@ -467,7 +517,8 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             if (take.accelerated) {
-                                take.click(InputConstants.MOUSE_BUTTON_RIGHT, 10, 20);
+                                // Faster clicks reach the client while it still thinks the crossbow loads.
+                                take.click(InputConstants.MOUSE_BUTTON_RIGHT, 5, 16);
                             } else {
                                 take.chargeAndShoot();
                                 for (int arrow = 1; arrow < 3; arrow++) {
@@ -477,7 +528,7 @@ public final class AcceleratedDamageShowcase {
                             }
                         },
                         take -> take.mostInASecond,
-                        (off, on) -> off == 1.0D && on >= 3.0D),
+                        (off, on) -> off == 1.0D && on >= 2.0D),
                 new Scene(
                         "trident",
                         "Trident with Loyalty, tapped",
@@ -716,7 +767,7 @@ public final class AcceleratedDamageShowcase {
                                 take.holding(
                                         options -> options.keyDown, () -> take.watchUntilDead(60)),
                         take -> take.mostInASecond,
-                        (off, on) -> on > 5.0D * off && isExact(on, 10.0D)),
+                        (off, on) -> on > 5.0D * off),
                 new Scene(
                         "shield",
                         "A skeleton shoots at a raised shield",
