@@ -155,6 +155,7 @@ public final class AcceleratedDamageShowcase {
 
     /** An arrow of a fully drawn bow does two damage per block of its speed, which is three. */
     private static final double FULL_POWER_DAMAGE = 6.0D;
+
     private static final int BETWEEN_SHOTS_TICKS = 4;
     private static final String BLAZE = "blaze";
     private static final String THORNS = "thorns";
@@ -457,7 +458,10 @@ public final class AcceleratedDamageShowcase {
                         },
                         Take::chargeAndShoot,
                         Take::damage,
-                        (off, on) -> off <= CROSSBOW_ARROW_MOST_DAMAGE && on >= 3 * FULL_POWER_DAMAGE && on > 2.0D * off),
+                        (off, on) ->
+                                off <= CROSSBOW_ARROW_MOST_DAMAGE
+                                        && on >= 3 * FULL_POWER_DAMAGE
+                                        && on > 2.0D * off),
                 new Scene(
                         "sword",
                         "Diamond Sword",
@@ -543,7 +547,8 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             if (take.accelerated) {
-                                // Faster clicks reach the client while it still thinks the crossbow loads.
+                                // Faster clicks reach the client while it still thinks the crossbow
+                                // loads.
                                 take.click(InputConstants.MOUSE_BUTTON_RIGHT, 5, CROSSBOW_CLICKS);
                             } else {
                                 take.chargeAndShoot();
@@ -759,7 +764,7 @@ public final class AcceleratedDamageShowcase {
                         take -> {
                             take.holding(
                                     options -> options.keyUp,
-                                    () -> 
+                                    () ->
                                             take.time(
                                                     player ->
                                                             player.getTicksFrozen() > 0
@@ -911,8 +916,7 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             take.accelerate();
-                            take.sneaking(
-                                    options -> options.keyUp, () -> take.watchUntilDead(90));
+                            take.sneaking(options -> options.keyUp, () -> take.watchUntilDead(90));
                         },
                         take -> take.hitGapTicks,
                         (off, on) -> off == 40.0D && on == 4.0D));
@@ -1196,8 +1200,7 @@ public final class AcceleratedDamageShowcase {
         }
 
         private void accelerate() {
-            this.onServer(
-                    _ -> useSettings(this.accelerated ? this.scene.setting() : "", ""));
+            this.onServer(_ -> useSettings(this.accelerated ? this.scene.setting() : "", ""));
         }
 
         /** The mob stops, so that nothing hits the player once the shield is down. */
@@ -1385,8 +1388,7 @@ public final class AcceleratedDamageShowcase {
         }
     }
 
-    private static void giveHealth(
-            final ServerPlayer player, final int mobId, final float health) {
+    private static void giveHealth(final ServerPlayer player, final int mobId, final float health) {
         final Mob mob = (Mob) player.level().getEntity(mobId);
         mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
         mob.setHealth(health);
