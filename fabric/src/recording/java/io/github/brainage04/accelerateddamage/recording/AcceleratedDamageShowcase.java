@@ -540,11 +540,12 @@ public final class AcceleratedDamageShowcase {
                                     (take.accelerated
                                                     ? isExact(take.seen.size(), BOW_TAPS)
                                                     : take.seen.isEmpty())
-                                            && take.seen.size() == take.fullyDrawn,
-                                    "Every tap must shoot at full power, or none may");
+                                            && take.seen.size() == take.fullyDrawn
+                                            && take.seen.size() == take.arrowsThatHurt,
+                                    "Every tap must shoot at full power and hit, or none may");
                             return take.arrowsThatHurt;
                         },
-                        (off, on) -> off == 0.0D && on > 1.0D && isExact(on, BOW_TAPS)),
+                        (off, on) -> off == 0.0D && on > 1.0D),
                 new Scene(
                         "crossbow",
                         "Crossbow with Quick Charge",
@@ -1174,7 +1175,6 @@ public final class AcceleratedDamageShowcase {
             }
         }
 
-        /** Runs on until the picture ends, so the time always fits the state shown beside it. */
         private void timeServerTick() {
             if (this.hasTimed) {
                 return;
