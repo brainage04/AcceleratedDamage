@@ -38,7 +38,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Takes Accelerated Damage's two pairs of store pictures: arrows in a meadow, a sword in a desert. */
+/**
+ * Takes Accelerated Damage's two pairs of store pictures: arrows in a meadow, a sword in a desert.
+ */
 @SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class AcceleratedDamageNaturalGallery implements FabricClientGameTest {
     // The places are picked for the valley-range-around-ocean world in gallery-worlds.json.
@@ -133,10 +135,17 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             gallery.onServer(
                     _ -> {
                         if (current == 0 || !accelerated && current == SECOND_SHOT_TICK) {
-                            release(right, chest(left).add(0.0D, current == 0 ? 0.0D : HALF_DRAWN_LIFT, 0.0D));
+                            release(
+                                    right,
+                                    chest(left)
+                                            .add(
+                                                    0.0D,
+                                                    current == 0 ? 0.0D : HALF_DRAWN_LIFT,
+                                                    0.0D));
                         } else if (accelerated && current >= VOLLEY_TICKS - BARRAGE_TICKS) {
                             barrage(right, left, current - (VOLLEY_TICKS - BARRAGE_TICKS));
-                        } else if (accelerated && current >= VOLLEY_TICKS - BARRAGE_TICKS - RAPID_FIRE_TICKS) {
+                        } else if (accelerated
+                                && current >= VOLLEY_TICKS - BARRAGE_TICKS - RAPID_FIRE_TICKS) {
                             shoot(right, chest(left));
                             shoot(right, chest(left));
                         }
@@ -251,12 +260,14 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         final List<AbstractArrow> arrows =
                 new ArrayList<>(looseArrows(shooter.level(), ARROW_VIEW));
         arrows.removeAll(before);
-        ClientGameTestScenes.require(!arrows.isEmpty(), shooter.getScoreboardName() + "'s bow shot nothing");
+        ClientGameTestScenes.require(
+                !arrows.isEmpty(), shooter.getScoreboardName() + "'s bow shot nothing");
         arrows.forEach(arrow -> arrow.setCritArrow(false));
         return arrows;
     }
 
-    private static List<AbstractArrow> looseArrows(final ServerLevel level, final GalleryView view) {
+    private static List<AbstractArrow> looseArrows(
+            final ServerLevel level, final GalleryView view) {
         return level.getEntitiesOfClass(
                 AbstractArrow.class, AABB.ofSize(view.position(), 64.0D, 32.0D, 64.0D));
     }
@@ -265,8 +276,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         arrow.setPos(position);
         arrow.setDeltaMovement(velocity);
         arrow.setYRot((float) Math.toDegrees(Mth.atan2(velocity.x, velocity.z)));
-        arrow.setXRot(
-                (float) Math.toDegrees(Mth.atan2(velocity.y, velocity.horizontalDistance())));
+        arrow.setXRot((float) Math.toDegrees(Mth.atan2(velocity.y, velocity.horizontalDistance())));
         arrow.yRotO = arrow.getYRot();
         arrow.xRotO = arrow.getXRot();
     }
@@ -370,22 +380,47 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final ServerLevel level = opponent.level();
             level.sendParticles(
                     ParticleTypes.ENCHANTED_HIT,
-                    at.x, at.y + 0.10D, at.z, 56, 0.65D, 0.60D, 0.45D, 0.20D);
+                    at.x,
+                    at.y + 0.10D,
+                    at.z,
+                    56,
+                    0.65D,
+                    0.60D,
+                    0.45D,
+                    0.20D);
             level.sendParticles(
-                    ParticleTypes.CRIT,
-                    at.x, at.y + 0.10D, at.z, 48, 0.65D, 0.60D, 0.45D, 0.18D);
+                    ParticleTypes.CRIT, at.x, at.y + 0.10D, at.z, 48, 0.65D, 0.60D, 0.45D, 0.18D);
             level.sendParticles(
                     ParticleTypes.DAMAGE_INDICATOR,
-                    at.x, at.y + 0.20D, at.z, 18, 0.50D, 0.40D, 0.35D, 0.12D);
+                    at.x,
+                    at.y + 0.20D,
+                    at.z,
+                    18,
+                    0.50D,
+                    0.40D,
+                    0.35D,
+                    0.12D);
         }
         return landed;
     }
 
     private static void particles(
-            final ServerPlayer opponent, final ParticleOptions kind, final Vec3 at, final int count) {
+            final ServerPlayer opponent,
+            final ParticleOptions kind,
+            final Vec3 at,
+            final int count) {
         final double spread = count == 1 ? 0.0D : 0.45D;
         opponent.level()
-                .sendParticles(kind, at.x, at.y, at.z, count, spread, spread, spread, count == 1 ? 0.0D : 0.15D);
+                .sendParticles(
+                        kind,
+                        at.x,
+                        at.y,
+                        at.z,
+                        count,
+                        spread,
+                        spread,
+                        spread,
+                        count == 1 ? 0.0D : 0.15D);
     }
 
     /** Three sweep arcs around the opponent: two at the sides and a higher one in the middle. */
@@ -408,7 +443,15 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             final Vec3 at = near.add(offset);
             opponent.level()
                     .sendParticles(
-                            ParticleTypes.SWEEP_ATTACK, at.x, at.y, at.z, 0, 0.0D, 0.0D, 0.0D, 0.0D);
+                            ParticleTypes.SWEEP_ATTACK,
+                            at.x,
+                            at.y,
+                            at.z,
+                            0,
+                            0.0D,
+                            0.0D,
+                            0.0D,
+                            0.0D);
         }
     }
 
@@ -503,12 +546,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static void push(final ServerPlayer player, final Vec3 offset) {
         final Vec3 to = player.position().add(offset);
         final double ground = groundY(player, to);
-        new GalleryView(
-                        to.x,
-                        Math.max(to.y, ground),
-                        to.z,
-                        player.getYRot(),
-                        player.getXRot())
+        new GalleryView(to.x, Math.max(to.y, ground), to.z, player.getYRot(), player.getXRot())
                 .place(player);
         player.setOnGround(to.y <= ground);
     }
