@@ -81,35 +81,35 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     }
 
     private void takePictures(final NaturalGallery session) {
-        gallery = session;
-        if (gallery.wants("01-arrow-stream-before")) {
-            arrows(false);
-            arrows(true);
+        this.gallery = session;
+        if (this.gallery.wants("01-arrow-stream-before")) {
+            this.arrows(false);
+            this.arrows(true);
         }
-        if (gallery.wants("03-melee-combo-before")) {
-            melee(false);
-            melee(true);
+        if (this.gallery.wants("03-melee-combo-before")) {
+            this.melee(false);
+            this.melee(true);
         }
     }
 
     private void arrows(final boolean accelerated) {
         final String shot = accelerated ? "02-arrow-stream-after" : "01-arrow-stream-before";
         // The viewer has the owner's own profile, so the left archer only borrows the skin.
-        final GameProfile owner = gallery.roster().owner();
+        final GameProfile owner = this.gallery.roster().owner();
         final List<GalleryBot> archers =
-                gallery.join(
+                this.gallery.join(
                         List.of(
                                 new GameProfile(
                                         UUIDUtil.createOfflinePlayerUUID("Archer"),
                                         "Archer",
                                         owner.properties()),
-                                gallery.roster().friend("d3rLord3")));
+                                this.gallery.roster().friend("d3rLord3")));
         final ServerPlayer left = archers.get(0).player();
         final ServerPlayer right = archers.get(1).player();
-        gallery.onServer(
+        this.gallery.onServer(
                 viewer -> {
                     accelerate(viewer.level().getServer(), accelerated, accelerated, false);
-                    clearScene(viewer, ARROW_VIEW);
+                    this.clearScene(viewer, ARROW_VIEW);
                     viewer.setGameMode(GameType.SPECTATOR);
                     ARROW_VIEW.place(viewer);
                     archer(left, LEFT_ARCHER, 0.2D, Items.IRON_CHESTPLATE);
@@ -120,11 +120,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     draw(right);
                     archers.forEach(GalleryBot::sync);
                 });
-        gallery.look(ARROW_VIEW, CameraType.FIRST_PERSON);
-        gallery.waitForHands();
-        gallery.settle();
+        this.gallery.look(ARROW_VIEW, CameraType.FIRST_PERSON);
+        this.gallery.waitForHands();
+        this.gallery.settle();
 
-        gallery.onServer(
+        this.gallery.onServer(
                 _ -> {
                     for (int tick = 0; tick < BowItem.MAX_DRAW_DURATION; tick++) {
                         right.doTick();
@@ -132,7 +132,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 });
         for (int tick = 0; tick < VOLLEY_TICKS; tick++) {
             final int current = tick;
-            gallery.onServer(
+            this.gallery.onServer(
                     _ -> {
                         if (current == 0 || !accelerated && current == SECOND_SHOT_TICK) {
                             release(
@@ -151,9 +151,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                         }
                         right.doTick();
                     });
-            gallery.context().waitTick();
+            this.gallery.context().waitTick();
         }
-        gallery.onServer(
+        this.gallery.onServer(
                 viewer -> {
                     final long flying =
                             looseArrows(viewer.level(), ARROW_VIEW).stream()
@@ -174,8 +174,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     + flying
                                     + " arrows fly");
                 });
-        capture(shot, ARROW_VIEW);
-        gallery.dismissBots();
+        this.capture(shot, ARROW_VIEW);
+        this.gallery.dismissBots();
     }
 
     private static void archer(
@@ -283,14 +283,16 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
 
     private void melee(final boolean accelerated) {
         final String shot = accelerated ? "04-melee-combo-after" : "03-melee-combo-before";
-        final ClientGameTestContext context = gallery.context();
+        final ClientGameTestContext context = this.gallery.context();
         final GalleryBot bot =
-                gallery.join(List.of(gallery.roster().friend("NineTailDemonFox"))).getFirst();
+                this.gallery
+                        .join(List.of(this.gallery.roster().friend("NineTailDemonFox")))
+                        .getFirst();
         final ServerPlayer opponent = bot.player();
-        gallery.onServer(
+        this.gallery.onServer(
                 viewer -> {
                     accelerate(viewer.level().getServer(), false, accelerated, accelerated);
-                    clearScene(viewer, MELEE_VIEW);
+                    this.clearScene(viewer, MELEE_VIEW);
                     GalleryKit.wearing(
                                     null,
                                     Items.IRON_CHESTPLATE,
@@ -306,17 +308,19 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     aimAt(opponent, viewer.getEyePosition());
                     bot.sync();
                 });
-        gallery.look(MELEE_VIEW, CameraType.FIRST_PERSON);
-        gallery.waitForHands();
-        gallery.settle();
+        this.gallery.look(MELEE_VIEW, CameraType.FIRST_PERSON);
+        this.gallery.waitForHands();
+        this.gallery.settle();
         context.waitTicks(
-                gallery.server()
+                this.gallery
+                        .server()
                         .computeOnServer(
                                 server ->
                                         Mth.ceil(
-                                                gallery.viewer(server)
+                                                this.gallery
+                                                        .viewer(server)
                                                         .getCurrentItemAttackStrengthDelay())));
-        gallery.aimAt(opponent, opponent.getBbHeight() / 2.0D);
+        this.gallery.aimAt(opponent, opponent.getBbHeight() / 2.0D);
         final GalleryView camera =
                 context.computeOnClient(
                         client ->
@@ -328,9 +332,11 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         for (int tick = 0; tick < MELEE_BURST_TICKS; tick++) {
             final int current = tick;
             landed +=
-                    gallery.server()
+                    this.gallery
+                            .server()
                             .computeOnServer(
-                                    server -> combo(gallery.viewer(server), opponent, current));
+                                    server ->
+                                            combo(this.gallery.viewer(server), opponent, current));
             if (tick == MELEE_BURST_TICKS - 1) {
                 swing(context);
             }
@@ -342,7 +348,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                         ? hits == MELEE_BURST_TICKS * MELEE_HITS_PER_TICK
                         : hits == 1 || hits == 2,
                 shot + ": " + hits + " hits landed");
-        gallery.onServer(
+        this.gallery.onServer(
                 _ ->
                         ClientGameTestScenes.require(
                                 opponent.hurtTime > 0
@@ -350,8 +356,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                                 == opponent.getHealth()
                                                         <= opponent.getMaxHealth() - 24.0F,
                                 shot + ": the opponent has " + opponent.getHealth() + " health"));
-        capture(shot, camera);
-        gallery.dismissBots();
+        this.capture(shot, camera);
+        this.gallery.dismissBots();
     }
 
     private static int combo(
@@ -471,14 +477,14 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     }
 
     private void capture(final String name, final GalleryView view) {
-        gallery.requireViewer(view);
-        gallery.context().runOnClient(client -> client.gui.hud.getChat().clearMessages(true));
-        gallery.capture(name);
+        this.gallery.requireViewer(view);
+        this.gallery.context().runOnClient(client -> client.gui.hud.getChat().clearMessages(true));
+        this.gallery.capture(name);
     }
 
     private void clearScene(final ServerPlayer viewer, final GalleryView view) {
-        gallery.clearScene(viewer.level(), view.position());
-        for (GalleryBot bot : gallery.bots()) {
+        this.gallery.clearScene(viewer.level(), view.position());
+        for (GalleryBot bot : this.gallery.bots()) {
             bot.player().setGameMode(GameType.SURVIVAL);
             ClientGameTestScenes.runCommand(
                     viewer.level().getServer(),
