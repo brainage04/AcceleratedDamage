@@ -133,9 +133,15 @@ public final class AcceleratedDamageShowcase {
     /** One below the 18 from which a player heals by itself, which would hide lost health. */
     private static final int FOOD_WITHOUT_HEALING = 17;
 
+    private static final String DROWNING = "drowning";
+    private static final String CONDUIT = "conduit";
+
+    /** Without this, they would be over in the second before their action. */
+    private static final Set<String> ACCELERATED_LATE = Set.of(DROWNING, CONDUIT);
+
     /** The scenes about the player itself, which the film shows from behind. */
     private static final Set<String> FROM_BEHIND =
-            Set.of("riptide", "poison", "drowning", "freezing", "shield");
+            Set.of("riptide", "poison", DROWNING, "freezing", "shield");
 
     private static final int TICKS_PER_SECOND = 20;
     private static final int TAP_GAP_TICKS = TICKS_PER_SECOND / 2;
@@ -144,12 +150,13 @@ public final class AcceleratedDamageShowcase {
     private static final int BETWEEN_SHOTS_TICKS = 4;
     private static final String BLAZE = "blaze";
     private static final String THORNS = "thorns";
-    private static final int HUSK_ARRIVING_TICKS = 14;
-    private static final int BLAZE_BURNING_TICKS = 45;
+    private static final int BLAZE_BURNING_TICKS = 30;
     private static final int THROW_AND_RETURN_TICKS = 30;
     private static final int TAKEOFF_TICKS = 10;
-    private static final int HEALING_TICKS = 40;
+    private static final int HEALING_TICKS = 20;
     private static final int DROWNING_TICKS = 33;
+    private static final int FREEZING_TICKS = 35;
+    private static final double BESIDE_SNOW_Z = 2.9D;
     private static final double CROSSBOW_ARROW_MOST_DAMAGE = 11.0D;
     private static final int HUNGRY_FOOD_LEVEL = 8;
     private static final float THORNS_HEALTH = 40.0F;
@@ -160,8 +167,8 @@ public final class AcceleratedDamageShowcase {
     private static final int SHOOTING_TICKS = 85;
     private static final int EFFECT_LIMIT_TICKS = 120;
 
-    private static final int COMMAND_VISIBLE_TICKS = 8;
-    private static final int BEFORE_TICKS = 6;
+    private static final int COMMAND_VISIBLE_TICKS = 6;
+    private static final int AFTER_COMMAND_TICKS = 10;
     private static final int SETTLE_TICKS = 40;
     private static final int RESULT_TICKS = 4;
     private static final int HOLD_AFTER_END_TICKS = 6;
@@ -677,7 +684,7 @@ public final class AcceleratedDamageShowcase {
                         take -> take.player().getHealth(),
                         (off, on) -> on > off + 3.0D),
                 new Scene(
-                        "drowning",
+                        DROWNING,
                         "Under water",
                         "Vanilla behavior (your air runs out slowly)",
                         "Faster Effect Ticking: your air runs out fast, and you drown",
@@ -689,10 +696,13 @@ public final class AcceleratedDamageShowcase {
                                                 seconds(Math.max(0, take.player().getAirSupply())),
                                                 seconds(take.effectTicks)),
                         player -> {
+                            // Protection slows drowning, so the player lives through the scene.
+                            wear(player, NETHERITE, Enchantments.PROTECTION);
                             teleport(player, new Vec3(TANK_X + 0.5D, STAND_Y, TANK_STAND_Z), 0.0F);
                             return player.getId();
                         },
                         take -> {
+                            take.accelerate();
                             take.onServer(player -> player.setAirSupply(player.getMaxAirSupply()));
                             take.isTiming = true;
                             take.holding(
@@ -703,7 +713,7 @@ public final class AcceleratedDamageShowcase {
                                                     DROWNING_TICKS));
                         },
                         Take::damage,
-                        (off, on) -> off == 0.0D && on > 3.0D),
+                        (off, on) -> off == 0.0D && on > 1.0D),
                 new Scene(
                         "freezing",
                         "In powder snow",
@@ -718,15 +728,18 @@ public final class AcceleratedDamageShowcase {
                                                         100.0F * take.player().getPercentFrozen()),
                                                 seconds(take.effectTicks)),
                         player -> {
-                            teleport(player, SNOW_X, 0.0F);
+                            teleport(player, new Vec3(SNOW_X + 0.5D, STAND_Y, BESIDE_SNOW_Z), 0.0F);
                             return player.getId();
                         },
                         take -> {
-                            take.onServer(player -> player.setTicksFrozen(0));
-                            take.isTiming = true;
                             take.holding(
                                     options -> options.keyUp,
-                                    () -> take.time(player -> !player.isFullyFrozen(), 30));
+                                    () -> 
+                                            take.time(
+                                                    player ->
+                                                            player.getTicksFrozen() > 0
+                                                                    && !player.isFullyFrozen(),
+                                                    FREEZING_TICKS));
                         },
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
@@ -834,12 +847,17 @@ public final class AcceleratedDamageShowcase {
                             if (take.accelerated) {
                                 take.wake();
                             }
-                            take.use(60);
+                            take.holding(
+                                    options -> options.keyUse,
+                                    () -> {
+                                        take.watch(60);
+                                        take.rest();
+                                    });
                         },
                         take -> take.seen.size(),
                         (off, on) -> off == 3.0D && on > 2.0D * off),
                 new Scene(
-                        "conduit",
+                        CONDUIT,
                         "A conduit attacks a drowned",
                         "Vanilla behavior (a hit now and then)",
                         "Faster Effect Ticking: hit after hit",
@@ -868,9 +886,11 @@ public final class AcceleratedDamageShowcase {
                                     CONDUIT_X,
                                     STAND_Z - (TANK_Z + TANK_RADIUS) - 0.5D);
                         },
-                        take ->
-                                take.sneaking(
-                                        options -> options.keyUp, () -> take.watchUntilDead(90)),
+                        take -> {
+                            take.accelerate();
+                            take.sneaking(
+                                    options -> options.keyUp, () -> take.watchUntilDead(90));
+                        },
                         take -> take.hitGapTicks,
                         (off, on) -> off == 40.0D && on == 4.0D));
     }
@@ -916,7 +936,9 @@ public final class AcceleratedDamageShowcase {
                     player.setAirSupply(player.getMaxAirSupply());
                     player.setTicksFrozen(0);
                     useSettings(
-                            accelerated != typesCommand ? scene.setting() : "",
+                            accelerated != typesCommand && !ACCELERATED_LATE.contains(scene.id())
+                                    ? scene.setting()
+                                    : "",
                             accelerated ? scene.with() : "");
                 });
 
@@ -926,9 +948,8 @@ public final class AcceleratedDamageShowcase {
             take.wake();
             context.waitTicks(BLAZE_BURNING_TICKS);
         } else if (scene.id().equals(THORNS)) {
-            // Once it stands in front of the player, its attacks come at an even pace.
+            // It arrives in the second before the scene's action, and then attacks at an even pace.
             take.wake();
-            context.waitTicks(HUSK_ARRIVING_TICKS);
         }
         final String id = stageId(scene, accelerated);
         ClientGameTestStages.markStage(id, StageOptions.DEFAULT.withLiveCaption());
@@ -946,18 +967,18 @@ public final class AcceleratedDamageShowcase {
                     EnumAcceleratedDamageSetting.byKey(scene.setting()).displayName().getString()
                             + " is now "
                             + (accelerated ? "enabled" : "disabled"));
+            ClientGameTestStages.hold(context, AFTER_COMMAND_TICKS);
         }
-        ClientGameTestStages.hold(context, BEFORE_TICKS);
         server.runOnServer(minecraftServer -> running = take);
         scene.act().play(take);
         take.watch(RESULT_TICKS);
         final double result = take.result();
+        ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
         server.runOnServer(minecraftServer -> running = null);
         AcceleratedDamage.LOGGER.info("{}: {}, events {}", id, take.counter, take.events);
         server.runOnServer(
                 minecraftServer ->
                         check(player(minecraftServer).isAlive(), "The player must survive " + id));
-        ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
         return result;
     }
 
@@ -988,6 +1009,7 @@ public final class AcceleratedDamageShowcase {
         private int lastAttack;
         private int lastHitTick;
         private int hitGapTicks;
+        private boolean hasObserved;
 
         private boolean isTiming;
         private boolean hasTimed;
@@ -1063,12 +1085,13 @@ public final class AcceleratedDamageShowcase {
             this.mostInASecond = Math.max(this.mostInASecond, this.lastSecond());
             if (this.target() instanceof Mob mob) {
                 final double damage = mob.getMaxHealth() - mob.getHealth();
-                if (damage > this.lastDamage) {
-                    if (this.lastDamage > 0.0D) {
+                if (damage > this.lastDamage && this.hasObserved) {
+                    if (this.lastHitTick > 0) {
                         this.hitGapTicks = this.tick - this.lastHitTick;
                     }
                     this.lastHitTick = this.tick;
                 }
+                this.hasObserved = true;
                 this.lastDamage = damage;
             }
         }
@@ -1149,6 +1172,19 @@ public final class AcceleratedDamageShowcase {
                     });
         }
 
+        private void accelerate() {
+            this.onServer(
+                    _ -> useSettings(this.accelerated ? this.scene.setting() : "", ""));
+        }
+
+        /** The mob stops, so that nothing hits the player once the shield is down. */
+        private void rest() {
+            this.onServer(
+                    player -> {
+                        ((Mob) player.level().getEntity(this.target)).setNoAi(true);
+                    });
+        }
+
         /** Clicks at exactly this rate, which the caption states and the CPS counter shows. */
         private void click(final int button, final int rate, final int count) {
             FilmMeasurements.click(
@@ -1211,8 +1247,7 @@ public final class AcceleratedDamageShowcase {
                 this.watch(SHIELD_RAISED_TICKS);
                 this.wake();
                 this.watch(SHOOTING_TICKS);
-                this.onServer(
-                        player -> ((Mob) player.level().getEntity(this.target)).setNoAi(true));
+                this.rest();
                 this.watch(RESULT_TICKS);
             } finally {
                 this.context.getInput().releaseKey(options -> options.keyUse);
