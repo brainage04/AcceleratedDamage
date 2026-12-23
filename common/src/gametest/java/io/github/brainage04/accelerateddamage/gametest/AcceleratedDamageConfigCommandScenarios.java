@@ -43,11 +43,9 @@ public final class AcceleratedDamageConfigCommandScenarios {
         final CommandDispatcher<CommandSourceStack> dispatcher =
                 server.getCommands().getDispatcher();
         final CommandSourceStack operator =
-                server.createCommandSourceStack()
-                        .withPermission(PermissionSet.ALL_PERMISSIONS);
+                server.createCommandSourceStack().withPermission(PermissionSet.ALL_PERMISSIONS);
         final CommandSourceStack player =
-                server.createCommandSourceStack()
-                        .withPermission(PermissionSet.NO_PERMISSIONS);
+                server.createCommandSourceStack().withPermission(PermissionSet.NO_PERMISSIONS);
         final RecordingSource output = new RecordingSource();
         final CommandSourceStack reader =
                 server.createCommandSourceStack()
