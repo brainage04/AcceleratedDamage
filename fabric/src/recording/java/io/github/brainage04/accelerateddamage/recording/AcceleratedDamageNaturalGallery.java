@@ -15,6 +15,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -26,7 +27,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
-import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -58,7 +58,10 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int STUCK_ARROWS = 24;
     private static final int MELEE_BURST_TICKS = 3;
     private static final int MELEE_HITS_PER_TICK = 2;
-    private static final int FADE_TICKS = 16;
+    private static final int VOLLEY_TICKS = 13;
+    // A bow drawn for 11 ticks: the target is still red from the first arrow, 10 ticks after its hit.
+    private static final int SECOND_SHOT_TICK = 11;
+    private static final double HALF_DRAWN_LIFT = 1.1D;
 
     private NaturalGallery gallery;
 
@@ -79,15 +82,16 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private void takePictures(final NaturalGallery session) {
         gallery = session;
         if (gallery.wants("01-arrow-stream-before")) {
-            arrows();
-            gallery.dismissBots();
+            arrows(false, "01-arrow-stream-before");
+            arrows(true, "02-arrow-stream-after");
         }
         if (gallery.wants("03-melee-combo-before")) {
-            melee();
+            melee(false, "03-melee-combo-before");
+            melee(true, "04-melee-combo-after");
         }
     }
 
-    private void arrows() {
+    private void arrows(final boolean accelerated, final String shot) {
         // The viewer has the owner's own profile, so the left archer only borrows the skin.
         final GameProfile owner = gallery.roster().owner();
         final List<GalleryBot> archers =
@@ -102,7 +106,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         final ServerPlayer right = archers.get(1).player();
         gallery.onServer(
                 viewer -> {
-                    accelerate(viewer.level().getServer(), false, false, false);
+                    accelerate(viewer.level().getServer(), accelerated, accelerated, false);
                     clearScene(viewer, ARROW_VIEW);
                     viewer.setGameMode(GameType.SPECTATOR);
                     ARROW_VIEW.place(viewer);
@@ -118,36 +122,26 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         gallery.waitForHands();
         gallery.settle();
 
-        gallery.onServer(_ -> shootOnce(left, right));
-        gallery.context().waitTick();
         gallery.onServer(
-                _ ->
-                        ClientGameTestScenes.require(
-                                right.hurtTime == 0 && right.getArrowCount() == 0,
-                                "Nothing may have hit the right archer yet"));
-        capture("01-arrow-stream-before", ARROW_VIEW);
-
-        gallery.onServer(
-                viewer -> {
-                    accelerate(viewer.level().getServer(), true, true, false);
-                    looseArrows(viewer.level(), ARROW_VIEW).forEach(Entity::discard);
-                    aimAt(left, chest(right));
-                    aimAt(right, chest(left));
-                    draw(left);
-                    draw(right);
+                _ -> {
+                    for (int tick = 0; tick < BowItem.MAX_DRAW_DURATION; tick++) {
+                        right.doTick();
+                    }
                 });
-        gallery.context().waitTicks(2);
-        for (int tick = 0; tick < RAPID_FIRE_TICKS; tick++) {
+        for (int tick = 0; tick < VOLLEY_TICKS; tick++) {
+            final int current = tick;
             gallery.onServer(
                     _ -> {
-                        shoot(right, chest(left));
-                        shoot(right, chest(left));
+                        if (current == 0 || !accelerated && current == SECOND_SHOT_TICK) {
+                            release(right, chest(left).add(0.0D, current == 0 ? 0.0D : HALF_DRAWN_LIFT, 0.0D));
+                        } else if (accelerated && current >= VOLLEY_TICKS - BARRAGE_TICKS) {
+                            barrage(right, left, current - (VOLLEY_TICKS - BARRAGE_TICKS));
+                        } else if (accelerated && current >= VOLLEY_TICKS - BARRAGE_TICKS - RAPID_FIRE_TICKS) {
+                            shoot(right, chest(left));
+                            shoot(right, chest(left));
+                        }
+                        right.doTick();
                     });
-            gallery.context().waitTick();
-        }
-        for (int volley = 0; volley < BARRAGE_TICKS; volley++) {
-            final int current = volley;
-            gallery.onServer(_ -> barrage(right, left, current));
             gallery.context().waitTick();
         }
         gallery.onServer(
@@ -157,12 +151,22 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                     .filter(arrow -> arrow.getDeltaMovement().lengthSqr() > 1.0E-4D)
                                     .count();
                     ClientGameTestScenes.require(
-                            left.isAlive() && left.hurtTime > 0 && flying >= STUCK_ARROWS,
-                            "Expected a hurt archer under a dense stream, found "
+                            left.isAlive()
+                                    && left.hurtTime > 0
+                                    && (accelerated
+                                            ? flying >= STUCK_ARROWS
+                                            : flying == 1 && left.getArrowCount() == 1),
+                            shot
+                                    + ": the left archer has "
+                                    + left.getArrowCount()
+                                    + " arrows stuck and hurt time "
+                                    + left.hurtTime
+                                    + ", and "
                                     + flying
-                                    + " arrows in flight");
+                                    + " arrows fly");
                 });
-        capture("02-arrow-stream-after", ARROW_VIEW);
+        capture(shot, ARROW_VIEW);
+        gallery.dismissBots();
     }
 
     private static void archer(
@@ -178,31 +182,14 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         toughen(player, 200.0D);
     }
 
-    /** One vanilla shot, with a second arrow further along the same line. */
-    private static void shootOnce(final ServerPlayer shooter, final ServerPlayer target) {
-        aimAt(shooter, chest(target));
-        for (int tick = 0; tick < BowItem.MAX_DRAW_DURATION; tick++) {
-            shooter.doTick();
-        }
-        final AbstractArrow shot =
-                newArrows(
-                                shooter,
-                                () -> {
-                                    shooter.releaseUsingItem();
-                                    draw(shooter);
-                                })
-                        .getFirst();
-        final Vec3 velocity = shot.getDeltaMovement();
-        final Vec3 direction = velocity.normalize();
-        fly(shot, shooter.getEyePosition().add(direction.scale(2.4D)), velocity);
-        final Arrow leading =
-                new Arrow(
-                        shooter.level(),
-                        shooter,
-                        new ItemStack(Items.ARROW),
-                        shooter.getMainHandItem());
-        fly(leading, shooter.getEyePosition().add(direction.scale(5.8D)), velocity);
-        shooter.level().addFreshEntity(leading);
+    private static void release(final ServerPlayer shooter, final Vec3 aim) {
+        aimAt(shooter, aim);
+        newArrows(
+                shooter,
+                () -> {
+                    shooter.releaseUsingItem();
+                    draw(shooter);
+                });
     }
 
     /** Spreads one tick of arrows along their flight, so the stream has no gaps between ticks. */
@@ -284,14 +271,14 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         arrow.xRotO = arrow.getXRot();
     }
 
-    private void melee() {
+    private void melee(final boolean accelerated, final String shot) {
         final ClientGameTestContext context = gallery.context();
         final GalleryBot bot =
                 gallery.join(List.of(gallery.roster().friend("NineTailDemonFox"))).getFirst();
         final ServerPlayer opponent = bot.player();
         gallery.onServer(
                 viewer -> {
-                    accelerate(viewer.level().getServer(), false, false, false);
+                    accelerate(viewer.level().getServer(), false, accelerated, accelerated);
                     clearScene(viewer, MELEE_VIEW);
                     GalleryKit.wearing(
                                     null,
@@ -326,31 +313,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                         client.player.position(),
                                         client.player.getYRot(),
                                         client.player.getXRot()));
-        gallery.onServer(
-                viewer -> {
-                    final float health = opponent.getHealth();
-                    hit(viewer, opponent);
-                    ClientGameTestScenes.require(opponent.getHealth() < health, "The first hit must land");
-                });
-        swing(context);
-        capture("03-melee-combo-before", camera);
-
-        gallery.onServer(
-                _ -> {
-                    // Nothing ticks a bot, so its red flash would stay.
-                    while (opponent.hurtTime > 0) {
-                        opponent.doTick();
-                    }
-                });
-        context.waitTicks(FADE_TICKS);
-        gallery.onServer(
-                viewer -> {
-                    accelerate(viewer.level().getServer(), false, true, true);
-                    standAt(opponent, OPPONENT);
-                    opponent.setHealth(opponent.getMaxHealth());
-                    aimAt(opponent, viewer.getEyePosition());
-                });
-        context.waitTicks(2);
         for (int tick = 0; tick < MELEE_BURST_TICKS; tick++) {
             final int current = tick;
             gallery.onServer(viewer -> combo(viewer, opponent, current));
@@ -363,23 +325,33 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                 _ ->
                         ClientGameTestScenes.require(
                                 opponent.hurtTime > 0
-                                        && opponent.getHealth()
-                                                <= opponent.getMaxHealth() - 24.0F,
-                                "The combo must deal 24 damage or more, left "
-                                        + opponent.getHealth()));
-        capture("04-melee-combo-after", camera);
+                                        && accelerated
+                                                == opponent.getHealth()
+                                                        <= opponent.getMaxHealth() - 24.0F,
+                                shot + ": the opponent has " + opponent.getHealth() + " health"));
+        capture(shot, camera);
+        gallery.dismissBots();
     }
 
     private static void combo(
             final ServerPlayer viewer, final ServerPlayer opponent, final int tick) {
+        int landed = 0;
         for (int hit = 0; hit < MELEE_HITS_PER_TICK; hit++) {
             final float health = opponent.getHealth();
             hit(viewer, opponent);
-            ClientGameTestScenes.require(opponent.getHealth() < health, "Every hit of the combo must land");
+            landed += opponent.getHealth() < health ? 1 : 0;
+        }
+        if (landed == 0) {
+            return;
         }
         push(opponent, new Vec3(0.0D, tick == 0 ? 0.10D : 0.16D, -0.14D));
-        // A sweep lasts four ticks, so these two are mid-slash in the picture.
-        if (tick == MELEE_BURST_TICKS - 2) {
+        // A sweep lasts four ticks, so these are mid-slash in the picture.
+        if (landed == 1) {
+            final Vec3 at = middle(opponent);
+            particles(opponent, ParticleTypes.SWEEP_ATTACK, at.add(0.0D, 0.25D, 0.55D), 1);
+            particles(opponent, ParticleTypes.ENCHANTED_HIT, at, 14);
+            particles(opponent, ParticleTypes.DAMAGE_INDICATOR, at, 4);
+        } else if (tick == MELEE_BURST_TICKS - 2) {
             sweep(viewer, opponent, 0.95D, 0.35D, 0.72D, 0.45D);
         } else if (tick == MELEE_BURST_TICKS - 1) {
             opponent.setXRot(-22.0F);
@@ -396,6 +368,13 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     ParticleTypes.DAMAGE_INDICATOR,
                     at.x, at.y + 0.20D, at.z, 18, 0.50D, 0.40D, 0.35D, 0.12D);
         }
+    }
+
+    private static void particles(
+            final ServerPlayer opponent, final ParticleOptions kind, final Vec3 at, final int count) {
+        final double spread = count == 1 ? 0.0D : 0.45D;
+        opponent.level()
+                .sendParticles(kind, at.x, at.y, at.z, count, spread, spread, spread, count == 1 ? 0.0D : 0.15D);
     }
 
     /** Three sweep arcs around the opponent: two at the sides and a higher one in the middle. */
