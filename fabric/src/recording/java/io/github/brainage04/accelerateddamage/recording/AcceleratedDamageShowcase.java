@@ -264,6 +264,8 @@ public final class AcceleratedDamageShowcase {
 
     /** Builds everything the film shows, before the client joins. */
     public static void buildStage(final MinecraftServer server) {
+        // Every five minutes it would stall the server for a third of a second.
+        server.setAutoSave(false);
         final ServerLevel level = server.overworld();
         removeGround(level);
         for (final int x : new int[] {LEDGE_X, POOL_X, MAIN_X, TANK_X, CONDUIT_X, SNOW_X}) {
