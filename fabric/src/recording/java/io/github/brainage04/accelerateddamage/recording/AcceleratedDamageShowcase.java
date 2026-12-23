@@ -170,7 +170,7 @@ public final class AcceleratedDamageShowcase {
     private static final double BESIDE_SNOW_Z = 2.9D;
     private static final double CROSSBOW_ARROW_MOST_DAMAGE = 11.0D;
     private static final int HUNGRY_FOOD_LEVEL = 8;
-    private static final float THORNS_HEALTH = 40.0F;
+    private static final float THORNS_HEALTH = 200.0F;
 
     /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
     private static final int SHIELD_RAISED_TICKS = 12;
@@ -798,14 +798,12 @@ public final class AcceleratedDamageShowcase {
                                     MELEE_PITCH);
                             final int husk =
                                     spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.0D);
-                            // Thorns would kill it before a whole second of attacks.
+                            // It outlives the scene, so its smoke never covers the view.
                             giveHealth(player, husk, THORNS_HEALTH);
                             return husk;
                         },
                         // Pressed against the ledge, the player stands its ground.
-                        take ->
-                                take.holding(
-                                        options -> options.keyDown, () -> take.watchUntilDead(60)),
+                        take -> take.holding(options -> options.keyDown, () -> take.watch(60)),
                         take -> take.mostInASecond,
                         (off, on) -> on > 5.0D * off),
                 new Scene(
@@ -951,7 +949,7 @@ public final class AcceleratedDamageShowcase {
                                 FROM_BEHIND.contains(scene.id())
                                         ? CameraType.THIRD_PERSON_BACK
                                         : CameraType.FIRST_PERSON));
-        // The weapon charges, and the smoke of the last scene clears, before the cut.
+        // The weapon charges before the cut.
         context.waitTicks(SETTLE_TICKS);
         ClientGameTestWaits.waitForRenderSettled(context, MOVED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
 
@@ -967,6 +965,9 @@ public final class AcceleratedDamageShowcase {
                                     : "",
                             accelerated ? scene.with() : "");
                 });
+
+        // The last scene's smoke can outlive the cut.
+        context.runOnClient(client -> client.particleEngine.clearParticles());
 
         final Take take = new Take(context, server, scene, target, accelerated);
         if (scene.id().equals(BLAZE) && !accelerated) {
