@@ -1354,13 +1354,12 @@ public final class AcceleratedDamageShowcase {
      * A film shows exactly what its caption states. Without a graphics card the server and the
      * client drift apart by a tick now and then, so a plain test does not count that closely.
      */
-    /** The fire is first seen on the tick after the hit, or one later when the machine is busy. */
-    private static boolean isTimed(final double ticks, final int expected) {
-        return ticks == expected || ticks == expected - 1;
-    }
-
     private static boolean isExact(final double measured, final double stated) {
         return measured == stated || !GameTestRecorderEnvironment.isFilm();
+    }
+
+    private static boolean isTimed(final double ticks, final int expected) {
+        return ticks == expected || ticks == expected - 1;
     }
 
     private static double seconds(final int ticks) {
