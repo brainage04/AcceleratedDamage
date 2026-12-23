@@ -117,7 +117,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         .getChild("config")
                         .canUse(source);
         if (permitted != allowed) {
-            throw new AssertionError(role + (allowed ? " could not use config" : " could use config"));
+            throw new AssertionError(
+                    role + (allowed ? " could not use config" : " could use config"));
         }
     }
 

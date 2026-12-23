@@ -137,6 +137,7 @@ public final class AcceleratedDamageShowcase {
     private static final int DROWNING_TICKS = 33;
     private static final double CROSSBOW_ARROW_MOST_DAMAGE = 11.0D;
     private static final int HUNGRY_FOOD_LEVEL = 8;
+    private static final double CREEPING_SPEED = 0.01D;
     private static final float THORNS_HEALTH = 40.0F;
 
     /** A shield blocks from the fifth tick on, and the player must not raise it too late. */
@@ -686,8 +687,9 @@ public final class AcceleratedDamageShowcase {
                             final int husk =
                                     spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.3D);
                             final Mob mob = (Mob) player.level().getEntity(husk);
-                            // It has arrived, so nothing interrupts its attacks.
-                            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0D);
+                            // It is in reach, and arriving would start its attack over. At no speed at all
+                            // it would give up its path.
+                            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(CREEPING_SPEED);
                             // Thorns would kill it before a whole second of attacks.
                             mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(THORNS_HEALTH);
                             mob.setHealth(THORNS_HEALTH);
