@@ -1,0 +1,6 @@
+{
+  "config.accelerateddamage.disable_attack_cooldown": "Disable Attack Cooldown",
+  "config.accelerateddamage.disable_i_frames": "Disable I-Frames",
+  "config.accelerateddamage.faster_effect_ticking": "Faster Effect Ticking",
+  "config.accelerateddamage.instant_shoot": "Instant Shoot"
+}
