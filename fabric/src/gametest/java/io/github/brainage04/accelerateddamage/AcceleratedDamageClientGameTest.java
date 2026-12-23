@@ -23,6 +23,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.commands.FunctionCommand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -80,7 +81,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         checkConfig(block.withEntity(owner), false, "command block executing as owner");
         checkConfig(server.getFunctions().getGameLoopSender().withEntity(owner), false, "function");
         checkConfig(
-                guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.ADMIN),
+                FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
+                false,
+                "function called by owner");
+        checkConfig(
+                guest.createCommandSourceStack()
+                        .withPermission(LevelBasedPermissionSet.ADMIN)
+                        .withSuppressedOutput(),
                 true,
                 "operator");
     }
@@ -91,7 +98,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             source.getServer()
                     .getCommands()
                     .getDispatcher()
-                    .execute("accelerateddamage config status", source.withSuppressedOutput());
+                    .execute("accelerateddamage config status", source);
             if (!allowed) {
                 throw new AssertionError(role + " could use config");
             }

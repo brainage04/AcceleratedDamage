@@ -12,6 +12,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public final class AcceleratedDamageCommand {
     public static final String COMMAND_NAME = "accelerateddamage";
@@ -21,7 +22,7 @@ public final class AcceleratedDamageCommand {
     public static void initialize(final CommandDispatcher<CommandSourceStack> dispatcher) {
         final LiteralArgumentBuilder<CommandSourceStack> config =
                 literal("config")
-                        .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                        .requires(AcceleratedDamageCommand::canConfigure)
                         .executes(context -> showAll(context.getSource()))
                         .then(literal("status").executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));
@@ -62,6 +63,18 @@ public final class AcceleratedDamageCommand {
                                                                                     .config())))));
         }
         dispatcher.register(literal(COMMAND_NAME).then(config));
+    }
+
+    private static boolean canConfigure(final CommandSourceStack source) {
+        if (Commands.LEVEL_ADMINS.check(source.permissions())) {
+            return true;
+        }
+        final ServerPlayer player = source.getPlayer();
+        // /execute as changes the entity, not the sender (CommandSourceStack.java:149-176).
+        return player != null
+                && !source.isSilent()
+                && source.getServer().isSingleplayerOwner(player.nameAndId())
+                && source.withSource(player.commandSource()) == source;
     }
 
     private static int showAll(final CommandSourceStack source) {
