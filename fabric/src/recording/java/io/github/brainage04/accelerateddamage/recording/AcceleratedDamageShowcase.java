@@ -1,5 +1,6 @@
 package io.github.brainage04.accelerateddamage.recording;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
@@ -10,6 +11,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import io.github.brainage04.minecraftmodconventions.FilmMeasurements;
 import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,11 +23,10 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.client.CameraType;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -62,7 +63,7 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
- * the same inputs, apart from the crossbow, which vanilla loads only by holding the key: first with
+ * the same inputs where vanilla allows them: first with
  * every setting off, as in vanilla, and then with the setting it is about. Every setting is on by
  * default, so its first scene turns it off and on with the command, on screen. A counter over the
  * hotbar shows what each scene measures, and each pair fails unless the two numbers differ as the
@@ -124,8 +125,7 @@ public final class AcceleratedDamageShowcase {
             Set.of("riptide", "poison", "drowning", "freezing", "shield");
 
     private static final int TICKS_PER_SECOND = 20;
-    private static final int TEN_A_SECOND_GAP_TICKS = TICKS_PER_SECOND / 10;
-    private static final int TWO_A_SECOND_GAP_TICKS = TICKS_PER_SECOND / 2;
+    private static final int TAP_GAP_TICKS = TICKS_PER_SECOND / 2;
 
     private static final int TAP_TICKS = 3;
     private static final int BETWEEN_SHOTS_TICKS = 4;
@@ -219,6 +219,9 @@ public final class AcceleratedDamageShowcase {
             ToDoubleFunction<Take> result,
             IDifference difference) {}
 
+    /** The take whose numbers the server counts now. Only the server thread uses it. */
+    private static Take running;
+
     private AcceleratedDamageShowcase() {}
 
     public static Properties serverProperties() {
@@ -309,6 +312,12 @@ public final class AcceleratedDamageShowcase {
                 LOAD_TIMEOUT_TICKS);
         ClientGameTestWaits.waitForWholeView(context, LOADED_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
 
+        ServerTickEvents.END_SERVER_TICK.register(
+                minecraftServer -> {
+                    if (running != null) {
+                        running.onServerTick(minecraftServer);
+                    }
+                });
         try {
             filmScenes(context, server);
         } finally {
@@ -340,32 +349,30 @@ public final class AcceleratedDamageShowcase {
         return List.of(
                 new Scene(
                         "axe",
-                        "Iron Axe, clicked twice a second",
+                        "Iron Axe",
                         "Vanilla behavior (a swing before the axe has recharged is weak)",
-                        "Disable Attack Cooldown: every swing does the full 9 damage",
+                        "Disable Attack Cooldown: every swing hits at full strength",
                         AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
                         "",
-                        take ->
-                                "Damage: %d from %d clicks"
-                                        .formatted(Math.round(take.damage()), take.clicks),
+                        take -> "Damage: %d".formatted(Math.round(take.damage())),
                         player -> {
                             hold(player, new ItemStack(Items.IRON_AXE));
                             teleport(player, MAIN_X, MELEE_PITCH);
                             return spawn(player, EntityTypes.RAVAGER, RAVAGER_DISTANCE);
                         },
-                        take -> take.click(options -> options.keyAttack, TWO_A_SECOND_GAP_TICKS, 6),
+                        take -> take.click(InputConstants.MOUSE_BUTTON_LEFT, 2, 6),
                         Take::damage,
                         (off, on) -> on > 1.5D * off && isExact(on, 6 * 9.0D)),
                 new Scene(
                         "multishot",
                         "Multishot crossbow",
-                        "Vanilla behavior (three arrows do the damage of one)",
-                        "Disable I-Frames: all three arrows hurt",
+                        "Vanilla behavior (the arrows together do the damage of a single arrow)",
+                        "Disable I-Frames: every arrow hurts",
                         AcceleratedDamageConfig.DISABLE_I_FRAMES,
                         "",
                         take ->
                                 "Damage: %d from %d arrows"
-                                        .formatted(Math.round(take.damage()), take.arrowsShot),
+                                        .formatted(Math.round(take.damage()), take.seen.size()),
                         player -> {
                             hold(
                                     player,
@@ -381,35 +388,30 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             take.chargeAndShoot();
-                            take.arrowsShot = 3;
                             take.watch(BETWEEN_SHOTS_TICKS);
                         },
                         Take::damage,
                         (off, on) -> off <= CROSSBOW_ARROW_MOST_DAMAGE && on > 2.0D * off),
                 new Scene(
                         "sword",
-                        "Diamond Sword, ten clicks a second",
+                        "Diamond Sword",
                         "Vanilla behavior (most hits are weak or do nothing)",
-                        "With Disable I-Frames: every click does the full 7 damage",
+                        "With Disable I-Frames: every click hits at full strength",
                         AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
                         AcceleratedDamageConfig.DISABLE_I_FRAMES,
-                        take ->
-                                "Damage: %d from %d clicks"
-                                        .formatted(Math.round(take.damage()), take.clicks),
+                        take -> "Damage: %d".formatted(Math.round(take.damage())),
                         player -> {
                             hold(player, new ItemStack(Items.DIAMOND_SWORD));
                             teleport(player, MAIN_X, MELEE_PITCH);
                             return spawn(player, EntityTypes.RAVAGER, RAVAGER_DISTANCE);
                         },
-                        take ->
-                                take.clickUntilDead(
-                                        options -> options.keyAttack, TEN_A_SECOND_GAP_TICKS, 15),
+                        take -> take.click(InputConstants.MOUSE_BUTTON_LEFT, 10, 15),
                         Take::damage,
                         (off, on) -> on >= 98.0D && off < on),
                 new Scene(
                         "mace",
-                        "Mace with Density V, from a ledge",
-                        "Vanilla behavior (one smash, then weak hits)",
+                        "Mace with Density, from a ledge",
+                        "Vanilla behavior (a smash, then weak hits)",
                         "With Disable I-Frames: a smash, and full hits right after it",
                         AcceleratedDamageConfig.DISABLE_ATTACK_COOLDOWN,
                         AcceleratedDamageConfig.DISABLE_I_FRAMES,
@@ -430,27 +432,25 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> on > 1.3D * off),
                 new Scene(
                         "bow",
-                        "Bow, tapped twice a second",
-                        "Vanilla behavior (a tap barely draws the bow)",
+                        "Bow, tapped",
+                        "Vanilla behavior (a tap does not shoot)",
                         "Instant Shoot: every tap shoots at full power",
                         AcceleratedDamageConfig.INSTANT_SHOOT,
                         "",
-                        take ->
-                                "Damage: %d from %d taps"
-                                        .formatted(Math.round(take.damage()), take.clicks),
+                        take -> "Damage: %d".formatted(Math.round(take.damage())),
                         player -> {
                             hold(player, new ItemStack(Items.BOW));
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.RAVAGER, RANGED_DISTANCE);
                         },
-                        take -> take.tap(5, TWO_A_SECOND_GAP_TICKS),
+                        take -> take.click(InputConstants.MOUSE_BUTTON_RIGHT, 2, 5),
                         Take::damage,
                         (off, on) -> on > 3.0D * off + 10.0D),
                 new Scene(
                         "crossbow",
-                        "Crossbow with Quick Charge III",
+                        "Crossbow with Quick Charge",
                         "Vanilla behavior (every arrow has to be loaded first)",
-                        "Instant Shoot with Disable I-Frames: a click loads, and the next one shoots",
+                        "Instant Shoot with Disable I-Frames: a click loads, and the next shoots",
                         AcceleratedDamageConfig.INSTANT_SHOOT,
                         AcceleratedDamageConfig.DISABLE_I_FRAMES,
                         take ->
@@ -466,8 +466,7 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             if (take.accelerated) {
-                                take.clickUntilDead(
-                                        options -> options.keyUse, TEN_A_SECOND_GAP_TICKS, 24);
+                                take.click(InputConstants.MOUSE_BUTTON_RIGHT, 10, 20);
                             } else {
                                 for (int arrow = 0; arrow < 3; arrow++) {
                                     take.chargeAndShoot();
@@ -479,14 +478,12 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> off == 1.0D && on >= 3.0D),
                 new Scene(
                         "trident",
-                        "Trident with Loyalty III, tapped",
+                        "Trident with Loyalty, tapped",
                         "Vanilla behavior (a tap does not throw it)",
                         "Instant Shoot: a tap throws it, and it still comes back",
                         AcceleratedDamageConfig.INSTANT_SHOOT,
                         "",
-                        take ->
-                                "Damage: %d from %d taps"
-                                        .formatted(Math.round(take.damage()), take.clicks),
+                        take -> "Damage: %d".formatted(Math.round(take.damage())),
                         player -> {
                             hold(player, enchanted(player, Items.TRIDENT, Enchantments.LOYALTY, 3));
                             teleport(player, MAIN_X, 0.0F);
@@ -497,12 +494,12 @@ public final class AcceleratedDamageShowcase {
                                         2,
                                         take.accelerated
                                                 ? THROW_AND_RETURN_TICKS
-                                                : TWO_A_SECOND_GAP_TICKS),
+                                                : TAP_GAP_TICKS),
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 0.0D),
                 new Scene(
                         "riptide",
-                        "Trident with Riptide III, tapped in water",
+                        "Trident with Riptide, tapped in water",
                         "Vanilla behavior (a tap does nothing)",
                         "Instant Shoot: a tap launches you",
                         AcceleratedDamageConfig.INSTANT_SHOOT,
@@ -516,14 +513,14 @@ public final class AcceleratedDamageShowcase {
                         take ->
                                 take.tap(
                                         1,
-                                        take.accelerated ? FLIGHT_TICKS : TWO_A_SECOND_GAP_TICKS),
+                                        take.accelerated ? FLIGHT_TICKS : TAP_GAP_TICKS),
                         Take::blocksFlown,
                         (off, on) -> off < 1.0D && on > 8.0D),
                 new Scene(
                         "poison",
-                        "Poison II for 5 seconds",
-                        "Vanilla behavior (it hurts for all 5 seconds)",
-                        "Faster Effect Ticking: the same poison in half a second",
+                        "Poison",
+                        "Vanilla behavior (it hurts bit by bit)",
+                        "Faster Effect Ticking: the same poison, much faster",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -548,9 +545,9 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> off == 100.0D && on == 10.0D),
                 new Scene(
                         "fire",
-                        "One hit with Fire Aspect I",
-                        "Vanilla behavior (it burns for 4 seconds)",
-                        "Faster Effect Ticking: the whole burn in 0.4 seconds",
+                        "A hit with Fire Aspect",
+                        "Vanilla behavior (it burns for a while)",
+                        "Faster Effect Ticking: the same burn, much faster",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -570,7 +567,7 @@ public final class AcceleratedDamageShowcase {
                             return spawn(player, EntityTypes.HUSK, MELEE_DISTANCE);
                         },
                         take -> {
-                            take.click(options -> options.keyAttack, 1, 1);
+                            take.context.getInput().pressKey(options -> options.keyAttack);
                             // The tick of the click burns too.
                             take.effectTicks = 1;
                             take.time(player -> take.target().isOnFire());
@@ -580,8 +577,8 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "consuming",
                         "Eating a Steak",
-                        "Vanilla behavior (1.6 seconds)",
-                        "Faster Consuming: 0.15 seconds",
+                        "Vanilla behavior",
+                        "Faster Consuming",
                         AcceleratedDamageConfig.FASTER_CONSUMING,
                         "",
                         take -> "Eating time: %.2f s".formatted(seconds(take.effectTicks)),
@@ -617,8 +614,8 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "drowning",
                         "Under water",
-                        "Vanilla behavior (15 seconds of air)",
-                        "Faster Effect Ticking: 1.5 seconds of air, then you drown",
+                        "Vanilla behavior (your air runs out slowly)",
+                        "Faster Effect Ticking: your air runs out fast, and you drown",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -640,8 +637,8 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "freezing",
                         "In powder snow",
-                        "Vanilla behavior (7 seconds until it hurts)",
-                        "Faster Effect Ticking: 0.7 seconds until it hurts",
+                        "Vanilla behavior (you freeze slowly)",
+                        "Faster Effect Ticking: you freeze fast, and it hurts",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -663,9 +660,9 @@ public final class AcceleratedDamageShowcase {
                         (off, on) -> off == 0.0D && on > 3.0D),
                 new Scene(
                         THORNS,
-                        "A husk attacks Thorns III armor",
-                        "Vanilla behavior (one attack a second)",
-                        "Faster Effect Ticking: ten attacks a second, and Thorns answers",
+                        "A husk attacks Thorns armor",
+                        "Vanilla behavior (it attacks now and then)",
+                        "Faster Effect Ticking: it attacks without a pause, and Thorns answers",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -701,7 +698,7 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "shield",
                         "A skeleton shoots at a raised shield",
-                        "Vanilla behavior (one arrow at a time)",
+                        "Vanilla behavior (an arrow at a time)",
                         "Faster Effect Ticking: a stream of arrows, and the shield blocks them all",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
@@ -732,8 +729,8 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "creeper",
                         "Lighting a creeper",
-                        "Vanilla behavior (a 1.5 second fuse)",
-                        "Faster Effect Ticking: a 0.15 second fuse",
+                        "Vanilla behavior (it hisses before it explodes)",
+                        "Faster Effect Ticking: it explodes at once",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take -> "Fuse: %.2f s".formatted(seconds(take.fuseTicks)),
@@ -749,7 +746,7 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         BLAZE,
                         "A blaze attacks",
-                        "Vanilla behavior (three fireballs, then a long pause)",
+                        "Vanilla behavior (a few fireballs, then a long pause)",
                         "Faster Effect Ticking: fireballs without a pause",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
@@ -770,8 +767,8 @@ public final class AcceleratedDamageShowcase {
                 new Scene(
                         "conduit",
                         "A conduit attacks a drowned",
-                        "Vanilla behavior (4 damage every 2 seconds)",
-                        "Faster Effect Ticking: 4 damage every 0.2 seconds",
+                        "Vanilla behavior (a hit now and then)",
+                        "Faster Effect Ticking: hit after hit",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -857,7 +854,7 @@ public final class AcceleratedDamageShowcase {
             take.wake();
             context.waitTicks(HUSK_ARRIVING_TICKS);
         }
-        final String id = "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
+        final String id = stageId(scene, accelerated);
         ClientGameTestStages.markStage(id);
         ClientGameTestRecorder.showStep(
                 context, id, scene.title(), accelerated ? scene.accelerated() : scene.vanilla());
@@ -875,15 +872,21 @@ public final class AcceleratedDamageShowcase {
                             + (accelerated ? "enabled" : "disabled"));
         }
         ClientGameTestStages.hold(context, BEFORE_TICKS);
+        server.runOnServer(minecraftServer -> running = take);
         scene.act().play(take);
         take.watch(RESULT_TICKS);
         final double result = take.result();
+        server.runOnServer(minecraftServer -> running = null);
         AcceleratedDamage.LOGGER.info("{}: {}, events {}", id, take.counter, take.events);
         server.runOnServer(
                 minecraftServer ->
                         check(player(minecraftServer).isAlive(), "The player must survive " + id));
         ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
         return result;
+    }
+
+    private static String stageId(final Scene scene, final boolean accelerated) {
+        return "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
     }
 
     /** One filmed take: its inputs, its counter and what it measured. */
@@ -896,8 +899,6 @@ public final class AcceleratedDamageShowcase {
         private MinecraftServer minecraftServer;
         private String counter = "";
         private int tick;
-        private int clicks;
-        private int arrowsShot;
         private double lastDamage;
         private int fuseTicks;
 
@@ -996,20 +997,20 @@ public final class AcceleratedDamageShowcase {
             }
         }
 
-        /** Waits a tick, and writes the scene's numbers over the hotbar when they changed. */
+        /** Every server tick writes the scene's numbers over the hotbar when they changed. */
+        private void onServerTick(final MinecraftServer current) {
+            this.minecraftServer = current;
+            this.tick = this.player().tickCount;
+            this.observe();
+            final String text = this.scene.counter().apply(this);
+            if (!text.equals(this.counter)) {
+                this.counter = text;
+                this.player().sendOverlayMessage(Component.literal(text));
+            }
+        }
+
         private void tick() {
             this.context.waitTick();
-            this.server.runOnServer(
-                    current -> {
-                        this.minecraftServer = current;
-                        this.tick = this.player().tickCount;
-                        this.observe();
-                        final String text = this.scene.counter().apply(this);
-                        if (!text.equals(this.counter)) {
-                            this.counter = text;
-                            this.player().sendOverlayMessage(Component.literal(text));
-                        }
-                    });
         }
 
         /** Counts the ticks the effect lasts, from when it is first seen unless it already runs. */
@@ -1041,9 +1042,7 @@ public final class AcceleratedDamageShowcase {
         }
 
         private void watch(final int ticks) {
-            for (int tick = 0; tick < ticks; tick++) {
-                this.tick();
-            }
+            this.context.waitTicks(ticks);
         }
 
         private void watchUntilDead(final int ticks) {
@@ -1074,22 +1073,17 @@ public final class AcceleratedDamageShowcase {
                     });
         }
 
-        /** Clicks once every {@code gapTicks}. {@code pressKey} would wait one tick more. */
-        private void click(
-                final Function<Options, KeyMapping> key, final int gapTicks, final int clicks) {
-            for (int click = 0; click < clicks; click++) {
-                this.context.getInput().holdKey(key);
-                this.context.getInput().releaseKey(key);
-                this.clicks++;
-                this.watch(gapTicks);
-            }
-        }
-
-        private void clickUntilDead(
-                final Function<Options, KeyMapping> key, final int gapTicks, final int clicks) {
-            for (int click = 0; click < clicks && this.isTargetAlive(); click++) {
-                this.click(key, gapTicks, 1);
-            }
+        /** Clicks at exactly this rate, which the caption states and the CPS counter shows. */
+        private void click(final int button, final int rate, final int count) {
+            FilmMeasurements.click(
+                    this.context,
+                    stageId(this.scene, this.accelerated),
+                    this.scene.title()
+                            + ". "
+                            + (this.accelerated ? this.scene.accelerated() : this.scene.vanilla()),
+                    button,
+                    rate,
+                    count);
         }
 
         private void use(final int ticks) {
@@ -1103,7 +1097,6 @@ public final class AcceleratedDamageShowcase {
 
         private void tap(final int taps, final int gapTicks) {
             for (int tap = 0; tap < taps; tap++) {
-                this.clicks++;
                 this.use(TAP_TICKS);
                 this.watch(gapTicks - TAP_TICKS);
             }
@@ -1151,7 +1144,7 @@ public final class AcceleratedDamageShowcase {
                 this.context.getInput().releaseKey(options -> options.keyUp);
             }
             this.context.waitFor(client -> isTarget(client, this.target), ACTION_TIMEOUT_TICKS);
-            this.click(options -> options.keyAttack, TEN_A_SECOND_GAP_TICKS, 10);
+            this.click(InputConstants.MOUSE_BUTTON_LEFT, 10, 10);
         }
 
         private void lightCreeper() {
