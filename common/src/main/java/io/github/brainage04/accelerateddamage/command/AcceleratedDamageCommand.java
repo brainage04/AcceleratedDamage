@@ -12,6 +12,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
 
 public final class AcceleratedDamageCommand {
     public static final String COMMAND_NAME = "accelerateddamage";
@@ -21,7 +23,7 @@ public final class AcceleratedDamageCommand {
     public static void initialize(final CommandDispatcher<CommandSourceStack> dispatcher) {
         final LiteralArgumentBuilder<CommandSourceStack> config =
                 literal("config")
-                        .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                        .requires(AcceleratedDamageCommand::mayConfigure)
                         .executes(context -> showAll(context.getSource()))
                         .then(literal("status").executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));
@@ -64,26 +66,37 @@ public final class AcceleratedDamageCommand {
         dispatcher.register(literal(COMMAND_NAME).then(config));
     }
 
-    private static int showAll(final CommandSourceStack source) {
-        send(
-                source,
-                ChatFormatting.YELLOW,
-                AcceleratedDamageConfigManager.FILE_NAME + " settings:");
-        for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
-            showOne(source, setting);
+    /**
+     * Operators and the owner of a single-player world. Not command blocks, signs and functions,
+     * since one file applies to every world.
+     */
+    private static boolean mayConfigure(final CommandSourceStack source) {
+        if (source.isSilent()) {
+            return false; // Functions run silent (FunctionCommand.java:107).
         }
+        final ServerPlayer player = source.getPlayer();
+        if (player != null && source.withSource(player.commandSource()) == source) {
+            return Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+                    || source.getServer().isSingleplayerOwner(player.nameAndId());
+        }
+        return Commands.LEVEL_OWNERS.check(source.permissions());
+    }
+
+    private static int showAll(final CommandSourceStack source) {
+        send(source, prefixed(ChatFormatting.YELLOW, text("settings", "Settings:")));
+        showEverySetting(source);
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static void showEverySetting(final CommandSourceStack source) {
+        for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
+            send(source, stateLine(setting).withStyle(ChatFormatting.YELLOW));
+        }
     }
 
     private static int showOne(
             final CommandSourceStack source, final EnumAcceleratedDamageSetting setting) {
-        send(
-                source,
-                ChatFormatting.YELLOW,
-                setting.key()
-                        + " is "
-                        + state(setting.get(AcceleratedDamageConfigManager.config()))
-                        + ".");
+        send(source, prefixed(ChatFormatting.YELLOW, stateLine(setting)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -94,18 +107,22 @@ public final class AcceleratedDamageCommand {
         if (!AcceleratedDamageConfigManager.set(setting, enabled)) {
             return fail(
                     source,
-                    setting.key()
-                            + " is "
-                            + state(enabled)
-                            + " for this session, but "
-                            + AcceleratedDamageConfigManager.FILE_NAME
-                            + " could not be saved.");
+                    text(
+                            "not_saved",
+                            "%s is %s for this session, but %s could not be saved.",
+                            setting.displayName(),
+                            state(enabled),
+                            AcceleratedDamageConfigManager.FILE_NAME));
         }
         source.sendSuccess(
                 () ->
-                        message(
+                        prefixed(
                                 ChatFormatting.GREEN,
-                                setting.key() + " is now " + state(enabled) + "."),
+                                text(
+                                        "changed",
+                                        "%s is now %s.",
+                                        setting.displayName(),
+                                        state(enabled))),
                 true);
         return Command.SINGLE_SUCCESS;
     }
@@ -114,34 +131,54 @@ public final class AcceleratedDamageCommand {
         if (!AcceleratedDamageConfigManager.reload()) {
             return fail(
                     source,
-                    "Could not reload "
-                            + AcceleratedDamageConfigManager.FILE_NAME
-                            + ", the current settings were kept.");
+                    text(
+                            "reload_failed",
+                            "Could not reload %s, the current settings were kept.",
+                            AcceleratedDamageConfigManager.FILE_NAME));
         }
         send(
                 source,
-                ChatFormatting.GREEN,
-                "Reloaded " + AcceleratedDamageConfigManager.FILE_NAME + ".");
-        return showAll(source);
+                prefixed(
+                        ChatFormatting.GREEN,
+                        text(
+                                "reloaded",
+                                "Reloaded %s.",
+                                AcceleratedDamageConfigManager.FILE_NAME)));
+        showEverySetting(source);
+        return Command.SINGLE_SUCCESS;
     }
 
-    private static String state(final boolean enabled) {
-        return enabled ? "enabled" : "disabled";
+    private static MutableComponent stateLine(final EnumAcceleratedDamageSetting setting) {
+        return text(
+                "state",
+                "%s is %s.",
+                setting.displayName(),
+                state(setting.get(AcceleratedDamageConfigManager.config())));
     }
 
-    private static void send(
-            final CommandSourceStack source, final ChatFormatting colour, final String text) {
-        source.sendSuccess(() -> message(colour, text), false);
+    private static Component state(final boolean enabled) {
+        return enabled ? text("enabled", "enabled") : text("disabled", "disabled");
     }
 
-    private static int fail(final CommandSourceStack source, final String text) {
-        source.sendFailure(message(ChatFormatting.RED, text));
+    /** Players may not have the mod, so every text carries its English. */
+    private static MutableComponent text(
+            final String key, final String english, final Object... arguments) {
+        return Component.translatableWithFallback(
+                AcceleratedDamage.MOD_ID + ".command.config." + key, english, arguments);
+    }
+
+    private static void send(final CommandSourceStack source, final Component message) {
+        source.sendSuccess(() -> message, false);
+    }
+
+    private static int fail(final CommandSourceStack source, final MutableComponent text) {
+        source.sendFailure(prefixed(ChatFormatting.RED, text));
         return 0;
     }
 
-    private static Component message(final ChatFormatting colour, final String text) {
+    private static Component prefixed(final ChatFormatting colour, final MutableComponent text) {
         return Component.literal("[" + AcceleratedDamage.MOD_NAME + "] ")
                 .withStyle(ChatFormatting.GRAY)
-                .append(Component.literal(text).withStyle(colour));
+                .append(text.withStyle(colour));
     }
 }

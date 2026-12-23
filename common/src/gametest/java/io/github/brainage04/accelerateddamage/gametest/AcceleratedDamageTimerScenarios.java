@@ -3,6 +3,7 @@ package io.github.brainage04.accelerateddamage.gametest;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -38,6 +40,7 @@ public final class AcceleratedDamageTimerScenarios {
     private AcceleratedDamageTimerScenarios() {}
 
     public static void airDryingHealingAndMobWeapons(final GameTestHelper context) {
+        TestConfig.setAll(false, false, false, false);
         final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
@@ -76,11 +79,64 @@ public final class AcceleratedDamageTimerScenarios {
         } finally {
             AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
+        assertConsumingTimes(context);
         context.succeed();
+    }
+
+    private static void assertConsumingTimes(final GameTestHelper context) {
+        final boolean previous = AcceleratedDamageConfigManager.config().fasterConsuming();
+        final ServerPlayer player = TestPlayers.join(context);
+        try {
+            for (LivingEntity eater : List.of(player, create(context, EntityTypes.ZOMBIE))) {
+                AcceleratedDamageConfigManager.config().setFasterConsuming(false);
+                assertUseTicks(context, eater, Items.GOLDEN_APPLE, 32);
+                assertUseTicks(context, eater, Items.DRIED_KELP, 16);
+                assertUseTicks(context, eater, Items.HONEY_BOTTLE, 40);
+                assertUseTicks(context, eater, Items.POTION, 32);
+                assertUseTicks(context, eater, Items.MILK_BUCKET, 32);
+                AcceleratedDamageConfigManager.config().setFasterConsuming(true);
+                assertUseTicks(context, eater, Items.GOLDEN_APPLE, 3);
+                assertUseTicks(context, eater, Items.DRIED_KELP, 2);
+                assertUseTicks(context, eater, Items.HONEY_BOTTLE, 4);
+                assertUseTicks(context, eater, Items.POTION, 3);
+                assertUseTicks(context, eater, Items.MILK_BUCKET, 3);
+            }
+        } finally {
+            AcceleratedDamageConfigManager.config().setFasterConsuming(previous);
+            context.getLevel().getServer().getPlayerList().remove(player);
+        }
+    }
+
+    private static void assertUseTicks(
+            final GameTestHelper context,
+            final LivingEntity eater,
+            final Item item,
+            final int expected) {
+        eater.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+        eater.startUsingItem(InteractionHand.MAIN_HAND);
+        int ticks = 0;
+        while (eater.isUsingItem() && ticks <= expected) {
+            if (eater instanceof ServerPlayer player) {
+                player.doTick();
+            } else {
+                eater.tick();
+            }
+            ticks++;
+        }
+        context.assertTrue(
+                ticks == expected && !eater.isUsingItem(),
+                eater.getType()
+                        + " must finish "
+                        + item
+                        + " in "
+                        + expected
+                        + " ticks, not "
+                        + ticks);
     }
 
     public static void hungerAndStingingAndCreeperFuses(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
+        TestConfig.setAll(false, false, false, false);
         final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         final ServerPlayer player = TestPlayers.join(context);
         try {
@@ -128,6 +184,7 @@ public final class AcceleratedDamageTimerScenarios {
 
     public static void lingeringCloudsExpireOnTheSelectedTimeline(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
+        TestConfig.setAll(false, false, false, false);
         final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
@@ -158,6 +215,7 @@ public final class AcceleratedDamageTimerScenarios {
 
     public static void healingMeleeAndRamCooldowns(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
+        TestConfig.setAll(false, false, false, false);
         final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         try {
             for (boolean enabled : new boolean[] {false, true}) {
@@ -227,6 +285,7 @@ public final class AcceleratedDamageTimerScenarios {
 
     private static void assertBlockPulses(final GameTestHelper context) {
         final ServerLevel level = context.getLevel();
+        TestConfig.setAll(false, false, false, false);
         final boolean previous = AcceleratedDamageConfigManager.config().fasterEffectTicking();
         final BlockPos center = context.absolutePos(new BlockPos(3, 3, 3));
         final Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();

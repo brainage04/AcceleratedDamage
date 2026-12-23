@@ -1514,7 +1514,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private record CameraPose(Vec3 position, float yaw, float pitch, int fov) {
         void verifyUnchanged(final ClientGameTestContext context) {
             final CameraPose after = cameraPose(context);
-            if (!equals(after)) {
+            if (!this.equals(after)) {
                 throw new AssertionError("Gallery camera moved from " + this + " to " + after);
             }
         }

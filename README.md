@@ -11,6 +11,7 @@ AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 th
 - **Shorter invincibility window**: with faster effect ticking, the damage invincibility window shrinks 10x to one server tick, so repeated contact damage (cactus, lava, fire, magma, suffocation, cramming, world border) lands 10x as often under vanilla's cap, and melee and projectile hits get it too
 - **Attack cooldown**: attacks fully charged immediately, independent of server tick rate
 - **Instant shooting**: bows and crossbows fully charged immediately, no minimum trident throw time
+- **Faster consuming**: food, potions, milk and everything else that is eaten or drunk takes a tenth of the time (to the nearest tick), for players and mobs
 
 ## Requirements
 
@@ -20,7 +21,7 @@ AcceleratedDamage is a server-side Fabric and NeoForge mod for Minecraft 26.3 th
 
 ## Commands
 
-The `config` commands need operator permission level 3, so command blocks cannot change the settings.
+In single-player, you can use the `config` commands in your own world with cheats off. On servers, they are for operators (level 2 or higher). Command blocks and functions cannot use them.
 
 - `/accelerateddamage config [status]` - shows every setting
 - `/accelerateddamage config <setting> [status]` - shows one setting
@@ -29,12 +30,13 @@ The `config` commands need operator permission level 3, so command blocks cannot
 
 ## Config
 
-`config/accelerateddamage.json` applies to every world, and every setting is off by default.
+`config/accelerateddamage.json` applies to every world, and every setting is on by default.
 
 - **disable_i_frames**: disables damage invincibility
 - **faster_effect_ticking**: runs damage, healing and mob attack timers ten times faster
 - **disable_attack_cooldown**: no attack cooldown
 - **instant_shoot**: removes bow, crossbow and trident charge time
+- **faster_consuming**: eats and drinks ten times faster
 
 ## Documentation
 

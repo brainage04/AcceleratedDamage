@@ -16,5 +16,6 @@ public final class TestConfig {
         config.setFasterEffectTicking(fasterEffectTicking);
         config.setDisableAttackCooldown(disableAttackCooldown);
         config.setInstantShoot(instantShoot);
+        config.setFasterConsuming(false);
     }
 }

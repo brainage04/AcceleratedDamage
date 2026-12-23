@@ -1,28 +1,38 @@
 package io.github.brainage04.accelerateddamage.gametest;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestion;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionSet;
 
 public final class AcceleratedDamageConfigCommandScenarios {
     private static final String CONFIG = "accelerateddamage config ";
+    private static final String PREFIX = "[AcceleratedDamage] ";
     private static final int SUCCESS = 1;
     private static final int FAILURE = 0;
 
@@ -34,12 +44,10 @@ public final class AcceleratedDamageConfigCommandScenarios {
                 server.getCommands().getDispatcher();
         final CommandSourceStack operator =
                 server.createCommandSourceStack()
-                        .withPermission(PermissionSet.ALL_PERMISSIONS)
-                        .withSuppressedOutput();
+                        .withPermission(PermissionSet.ALL_PERMISSIONS);
         final CommandSourceStack player =
                 server.createCommandSourceStack()
-                        .withPermission(PermissionSet.NO_PERMISSIONS)
-                        .withSuppressedOutput();
+                        .withPermission(PermissionSet.NO_PERMISSIONS);
         final RecordingSource output = new RecordingSource();
         final CommandSourceStack reader =
                 server.createCommandSourceStack()
@@ -55,62 +63,78 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     context.assertTrue(
                             run(dispatcher, reader, command) == SUCCESS
                                     && output.take()
-                                            .equals(List.of(statusLine(setting, "disabled"))),
+                                            .equals(
+                                                    List.of(
+                                                            PREFIX
+                                                                    + stateLine(
+                                                                            setting, "enabled"))),
                             command + " must report the setting's state");
                 }
                 context.assertTrue(
-                        run(dispatcher, operator, prefix + "enable") == SUCCESS
-                                && setting.get(AcceleratedDamageConfigManager.config())
-                                && read(file).contains(quoted(setting) + ": true"),
-                        setting.key() + " enable must apply at once and be saved");
-                context.assertTrue(
-                        run(dispatcher, operator, prefix + "toggle") == SUCCESS
+                        run(dispatcher, reader, prefix + "disable") == SUCCESS
+                                && output.take()
+                                        .equals(
+                                                List.of(
+                                                        PREFIX
+                                                                + setting.displayName().getString()
+                                                                + " is now disabled."))
                                 && !setting.get(AcceleratedDamageConfigManager.config())
                                 && read(file).contains(quoted(setting) + ": false"),
+                        setting.key() + " disable must apply at once and be saved");
+                context.assertTrue(
+                        run(dispatcher, operator, prefix + "toggle") == SUCCESS
+                                && setting.get(AcceleratedDamageConfigManager.config())
+                                && read(file).contains(quoted(setting) + ": true"),
                         setting.key() + " toggle must flip the setting and save it");
                 context.assertTrue(
                         run(dispatcher, operator, prefix + "toggle") == SUCCESS
-                                && run(dispatcher, operator, prefix + "disable") == SUCCESS
-                                && !setting.get(AcceleratedDamageConfigManager.config()),
-                        setting.key() + " disable must apply at once");
+                                && run(dispatcher, operator, prefix + "enable") == SUCCESS
+                                && setting.get(AcceleratedDamageConfigManager.config()),
+                        setting.key() + " enable must apply at once");
             }
-            write(file, "{\"instant_shoot\": true}");
+            write(file, "{\"instant_shoot\": false}");
             context.assertTrue(
-                    run(dispatcher, operator, CONFIG + "reload") == SUCCESS
-                            && AcceleratedDamageConfigManager.config().instantShoot()
-                            && !AcceleratedDamageConfigManager.config().disableIFrames(),
+                    run(dispatcher, reader, CONFIG + "reload") == SUCCESS
+                            && !AcceleratedDamageConfigManager.config().instantShoot()
+                            && AcceleratedDamageConfigManager.config().disableIFrames(),
                     "reload must apply a hand-edited file to the running server");
 
+            final List<String> reloadLines = output.take();
             final List<String> everySetting =
                     EnumAcceleratedDamageSetting.ALL.stream()
                             .map(
                                     setting ->
-                                            statusLine(
+                                            stateLine(
                                                     setting,
                                                     setting
                                                                     == EnumAcceleratedDamageSetting
                                                                             .INSTANT_SHOOT
-                                                            ? "enabled"
-                                                            : "disabled"))
+                                                            ? "disabled"
+                                                            : "enabled"))
                             .toList();
+            context.assertTrue(
+                    reloadLines.equals(
+                            under(PREFIX + "Reloaded accelerateddamage.json.", everySetting)),
+                    "reload must list every setting under one prefix, got " + reloadLines);
             for (String command : List.of(CONFIG.trim(), CONFIG + "status")) {
                 context.assertTrue(
                         run(dispatcher, reader, command) == SUCCESS
-                                && output.take().containsAll(everySetting),
-                        command + " must list every setting with its state");
+                                && output.take().equals(under(PREFIX + "Settings:", everySetting)),
+                        command + " must list every setting with its state under one prefix");
             }
 
             write(file, "{broken");
             context.assertTrue(
-                    run(dispatcher, operator, CONFIG + "reload") == FAILURE
-                            && AcceleratedDamageConfigManager.config().instantShoot(),
+                    run(dispatcher, reader, CONFIG + "reload") == FAILURE
+                            && !AcceleratedDamageConfigManager.config().instantShoot(),
                     "a failed reload must report the failure and keep the settings");
             context.assertTrue(
-                    run(dispatcher, operator, CONFIG + "instant_shoot disable") == FAILURE
-                            && !AcceleratedDamageConfigManager.config().instantShoot()
+                    run(dispatcher, reader, CONFIG + "instant_shoot enable") == FAILURE
+                            && AcceleratedDamageConfigManager.config().instantShoot()
                             && read(file).equals("{broken"),
                     "a change while the file is unreadable must apply for the session and leave"
                             + " the file alone");
+            assertTextsMatchLanguageFile(context, output.translations);
 
             final List<String> suggested =
                     suggestions(dispatcher, operator, CONFIG).stream().sorted().toList();
@@ -137,8 +161,8 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.GAMEMASTER)),
                     "command blocks and functions must not change settings every world shares");
             context.assertTrue(
-                    !refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.ADMIN)),
-                    "an admin must be able to change settings");
+                    !refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.OWNER)),
+                    "the console must be able to change settings");
         } finally {
             AcceleratedDamageConfigManager.initialize(
                     server.getServerDirectory().resolve("config"));
@@ -148,13 +172,38 @@ public final class AcceleratedDamageConfigCommandScenarios {
         context.succeed();
     }
 
-    private static String statusLine(
+    private static String stateLine(
             final EnumAcceleratedDamageSetting setting, final String state) {
-        return "[AcceleratedDamage] " + setting.key() + " is " + state + ".";
+        return setting.displayName().getString() + " is " + state + ".";
+    }
+
+    private static List<String> under(final String heading, final List<String> lines) {
+        return Stream.concat(Stream.of(heading), lines.stream()).toList();
+    }
+
+    /** A client with the mod reads the language file, one without it the English in the message. */
+    private static void assertTextsMatchLanguageFile(
+            final GameTestHelper context, final Map<String, String> sent) {
+        final JsonObject language;
+        try (InputStream stream =
+                        AcceleratedDamageConfigManager.class.getResourceAsStream(
+                                "/assets/accelerateddamage/lang/en_us.json");
+                Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            language = JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        final Map<String, String> written = new TreeMap<>();
+        language.entrySet()
+                .forEach(entry -> written.put(entry.getKey(), entry.getValue().getAsString()));
+        context.assertTrue(
+                written.equals(sent),
+                "en_us.json must hold exactly the texts the command sends, got " + sent);
     }
 
     private static final class RecordingSource implements CommandSource {
         private final List<String> lines = new ArrayList<>();
+        private final Map<String, String> translations = new TreeMap<>();
 
         private List<String> take() {
             final List<String> taken = List.copyOf(this.lines);
@@ -165,6 +214,19 @@ public final class AcceleratedDamageConfigCommandScenarios {
         @Override
         public void sendSystemMessage(final Component message) {
             this.lines.add(message.getString());
+            this.collect(message);
+        }
+
+        private void collect(final Component message) {
+            if (message.getContents() instanceof TranslatableContents contents) {
+                this.translations.put(contents.getKey(), contents.getFallback());
+                for (Object argument : contents.getArgs()) {
+                    if (argument instanceof Component component) {
+                        this.collect(component);
+                    }
+                }
+            }
+            message.getSiblings().forEach(this::collect);
         }
 
         @Override

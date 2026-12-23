@@ -6,6 +6,6 @@ Shared server scenarios live in `common/src/gametest` and each loader registers 
 
 ## Recordings
 
-The film is `AcceleratedDamageShowcase` in `fabric/src/recording`. It plays each scene with the setting off and then on, from the same spot, and fails when the two results do not differ as the setting promises. The first scene of each setting turns it on with the command.
+The film is `AcceleratedDamageShowcase` in `fabric/src/recording`. It plays each scene with the setting off and then on, from the same spot, and fails when the two results do not differ as the setting promises. Every setting is on by default, so its first scene turns it off and on with the command.
 
 A run that is not a recording then checks melee, drowning, bow, crossbow, trident, fire and poison hit by hit. Server GameTests cover beacon pulses and the firework crossbow, which are not in the film.

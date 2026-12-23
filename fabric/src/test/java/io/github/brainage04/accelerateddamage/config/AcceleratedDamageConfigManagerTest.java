@@ -18,12 +18,12 @@ class AcceleratedDamageConfigManagerTest {
     }
 
     @Test
-    void missingFileIsCreatedWithEverySettingOff() throws IOException {
+    void missingFileIsCreatedWithEverySettingOn() throws IOException {
         AcceleratedDamageConfigManager.initialize(this.directory);
         final String written = Files.readString(this.file());
         for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
-            assertFalse(setting.get(AcceleratedDamageConfigManager.config()));
-            assertTrue(written.contains("\"" + setting.key() + "\": false"), written);
+            assertTrue(setting.get(AcceleratedDamageConfigManager.config()));
+            assertTrue(written.contains("\"" + setting.key() + "\": true"), written);
         }
     }
 
@@ -31,26 +31,26 @@ class AcceleratedDamageConfigManagerTest {
     void everySettingIsSavedAndReadBackUnderItsOwnKey() {
         AcceleratedDamageConfigManager.initialize(this.directory);
         for (EnumAcceleratedDamageSetting changed : EnumAcceleratedDamageSetting.ALL) {
-            assertTrue(AcceleratedDamageConfigManager.set(changed, true));
+            assertTrue(AcceleratedDamageConfigManager.set(changed, false));
             AcceleratedDamageConfigManager.initialize(this.directory);
             for (EnumAcceleratedDamageSetting other : EnumAcceleratedDamageSetting.ALL) {
                 assertEquals(
-                        other == changed,
+                        other != changed,
                         other.get(AcceleratedDamageConfigManager.config()),
                         other.key() + " after saving " + changed.key());
             }
-            assertTrue(AcceleratedDamageConfigManager.set(changed, false));
+            assertTrue(AcceleratedDamageConfigManager.set(changed, true));
         }
     }
 
     @Test
     void reloadAppliesAHandEditedFileAndDefaultsMissingKeys() throws IOException {
         AcceleratedDamageConfigManager.initialize(this.directory);
-        AcceleratedDamageConfigManager.config().setDisableIFrames(true);
-        Files.writeString(this.file(), "{\"instant_shoot\": true}");
+        AcceleratedDamageConfigManager.config().setDisableIFrames(false);
+        Files.writeString(this.file(), "{\"instant_shoot\": false}");
         assertTrue(AcceleratedDamageConfigManager.reload());
-        assertTrue(AcceleratedDamageConfigManager.config().instantShoot());
-        assertFalse(AcceleratedDamageConfigManager.config().disableIFrames());
+        assertFalse(AcceleratedDamageConfigManager.config().instantShoot());
+        assertTrue(AcceleratedDamageConfigManager.config().disableIFrames());
     }
 
     @Test
@@ -72,10 +72,10 @@ class AcceleratedDamageConfigManagerTest {
             AcceleratedDamageConfigManager.initialize(this.directory);
             assertTrue(
                     AcceleratedDamageConfigManager.set(
-                            EnumAcceleratedDamageSetting.DISABLE_I_FRAMES, true));
+                            EnumAcceleratedDamageSetting.DISABLE_I_FRAMES, false));
             Files.writeString(this.file(), invalid);
             assertFalse(AcceleratedDamageConfigManager.reload(), invalid);
-            assertTrue(AcceleratedDamageConfigManager.config().disableIFrames(), invalid);
+            assertFalse(AcceleratedDamageConfigManager.config().disableIFrames(), invalid);
             Files.delete(this.file());
         }
     }
@@ -87,8 +87,8 @@ class AcceleratedDamageConfigManagerTest {
         assertFalse(AcceleratedDamageConfigManager.reload());
         assertFalse(
                 AcceleratedDamageConfigManager.set(
-                        EnumAcceleratedDamageSetting.INSTANT_SHOOT, true));
-        assertTrue(
+                        EnumAcceleratedDamageSetting.INSTANT_SHOOT, false));
+        assertFalse(
                 AcceleratedDamageConfigManager.config().instantShoot(),
                 "The change applies for the session");
         assertEquals("{broken", Files.readString(this.file()));
@@ -97,17 +97,17 @@ class AcceleratedDamageConfigManagerTest {
         assertTrue(AcceleratedDamageConfigManager.reload());
         assertTrue(
                 AcceleratedDamageConfigManager.set(
-                        EnumAcceleratedDamageSetting.INSTANT_SHOOT, true));
-        assertTrue(Files.readString(this.file()).contains("\"instant_shoot\": true"));
+                        EnumAcceleratedDamageSetting.INSTANT_SHOOT, false));
+        assertTrue(Files.readString(this.file()).contains("\"instant_shoot\": false"));
     }
 
     @Test
     void reloadReplacesTheInstanceReadersFetchFromTheManager() throws IOException {
         AcceleratedDamageConfigManager.initialize(this.directory);
         final AcceleratedDamageConfig before = AcceleratedDamageConfigManager.config();
-        Files.writeString(this.file(), "{\"faster_effect_ticking\": true}");
+        Files.writeString(this.file(), "{\"faster_effect_ticking\": false}");
         assertTrue(AcceleratedDamageConfigManager.reload());
-        assertTrue(AcceleratedDamageConfigManager.config().fasterEffectTicking());
-        assertFalse(before.fasterEffectTicking());
+        assertFalse(AcceleratedDamageConfigManager.config().fasterEffectTicking());
+        assertTrue(before.fasterEffectTicking());
     }
 }
