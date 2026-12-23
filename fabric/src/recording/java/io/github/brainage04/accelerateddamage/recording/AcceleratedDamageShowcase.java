@@ -684,8 +684,10 @@ public final class AcceleratedDamageShowcase {
                                     new Vec3(LEDGE_X + 0.5D, STAND_Y, LEDGE_FAR_Z - 0.4D),
                                     MELEE_PITCH);
                             final int husk =
-                                    spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.0D);
+                                    spawn(player, EntityTypes.HUSK, LEDGE_X, MELEE_DISTANCE - 1.3D);
                             final Mob mob = (Mob) player.level().getEntity(husk);
+                            // It has arrived, so nothing interrupts its attacks.
+                            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.0D);
                             // Thorns would kill it before a whole second of attacks.
                             mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(THORNS_HEALTH);
                             mob.setHealth(THORNS_HEALTH);

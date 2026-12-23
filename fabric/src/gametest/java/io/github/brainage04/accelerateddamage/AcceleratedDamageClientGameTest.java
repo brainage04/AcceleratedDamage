@@ -1,7 +1,6 @@
 package io.github.brainage04.accelerateddamage;
 
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.recording.AcceleratedDamageShowcase;
 import io.github.brainage04.accelerateddamage.util.VanillaConstants;
@@ -109,18 +108,16 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static void checkConfig(
             final CommandSourceStack source, final boolean allowed, final String role) {
-        try {
-            source.getServer()
-                    .getCommands()
-                    .getDispatcher()
-                    .execute("accelerateddamage config status", source);
-            if (!allowed) {
-                throw new AssertionError(role + " could use config");
-            }
-        } catch (final CommandSyntaxException denied) {
-            if (allowed) {
-                throw new AssertionError(role + " could not use config", denied);
-            }
+        final boolean permitted =
+                source.getServer()
+                        .getCommands()
+                        .getDispatcher()
+                        .getRoot()
+                        .getChild("accelerateddamage")
+                        .getChild("config")
+                        .canUse(source);
+        if (permitted != allowed) {
+            throw new AssertionError(role + (allowed ? " could not use config" : " could use config"));
         }
     }
 
