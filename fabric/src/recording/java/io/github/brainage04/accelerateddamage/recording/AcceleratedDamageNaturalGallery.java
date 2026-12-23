@@ -59,7 +59,6 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private static final int MELEE_BURST_TICKS = 3;
     private static final int MELEE_HITS_PER_TICK = 2;
     private static final int VOLLEY_TICKS = 13;
-    // A bow drawn for 11 ticks: the target is still red from the first arrow, 10 ticks after its hit.
     private static final int SECOND_SHOT_TICK = 11;
     private static final double HALF_DRAWN_LIFT = 1.1D;
 
@@ -82,16 +81,17 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
     private void takePictures(final NaturalGallery session) {
         gallery = session;
         if (gallery.wants("01-arrow-stream-before")) {
-            arrows(false, "01-arrow-stream-before");
-            arrows(true, "02-arrow-stream-after");
+            arrows(false);
+            arrows(true);
         }
         if (gallery.wants("03-melee-combo-before")) {
-            melee(false, "03-melee-combo-before");
-            melee(true, "04-melee-combo-after");
+            melee(false);
+            melee(true);
         }
     }
 
-    private void arrows(final boolean accelerated, final String shot) {
+    private void arrows(final boolean accelerated) {
+        final String shot = accelerated ? "02-arrow-stream-after" : "01-arrow-stream-before";
         // The viewer has the owner's own profile, so the left archer only borrows the skin.
         final GameProfile owner = gallery.roster().owner();
         final List<GalleryBot> archers =
@@ -271,7 +271,8 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         arrow.xRotO = arrow.getXRot();
     }
 
-    private void melee(final boolean accelerated, final String shot) {
+    private void melee(final boolean accelerated) {
+        final String shot = accelerated ? "04-melee-combo-after" : "03-melee-combo-before";
         final ClientGameTestContext context = gallery.context();
         final GalleryBot bot =
                 gallery.join(List.of(gallery.roster().friend("NineTailDemonFox"))).getFirst();
@@ -313,14 +314,24 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                                         client.player.position(),
                                         client.player.getYRot(),
                                         client.player.getXRot()));
+        int landed = 0;
         for (int tick = 0; tick < MELEE_BURST_TICKS; tick++) {
             final int current = tick;
-            gallery.onServer(viewer -> combo(viewer, opponent, current));
+            landed +=
+                    gallery.server()
+                            .computeOnServer(
+                                    server -> combo(gallery.viewer(server), opponent, current));
             if (tick == MELEE_BURST_TICKS - 1) {
                 swing(context);
             }
             context.waitTick();
         }
+        final int hits = landed;
+        ClientGameTestScenes.require(
+                accelerated
+                        ? hits == MELEE_BURST_TICKS * MELEE_HITS_PER_TICK
+                        : hits == 1 || hits == 2,
+                shot + ": " + hits + " hits landed");
         gallery.onServer(
                 _ ->
                         ClientGameTestScenes.require(
@@ -333,7 +344,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
         gallery.dismissBots();
     }
 
-    private static void combo(
+    private static int combo(
             final ServerPlayer viewer, final ServerPlayer opponent, final int tick) {
         int landed = 0;
         for (int hit = 0; hit < MELEE_HITS_PER_TICK; hit++) {
@@ -342,10 +353,9 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
             landed += opponent.getHealth() < health ? 1 : 0;
         }
         if (landed == 0) {
-            return;
+            return 0;
         }
         push(opponent, new Vec3(0.0D, tick == 0 ? 0.10D : 0.16D, -0.14D));
-        // A sweep lasts four ticks, so these are mid-slash in the picture.
         if (landed == 1) {
             final Vec3 at = middle(opponent);
             particles(opponent, ParticleTypes.SWEEP_ATTACK, at.add(0.0D, 0.25D, 0.55D), 1);
@@ -368,6 +378,7 @@ public final class AcceleratedDamageNaturalGallery implements FabricClientGameTe
                     ParticleTypes.DAMAGE_INDICATOR,
                     at.x, at.y + 0.20D, at.z, 18, 0.50D, 0.40D, 0.35D, 0.12D);
         }
+        return landed;
     }
 
     private static void particles(
