@@ -3,9 +3,11 @@ package io.github.brainage04.accelerateddamage;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
+import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import java.util.Properties;
@@ -36,6 +38,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -637,11 +640,26 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             if (weapon == Items.CROSSBOW) {
                 context.getInput().holdKeyFor(options -> options.keyUse, 1);
                 context.waitTicks(2);
+                ClientGameTestWaits.waitForServer(
+                        context,
+                        server,
+                        current ->
+                                CrossbowItem.isCharged(player(current, playerId).getMainHandItem()),
+                        VanillaConstants.HURT_DURATION_TICKS,
+                        "crossbow charged before shot " + shot);
                 context.getInput().pressKey(options -> options.keyUse);
             } else {
                 context.getInput().holdKeyFor(options -> options.keyUse, 1);
             }
             context.waitTicks(3);
+            if (accelerated && weapon == Items.CROSSBOW) {
+                ClientGameTestWaits.waitForServer(
+                        context,
+                        server,
+                        current -> living(current, targetId).getHealth() < previous[0],
+                        VanillaConstants.HURT_DURATION_TICKS,
+                        "crossbow shot " + shot + " to damage the target");
+            }
             final float health =
                     server.computeOnServer(current -> living(current, targetId).getHealth());
             final float drop = previous[0] - health;
