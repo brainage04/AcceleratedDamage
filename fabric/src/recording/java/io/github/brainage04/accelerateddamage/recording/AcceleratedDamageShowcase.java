@@ -54,6 +54,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -148,13 +149,10 @@ public final class AcceleratedDamageShowcase {
 
     private static final int TAP_TICKS = 3;
     private static final int BOW_TAPS = 5;
+    private static final int MULTISHOT_ARROWS = 3;
     private static final int CROSSBOW_CLICKS = 16;
     private static final int SWORD_CLICKS = 15;
-    private static final double SWORD_DAMAGE = 7.0D;
     private static final float SWORD_TARGET_HEALTH = 200.0F;
-
-    /** An arrow of a fully drawn bow does two damage per block of its speed, which is three. */
-    private static final double FULL_POWER_DAMAGE = 6.0D;
 
     private static final int BETWEEN_SHOTS_TICKS = 4;
     private static final String BLAZE = "blaze";
@@ -457,11 +455,13 @@ public final class AcceleratedDamageShowcase {
                             return spawn(player, EntityTypes.RAVAGER, CROSSBOW_DISTANCE);
                         },
                         Take::chargeAndShoot,
-                        Take::damage,
-                        (off, on) ->
-                                off <= CROSSBOW_ARROW_MOST_DAMAGE
-                                        && on >= 3 * FULL_POWER_DAMAGE
-                                        && on > 2.0D * off),
+                        take -> {
+                            check(
+                                    !take.accelerated || take.arrowsThatHurt == MULTISHOT_ARROWS,
+                                    "Every arrow must hurt, got " + take.arrowsThatHurt);
+                            return take.damage();
+                        },
+                        (off, on) -> off <= CROSSBOW_ARROW_MOST_DAMAGE && on > 1.5D * off),
                 new Scene(
                         "sword",
                         "Diamond Sword",
@@ -480,8 +480,10 @@ public final class AcceleratedDamageShowcase {
                             return ravager;
                         },
                         take -> take.click(InputConstants.MOUSE_BUTTON_LEFT, 10, SWORD_CLICKS),
-                        Take::damage,
-                        (off, on) -> on == SWORD_CLICKS * SWORD_DAMAGE && off < on),
+                        take ->
+                                take.damage()
+                                        / take.player().getAttributeValue(Attributes.ATTACK_DAMAGE),
+                        (off, on) -> isExact(on, SWORD_CLICKS) && off < on),
                 new Scene(
                         "mace",
                         "Mace with Density, from a ledge",
@@ -522,11 +524,11 @@ public final class AcceleratedDamageShowcase {
                         take -> take.click(InputConstants.MOUSE_BUTTON_RIGHT, 2, BOW_TAPS),
                         take -> {
                             check(
-                                    take.seen.size() == (take.accelerated ? BOW_TAPS : 0),
-                                    "Every tap must shoot, and none in vanilla");
-                            return take.damage();
+                                    take.seen.size() == take.fullyDrawn,
+                                    "Every arrow must fly at full power");
+                            return take.arrowsThatHurt;
                         },
-                        (off, on) -> off == 0.0D && on >= BOW_TAPS * FULL_POWER_DAMAGE),
+                        (off, on) -> off == 0.0D && on == BOW_TAPS),
                 new Scene(
                         "crossbow",
                         "Crossbow with Quick Charge",
@@ -560,8 +562,9 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             check(
-                                    !take.accelerated || take.seen.size() == CROSSBOW_CLICKS / 2,
-                                    "Every other click must shoot, shot " + take.seen.size());
+                                    !take.accelerated || take.arrowsThatHurt == CROSSBOW_CLICKS / 2,
+                                    "Every other click must shoot and hurt, got "
+                                            + take.arrowsThatHurt);
                             return take.mostInASecond;
                         },
                         (off, on) -> off == 1.0D && on >= 2.0D),
@@ -1032,6 +1035,8 @@ public final class AcceleratedDamageShowcase {
         /** When each projectile was shot, or each attack on the player landed. */
         private final List<Integer> events = new ArrayList<>();
 
+        private int fullyDrawn;
+        private int arrowsThatHurt;
         private int mostInASecond;
         private int lastAttack;
         private int lastHitTick;
@@ -1101,6 +1106,9 @@ public final class AcceleratedDamageShowcase {
             for (final Projectile projectile :
                     player.level().getEntitiesOfClass(Projectile.class, PLATFORM)) {
                 if (this.seen.add(projectile.getId())) {
+                    if (projectile instanceof AbstractArrow arrow && arrow.isCritArrow()) {
+                        this.fullyDrawn++;
+                    }
                     this.events.add(this.tick - projectile.tickCount);
                 }
             }
@@ -1111,6 +1119,7 @@ public final class AcceleratedDamageShowcase {
             }
             this.mostInASecond = Math.max(this.mostInASecond, this.lastSecond());
             if (this.target() instanceof Mob mob) {
+                this.arrowsThatHurt = mob.getArrowCount();
                 final double damage = mob.getMaxHealth() - mob.getHealth();
                 if (damage > this.lastDamage && this.hasObserved) {
                     if (this.lastHitTick > 0) {
