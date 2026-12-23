@@ -13,6 +13,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.FilmMeasurements;
 import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
+import io.github.brainage04.minecraftmodconventions.StageOptions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -23,10 +24,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -63,11 +66,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
- * the same inputs where vanilla allows them: first with
- * every setting off, as in vanilla, and then with the setting it is about. Every setting is on by
- * default, so its first scene turns it off and on with the command, on screen. A counter over the
- * hotbar shows what each scene measures, and each pair fails unless the two numbers differ as the
- * setting promises.
+ * the same inputs where vanilla allows them: first with every setting off, as in vanilla, and then
+ * with the setting it is about. Every setting is on by default, so its first scene turns it off and
+ * on with the command, on screen. A counter over the hotbar shows what each scene measures, and
+ * each pair fails unless the two numbers differ as the setting promises.
  *
  * <p>Everything stands on strips of one platform, built before the client joins. Server-side calls
  * only build it, prepare a scene before its caption, wake its mob, and read what it did.
@@ -103,7 +105,9 @@ public final class AcceleratedDamageShowcase {
     private static final int TANK_Z = -8;
     private static final int CONDUIT_Y = STAND_Y + 3;
     private static final int CONDUIT_FRAME_RADIUS = 2;
-    private static final double CONDUIT_STAND_Z = -0.5D;
+    private static final double CONDUIT_STAND_Z = 4.5D;
+    private static final double TANK_STAND_Z = TANK_Z + TANK_RADIUS + 0.3D;
+    private static final int SNOW_FAR_Z = -9;
     private static final float CONDUIT_PITCH = -6.0F;
 
     private static final double MELEE_DISTANCE = 2.4D;
@@ -134,7 +138,7 @@ public final class AcceleratedDamageShowcase {
     private static final int HUSK_ARRIVING_TICKS = 14;
     private static final int BLAZE_BURNING_TICKS = 45;
     private static final int THROW_AND_RETURN_TICKS = 30;
-    private static final int FLIGHT_TICKS = 40;
+    private static final int TAKEOFF_TICKS = 10;
     private static final int HEALING_TICKS = 40;
     private static final int DROWNING_TICKS = 33;
     private static final double CROSSBOW_ARROW_MOST_DAMAGE = 11.0D;
@@ -147,7 +151,7 @@ public final class AcceleratedDamageShowcase {
     private static final int SHOOTING_TICKS = 85;
     private static final int EFFECT_LIMIT_TICKS = 120;
 
-    private static final int COMMAND_VISIBLE_TICKS = 14;
+    private static final int COMMAND_VISIBLE_TICKS = 8;
     private static final int BEFORE_TICKS = 6;
     private static final int SETTLE_TICKS = 40;
     private static final int RESULT_TICKS = 4;
@@ -264,7 +268,7 @@ public final class AcceleratedDamageShowcase {
         conduitFrame(level);
         fill(
                 level,
-                new BlockPos(SNOW_X - 1, STAND_Y, -1),
+                new BlockPos(SNOW_X - 1, STAND_Y, SNOW_FAR_Z),
                 new BlockPos(SNOW_X + 1, STAND_Y, 1),
                 Blocks.POWDER_SNOW);
 
@@ -386,10 +390,7 @@ public final class AcceleratedDamageShowcase {
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.RAVAGER, CROSSBOW_DISTANCE);
                         },
-                        take -> {
-                            take.chargeAndShoot();
-                            take.watch(BETWEEN_SHOTS_TICKS);
-                        },
+                        Take::chargeAndShoot,
                         Take::damage,
                         (off, on) -> off <= CROSSBOW_ARROW_MOST_DAMAGE && on > 2.0D * off),
                 new Scene(
@@ -468,9 +469,10 @@ public final class AcceleratedDamageShowcase {
                             if (take.accelerated) {
                                 take.click(InputConstants.MOUSE_BUTTON_RIGHT, 10, 20);
                             } else {
-                                for (int arrow = 0; arrow < 3; arrow++) {
-                                    take.chargeAndShoot();
+                                take.chargeAndShoot();
+                                for (int arrow = 1; arrow < 3; arrow++) {
                                     take.watch(BETWEEN_SHOTS_TICKS);
+                                    take.chargeAndShoot();
                                 }
                             }
                         },
@@ -491,10 +493,8 @@ public final class AcceleratedDamageShowcase {
                         },
                         take ->
                                 take.tap(
-                                        2,
-                                        take.accelerated
-                                                ? THROW_AND_RETURN_TICKS
-                                                : TAP_GAP_TICKS),
+                                        3,
+                                        take.accelerated ? THROW_AND_RETURN_TICKS : TAP_GAP_TICKS),
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 0.0D),
                 new Scene(
@@ -510,10 +510,14 @@ public final class AcceleratedDamageShowcase {
                             teleport(player, new Vec3(POOL_X + 0.5D, FLOOR_Y, STAND_Z), LEAP_PITCH);
                             return player.getId();
                         },
-                        take ->
-                                take.tap(
-                                        1,
-                                        take.accelerated ? FLIGHT_TICKS : TAP_GAP_TICKS),
+                        take -> {
+                            take.tap(1, TAP_GAP_TICKS);
+                            if (take.accelerated) {
+                                take.watch(TAKEOFF_TICKS);
+                                take.context.waitFor(
+                                        client -> client.player.onGround(), ACTION_TIMEOUT_TICKS);
+                            }
+                        },
                         Take::blocksFlown,
                         (off, on) -> off < 1.0D && on > 8.0D),
                 new Scene(
@@ -539,7 +543,9 @@ public final class AcceleratedDamageShowcase {
                                                     new MobEffectInstance(
                                                             MobEffects.POISON, 100, 1)));
                             take.isTiming = true;
-                            take.time(taker -> taker.hasEffect(MobEffects.POISON));
+                            take.holding(
+                                    options -> options.keyUp,
+                                    () -> take.time(taker -> taker.hasEffect(MobEffects.POISON)));
                         },
                         take -> take.effectTicks,
                         (off, on) -> off == 100.0D && on == 10.0D),
@@ -570,7 +576,9 @@ public final class AcceleratedDamageShowcase {
                             take.context.getInput().pressKey(options -> options.keyAttack);
                             // The tick of the click burns too.
                             take.effectTicks = 1;
-                            take.time(player -> take.target().isOnFire());
+                            take.sneaking(
+                                    options -> options.keyDown,
+                                    () -> take.time(player -> take.target().isOnFire()));
                         },
                         take -> take.effectTicks,
                         (off, on) -> off == 80.0D && on == 8.0D),
@@ -607,7 +615,13 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             take.eat();
-                            take.watch(take.accelerated ? RESULT_TICKS : HEALING_TICKS);
+                            take.holding(
+                                    options -> options.keyUp,
+                                    () ->
+                                            take.watch(
+                                                    take.accelerated
+                                                            ? RESULT_TICKS
+                                                            : HEALING_TICKS));
                         },
                         take -> take.player().getHealth(),
                         (off, on) -> on > off + 3.0D),
@@ -624,13 +638,18 @@ public final class AcceleratedDamageShowcase {
                                                 seconds(Math.max(0, take.player().getAirSupply())),
                                                 seconds(take.effectTicks)),
                         player -> {
-                            teleport(player, new Vec3(TANK_X + 0.5D, STAND_Y, TANK_Z + 0.5D), 0.0F);
+                            teleport(player, new Vec3(TANK_X + 0.5D, STAND_Y, TANK_STAND_Z), 0.0F);
                             return player.getId();
                         },
                         take -> {
                             take.onServer(player -> player.setAirSupply(player.getMaxAirSupply()));
                             take.isTiming = true;
-                            take.time(player -> player.getAirSupply() > 0, DROWNING_TICKS);
+                            take.holding(
+                                    options -> options.keyUp,
+                                    () ->
+                                            take.time(
+                                                    player -> player.getAirSupply() > 0,
+                                                    DROWNING_TICKS));
                         },
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
@@ -654,7 +673,9 @@ public final class AcceleratedDamageShowcase {
                         take -> {
                             take.onServer(player -> player.setTicksFrozen(0));
                             take.isTiming = true;
-                            take.time(player -> !player.isFullyFrozen(), 30);
+                            take.holding(
+                                    options -> options.keyUp,
+                                    () -> take.time(player -> !player.isFullyFrozen(), 30));
                         },
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
@@ -690,9 +711,10 @@ public final class AcceleratedDamageShowcase {
                             mob.setHealth(THORNS_HEALTH);
                             return husk;
                         },
-                        take -> {
-                            take.watchUntilDead(60);
-                        },
+                        // Pressed against the ledge, the player stands its ground.
+                        take ->
+                                take.holding(
+                                        options -> options.keyDown, () -> take.watchUntilDead(60)),
                         take -> take.mostInASecond,
                         (off, on) -> on > 5.0D * off && isExact(on, 10.0D)),
                 new Scene(
@@ -753,6 +775,7 @@ public final class AcceleratedDamageShowcase {
                         take -> "Fireballs: %d".formatted(take.seen.size()),
                         player -> {
                             wear(player, LEATHER, Enchantments.FIRE_PROTECTION);
+                            player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
                         },
@@ -760,7 +783,7 @@ public final class AcceleratedDamageShowcase {
                             if (take.accelerated) {
                                 take.wake();
                             }
-                            take.watch(60);
+                            take.use(60);
                         },
                         take -> take.seen.size(),
                         (off, on) -> off == 3.0D && on > 2.0D * off),
@@ -794,7 +817,9 @@ public final class AcceleratedDamageShowcase {
                                     CONDUIT_X,
                                     STAND_Z - (TANK_Z + TANK_RADIUS) - 0.5D);
                         },
-                        take -> take.watchUntilDead(90),
+                        take ->
+                                take.sneaking(
+                                        options -> options.keyUp, () -> take.watchUntilDead(90)),
                         take -> take.hitGapTicks,
                         (off, on) -> off == 40.0D && on == 4.0D));
     }
@@ -855,7 +880,7 @@ public final class AcceleratedDamageShowcase {
             context.waitTicks(HUSK_ARRIVING_TICKS);
         }
         final String id = stageId(scene, accelerated);
-        ClientGameTestStages.markStage(id);
+        ClientGameTestStages.markStage(id, StageOptions.DEFAULT.withLiveCaption());
         ClientGameTestRecorder.showStep(
                 context, id, scene.title(), accelerated ? scene.accelerated() : scene.vanilla());
         if (typesCommand) {
@@ -1086,19 +1111,28 @@ public final class AcceleratedDamageShowcase {
                     count);
         }
 
-        private void use(final int ticks) {
-            this.context.getInput().holdKey(options -> options.keyUse);
+        private void holding(final Function<Options, KeyMapping> key, final Runnable action) {
+            this.context.getInput().holdKey(key);
             try {
-                this.watch(ticks);
+                action.run();
             } finally {
-                this.context.getInput().releaseKey(options -> options.keyUse);
+                this.context.getInput().releaseKey(key);
             }
         }
 
+        private void sneaking(final Function<Options, KeyMapping> key, final Runnable action) {
+            this.holding(options -> options.keyShift, () -> this.holding(key, action));
+        }
+
+        private void use(final int ticks) {
+            this.holding(options -> options.keyUse, () -> this.watch(ticks));
+        }
+
         private void tap(final int taps, final int gapTicks) {
-            for (int tap = 0; tap < taps; tap++) {
-                this.use(TAP_TICKS);
+            this.use(TAP_TICKS);
+            for (int tap = 1; tap < taps; tap++) {
                 this.watch(gapTicks - TAP_TICKS);
+                this.use(TAP_TICKS);
             }
         }
 
@@ -1150,10 +1184,14 @@ public final class AcceleratedDamageShowcase {
         private void lightCreeper() {
             ClientGameTestPlayerActions.requireLookingAtEntity(this.context, this.target);
             this.context.getInput().pressKey(options -> options.keyUse);
-            while (this.fuseTicks < FUSE_LIMIT_TICKS && this.isTargetAlive()) {
-                this.fuseTicks++;
-                this.tick();
-            }
+            this.holding(
+                    options -> options.keyDown,
+                    () -> {
+                        while (this.fuseTicks < FUSE_LIMIT_TICKS && this.isTargetAlive()) {
+                            this.fuseTicks++;
+                            this.tick();
+                        }
+                    });
         }
     }
 
