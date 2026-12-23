@@ -56,7 +56,6 @@ public enum EnumAcceleratedDamageSetting {
         return this.key;
     }
 
-    /** The name players read, in English for a client without the mod. */
     public Component displayName() {
         return Component.translatableWithFallback(
                 "config." + AcceleratedDamage.MOD_ID + "." + this.key, this.englishName);

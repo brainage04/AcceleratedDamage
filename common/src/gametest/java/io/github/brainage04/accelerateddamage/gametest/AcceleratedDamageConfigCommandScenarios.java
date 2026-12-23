@@ -86,7 +86,11 @@ public final class AcceleratedDamageConfigCommandScenarios {
                         setting.key() + " toggle must flip the setting and save it");
                 context.assertTrue(
                         run(dispatcher, operator, prefix + "toggle") == SUCCESS
-                                && run(dispatcher, operator, prefix + "enable") == SUCCESS
+                                && !setting.get(AcceleratedDamageConfigManager.config())
+                                && read(file).contains(quoted(setting) + ": false"),
+                        setting.key() + " a second toggle must flip the setting back");
+                context.assertTrue(
+                        run(dispatcher, operator, prefix + "enable") == SUCCESS
                                 && setting.get(AcceleratedDamageConfigManager.config())
                                 && read(file).contains(quoted(setting) + ": true"),
                         setting.key() + " enable must apply at once and be saved");

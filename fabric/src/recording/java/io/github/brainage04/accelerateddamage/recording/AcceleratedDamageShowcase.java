@@ -154,6 +154,7 @@ public final class AcceleratedDamageShowcase {
     private static final int TAP_TICKS = 3;
     private static final int BOW_TAPS = 5;
     private static final int CROSSBOW_CLICKS = 16;
+    private static final int CROSSBOW_SHOTS = 3;
     private static final int SWORD_CLICKS = 15;
     private static final float SWORD_TARGET_HEALTH = 200.0F;
 
@@ -363,9 +364,11 @@ public final class AcceleratedDamageShowcase {
         } finally {
             // The typed commands saved their setting.
             server.runOnServer(
-                    minecraftServer ->
-                            EnumAcceleratedDamageSetting.ALL.forEach(
-                                    setting -> AcceleratedDamageConfigManager.set(setting, true)));
+                    minecraftServer -> {
+                        running = null;
+                        EnumAcceleratedDamageSetting.ALL.forEach(
+                                setting -> AcceleratedDamageConfigManager.set(setting, true));
+                    });
         }
     }
 
@@ -534,12 +537,14 @@ public final class AcceleratedDamageShowcase {
                         take -> take.click(InputConstants.MOUSE_BUTTON_RIGHT, 2, BOW_TAPS),
                         take -> {
                             check(
-                                    take.seen.size() == (take.accelerated ? BOW_TAPS : 0)
+                                    (take.accelerated
+                                                    ? isExact(take.seen.size(), BOW_TAPS)
+                                                    : take.seen.isEmpty())
                                             && take.seen.size() == take.fullyDrawn,
                                     "Every tap must shoot at full power, or none may");
                             return take.arrowsThatHurt;
                         },
-                        (off, on) -> off == 0.0D && on == BOW_TAPS),
+                        (off, on) -> off == 0.0D && on > 1.0D && isExact(on, BOW_TAPS)),
                 new Scene(
                         "crossbow",
                         "Crossbow with Quick Charge",
@@ -565,7 +570,7 @@ public final class AcceleratedDamageShowcase {
                                 take.click(InputConstants.MOUSE_BUTTON_RIGHT, 5, CROSSBOW_CLICKS);
                             } else {
                                 take.chargeAndShoot();
-                                for (int arrow = 1; arrow < 3; arrow++) {
+                                for (int arrow = 1; arrow < CROSSBOW_SHOTS; arrow++) {
                                     take.watch(BETWEEN_SHOTS_TICKS);
                                     take.chargeAndShoot();
                                 }
@@ -573,11 +578,14 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             check(
-                                    !take.accelerated
-                                            || take.seen.size() == CROSSBOW_CLICKS / 2
-                                                    && take.arrowsThatHurt == take.seen.size(),
-                                    "Every other click must shoot and hurt, got "
-                                            + take.arrowsThatHurt);
+                                    (take.accelerated
+                                                    ? isExact(take.seen.size(), CROSSBOW_CLICKS / 2)
+                                                    : take.seen.size() == CROSSBOW_SHOTS)
+                                            && take.arrowsThatHurt == take.seen.size(),
+                                    "Every shot must hurt, got "
+                                            + take.arrowsThatHurt
+                                            + " of "
+                                            + take.seen.size());
                             return take.mostInASecond;
                         },
                         (off, on) -> off == 1.0D && on >= 2.0D),
@@ -732,7 +740,7 @@ public final class AcceleratedDamageShowcase {
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
-                                "Air left: %.1f of %.0f s, after %.1f s"
+                                "Air left: %.2f of %.0f s, after %.2f s"
                                         .formatted(
                                                 seconds(Math.max(0, take.player().getAirSupply())),
                                                 seconds(take.player().getMaxAirSupply()),
@@ -745,12 +753,23 @@ public final class AcceleratedDamageShowcase {
                         },
                         take -> {
                             take.accelerate();
-                            take.onServer(player -> player.setAirSupply(player.getMaxAirSupply()));
-                            take.isTiming = true;
                             take.holdUntilEnd(options -> options.keyUp);
-                            take.time(player -> player.getAirSupply() > 0, DROWNING_TICKS);
+                            take.onServer(
+                                    player -> {
+                                        player.setAirSupply(player.getMaxAirSupply());
+                                        take.timed = taker -> taker.getAirSupply() > 0;
+                                    });
+                            take.watch(DROWNING_TICKS);
                         },
-                        Take::damage,
+                        take -> {
+                            final ServerPlayer player = take.player();
+                            check(
+                                    take.accelerated
+                                            || player.getMaxAirSupply() - player.getAirSupply()
+                                                    == take.effectTicks,
+                                    "The air used must match the time shown");
+                            return take.damage();
+                        },
                         (off, on) -> off == 0.0D && on > 1.0D),
                 new Scene(
                         "freezing",
@@ -770,14 +789,14 @@ public final class AcceleratedDamageShowcase {
                             return player.getId();
                         },
                         take -> {
-                            take.holding(
-                                    options -> options.keyUp,
-                                    () ->
-                                            take.time(
+                            take.onServer(
+                                    _ ->
+                                            take.timed =
                                                     player ->
                                                             player.getTicksFrozen() > 0
-                                                                    && !player.isFullyFrozen(),
-                                                    FREEZING_TICKS));
+                                                                    && !player.isFullyFrozen());
+                            take.holding(
+                                    options -> options.keyUp, () -> take.watch(FREEZING_TICKS));
                         },
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 3.0D),
@@ -819,7 +838,7 @@ public final class AcceleratedDamageShowcase {
                         "shield",
                         "A skeleton shoots at a raised shield",
                         "Vanilla behavior (an arrow at a time)",
-                        "Faster Effect Ticking: a stream of arrows, and the shield blocks them all",
+                        "Faster Effect Ticking: a stream of arrows, and still no health lost",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take ->
@@ -842,7 +861,7 @@ public final class AcceleratedDamageShowcase {
                         take -> {
                             check(
                                     take.player().getHealth() == take.player().getMaxHealth(),
-                                    "The shield must block every arrow");
+                                    "No arrow may hurt the player");
                             return take.seen.size();
                         },
                         (off, on) -> off > 0.0D && on > 2.0D * off),
@@ -867,7 +886,7 @@ public final class AcceleratedDamageShowcase {
                         BLAZE,
                         "A blaze attacks",
                         "Vanilla behavior (a few fireballs, then a long pause)",
-                        "Faster Effect Ticking: fireballs without a pause",
+                        "Faster Effect Ticking: many more fireballs in the same time",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
                         take -> "Fireballs: %d".formatted(take.seen.size()),
@@ -1052,7 +1071,9 @@ public final class AcceleratedDamageShowcase {
 
         private Function<Options, KeyMapping> heldKey;
         private boolean isTiming;
+        private boolean timedOnServer;
         private boolean hasTimed;
+        private Predicate<ServerPlayer> timed = _ -> false;
         private int effectTicks;
 
         private Take(
@@ -1145,10 +1166,26 @@ public final class AcceleratedDamageShowcase {
             this.minecraftServer = current;
             this.tick = this.player().tickCount;
             this.observe();
+            this.timeServerTick();
             final String text = this.scene.counter().apply(this);
             if (!text.equals(this.counter)) {
                 this.counter = text;
                 this.player().sendOverlayMessage(Component.literal(text));
+            }
+        }
+
+        /** Runs on until the picture ends, so the time always fits the state shown beside it. */
+        private void timeServerTick() {
+            if (this.hasTimed) {
+                return;
+            }
+            final boolean lasts = this.timed.test(this.player());
+            if (lasts) {
+                this.timedOnServer = true;
+            }
+            if (this.timedOnServer) {
+                this.effectTicks++;
+                this.hasTimed = !lasts;
             }
         }
 
@@ -1157,13 +1194,6 @@ public final class AcceleratedDamageShowcase {
         }
 
         /** Counts the ticks the effect lasts, from when it is first seen unless it already runs. */
-        private void time(final Predicate<ServerPlayer> effect, final int ticks) {
-            for (int tick = 0; tick < ticks; tick++) {
-                this.tick();
-                this.timeTick(effect);
-            }
-        }
-
         private void time(final Predicate<ServerPlayer> effect) {
             for (int tick = 0; tick < EFFECT_LIMIT_TICKS && !this.hasTimed; tick++) {
                 this.tick();
