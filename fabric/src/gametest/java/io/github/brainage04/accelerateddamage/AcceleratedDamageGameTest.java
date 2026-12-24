@@ -46,6 +46,11 @@ public final class AcceleratedDamageGameTest {
                 context);
     }
 
+    @GameTest(environment = "accelerateddamage:attack_cooldown")
+    public void attackCooldownIsHiddenFromClientsWithoutATrace(final GameTestHelper context) {
+        AcceleratedDamageGameTestScenarios.attackCooldownIsHiddenFromClientsWithoutATrace(context);
+    }
+
     @GameTest(environment = "accelerateddamage:instant_shoot", maxTicks = 100)
     public void instantShootFiresBowCrossbowAndTrident(final GameTestHelper context) {
         AcceleratedDamageGameTestScenarios.instantShootFiresBowCrossbowAndTrident(context);

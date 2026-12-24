@@ -11,6 +11,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
@@ -45,6 +46,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -63,6 +65,13 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
     private static final int ARENA_Y = 64;
     private static final double MELEE_DISTANCE = 2.6D;
     private static final double RANGE_X = -6.5D;
+    private static final int JOIN_TIMEOUT_TICKS = 400;
+    private static final int SYNC_TICKS = 5;
+
+    /// A mace needs 33 ticks.
+    private static final int SLOWEST_COOLDOWN_TICKS = 40;
+
+    private static final int SWING_READINGS = 4;
     private static final String DROWNING_STEP = "showcase.drowning";
     private static final String DROWNING_TITLE = "Drowning in two seconds";
     private static final String DROWNING_OFF_STEP = "showcase.drowning-off";
@@ -167,6 +176,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 "Every rule against player targets");
                         context.waitTicks(20);
 
+                        checkCooldownOnClient(context, server);
                         recordMelee(context, server, playerId);
                         recordDrowning(context, server, playerId);
                         recordBow(context, server, playerId);
@@ -229,6 +239,114 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         player.setHealth(player.getMaxHealth());
         player.getInventory().clearContent();
         player.setGameMode(GameType.SURVIVAL);
+    }
+
+    /// The indicator (`Hud.java:449`) and the hand (`FirstPersonHandsAndItems.java:44`) follow the
+    /// two values read here on the client's own player.
+    private static void checkCooldownOnClient(
+            final ClientGameTestContext context, final TestDedicatedServerContext server) {
+        final int target =
+                server.computeOnServer(
+                        current -> spawnMobTarget(current, "CooldownDummy", 0.5, 2.9));
+        for (final Item weapon : List.of(Items.IRON_AXE, Items.MACE)) {
+            swing(context, server, target, weapon, false, "vanilla");
+            swing(context, server, target, weapon, true, "no cooldown");
+        }
+        server.runOnServer(
+                current -> {
+                    final ServerPlayer player = current.getPlayerList().getPlayers().getFirst();
+                    player.teleportTo(
+                            current.getLevel(Level.NETHER),
+                            0.5,
+                            ARENA_Y,
+                            0.5,
+                            Set.of(),
+                            0.0F,
+                            0.0F,
+                            false);
+                });
+        context.waitFor(client -> client.level.dimension() == Level.NETHER, JOIN_TIMEOUT_TICKS);
+        requireNoCooldown(context, "in another dimension");
+        server.runOnServer(
+                current -> {
+                    final ServerPlayer player = current.getPlayerList().getPlayers().getFirst();
+                    player.kill(player.level());
+                });
+        context.waitFor(client -> client.player.isDeadOrDying(), JOIN_TIMEOUT_TICKS);
+        context.runOnClient(client -> client.player.respawn());
+        context.waitFor(
+                client ->
+                        client.level.dimension() == Level.OVERWORLD
+                                && client.player.isAlive()
+                                && client.gui.screen() == null,
+                JOIN_TIMEOUT_TICKS);
+        requireNoCooldown(context, "after a respawn");
+        server.runOnServer(
+                current -> {
+                    removeTarget(current, target);
+                    restoreConfig();
+                    prepareArena(current);
+                });
+        context.waitTicks(SYNC_TICKS);
+    }
+
+    private static void requireNoCooldown(final ClientGameTestContext context, final String when) {
+        context.waitTicks(SYNC_TICKS);
+        final float delay =
+                context.computeOnClient(
+                        client -> client.player.getCurrentItemAttackStrengthDelay());
+        if (delay > 1.0F) {
+            throw new AssertionError("The client shows a cooldown of " + delay + " ticks " + when);
+        }
+    }
+
+    private static void swing(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final int target,
+            final Item weapon,
+            final boolean disableCooldown,
+            final String label) {
+        final float health =
+                server.computeOnServer(
+                        current -> {
+                            AcceleratedDamageConfigManager.config()
+                                    .setDisableAttackCooldown(disableCooldown);
+                            final ServerPlayer player =
+                                    current.getPlayerList().getPlayers().getFirst();
+                            player.getInventory().setSelectedSlot(0);
+                            player.getInventory().setItem(0, new ItemStack(weapon));
+                            return living(current, target).getHealth();
+                        });
+        context.waitFor(client -> client.player.getMainHandItem().is(weapon));
+        context.waitTicks(SLOWEST_COOLDOWN_TICKS);
+        ClientGameTestPlayerActions.lookAt(context, chest(server, target));
+        ClientGameTestPlayerActions.attackEntity(context, target);
+        final List<Float> readings = new ArrayList<>();
+        for (int tick = 0; tick < SWING_READINGS; tick++) {
+            context.waitTick();
+            readings.add(
+                    context.computeOnClient(
+                            client ->
+                                    Math.min(
+                                            client.player.getAttackStrengthScale(0.0F),
+                                            client.player.getItemSwapScale(1.0F))));
+        }
+        context.takeScreenshot("cooldown " + weapon + " " + label);
+        ClientGameTestRecorder.log(context, weapon + ", " + label + ": charge " + readings);
+        if (server.computeOnServer(current -> living(current, target).getHealth()) >= health) {
+            throw new AssertionError("The swing with " + weapon + " did not hit");
+        }
+        final float lowest = readings.stream().min(Float::compare).orElseThrow();
+        if (disableCooldown ? lowest < 1.0F : readings.getLast() > 0.5F) {
+            throw new AssertionError(
+                    "Wrong charge on the client after a swing with "
+                            + weapon
+                            + ", "
+                            + label
+                            + ": "
+                            + readings);
+        }
     }
 
     private static void recordMelee(

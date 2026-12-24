@@ -4,6 +4,7 @@ import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigMana
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -16,10 +17,14 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.InsideBlockEffectType;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.zombie.Zombie;
@@ -28,6 +33,7 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TridentItem;
@@ -467,6 +473,83 @@ public final class AcceleratedDamageGameTestScenarios {
         }
 
         context.succeed();
+    }
+
+    /**
+     * A client works out the cooldown it shows from the attack speed the server sends it, so the
+     * setting raises that attribute, and leaves nothing behind on the player.
+     */
+    public static void attackCooldownIsHiddenFromClientsWithoutATrace(
+            final GameTestHelper context) {
+        final MinecraftServer server = context.getLevel().getServer();
+        ServerPlayer player = null;
+
+        try {
+            TestConfig.setAll(false, false, false, false);
+            player = TestPlayers.join(context);
+            for (final Item weapon : List.of(Items.IRON_AXE, Items.MACE)) {
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(weapon));
+                tickPlayer(player);
+                final AttributeInstance attackSpeed = player.getAttribute(Attributes.ATTACK_SPEED);
+                final Set<AttributeModifier> vanillaModifiers = attackSpeed.getModifiers();
+                final float vanillaDelay = player.getCurrentItemAttackStrengthDelay();
+                assertTrue(vanillaDelay > 20.0F, "Expected " + weapon + " to charge slowly");
+
+                AcceleratedDamageConfigManager.config().setDisableAttackCooldown(true);
+                player.getAttributes().getAttributesToSync().clear();
+                tickPlayer(player);
+                assertTrue(
+                        player.getAttributes().getAttributesToSync().contains(attackSpeed),
+                        "Expected the client to be told when the setting turns on");
+                assertTrue(
+                        player.getCurrentItemAttackStrengthDelay() <= 1.0F,
+                        "Expected " + weapon + " to be ready a tick after a swing");
+                assertTrue(
+                        attackSpeed.getBaseValue() == Attributes.DEFAULT_ATTACK_SPEED,
+                        "Expected item tooltips, which add the base value, to stay as they are");
+                assertTrue(
+                        attackSpeed.pack().modifiers().isEmpty(),
+                        "Expected nothing to be saved with the player");
+                player.getAttributes().getAttributesToSync().clear();
+                tickPlayer(player);
+                assertFalse(
+                        player.getAttributes().getAttributesToSync().contains(attackSpeed),
+                        "Expected no packet while nothing changes");
+
+                player = server.getPlayerList().respawn(player, false, RemovalReason.KILLED);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(weapon));
+                tickPlayer(player);
+                assertTrue(
+                        player.getCurrentItemAttackStrengthDelay() <= 1.0F,
+                        "Expected no cooldown after a respawn");
+
+                AcceleratedDamageConfigManager.config().setDisableAttackCooldown(false);
+                player.getAttributes().getAttributesToSync().clear();
+                tickPlayer(player);
+                final AttributeInstance restored = player.getAttribute(Attributes.ATTACK_SPEED);
+                assertTrue(
+                        player.getAttributes().getAttributesToSync().contains(restored),
+                        "Expected the client to be told when the setting turns off");
+                assertTrue(
+                        restored.getModifiers().equals(vanillaModifiers),
+                        "Expected only vanilla's modifiers once the setting is off");
+                assertEquals(
+                        vanillaDelay,
+                        player.getCurrentItemAttackStrengthDelay(),
+                        "Expected vanilla's cooldown once the setting is off");
+            }
+        } finally {
+            TestConfig.setAll(false, false, false, false);
+            removePlayer(server, player);
+        }
+
+        context.succeed();
+    }
+
+    /** Both halves of a player's tick: its attributes, and its equipment. */
+    private static void tickPlayer(final ServerPlayer player) {
+        player.tick();
+        player.doTick();
     }
 
     public static void instantShootFiresBowCrossbowAndTrident(final GameTestHelper context) {

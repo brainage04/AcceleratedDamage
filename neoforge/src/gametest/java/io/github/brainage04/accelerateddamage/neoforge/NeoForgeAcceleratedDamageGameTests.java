@@ -42,6 +42,12 @@ public final class NeoForgeAcceleratedDamageGameTests {
                                 ::attackCooldownIsImmediateForExistingAndJoiningPlayers);
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
+                id("attack_cooldown_is_hidden_from_clients_without_a_trace"),
+                () ->
+                        AcceleratedDamageGameTestScenarios
+                                ::attackCooldownIsHiddenFromClientsWithoutATrace);
+        event.register(
+                BuiltInRegistries.TEST_FUNCTION.key(),
                 id("instant_shoot_fires_bow_crossbow_and_trident"),
                 () -> AcceleratedDamageGameTestScenarios::instantShootFiresBowCrossbowAndTrident);
         event.register(
