@@ -136,8 +136,10 @@ public final class AcceleratedDamageShowcase {
     private static final float DROP_PITCH = 26.0F;
     private static final float OVER_HEAD_PITCH = 22.0F;
 
-    /** From behind, a blaze that has flown up stays clear of the stopwatch. */
     private static final float BLAZE_PITCH = 10.0F;
+
+    /** From behind, neither the player's head nor the stopwatch hides the blaze. */
+    private static final int BLAZE_ASIDE = 2;
 
     private static final float LEAP_PITCH = -15.0F;
 
@@ -926,7 +928,11 @@ public final class AcceleratedDamageShowcase {
                             wear(player, LEATHER, Enchantments.FIRE_PROTECTION);
                             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
                             teleport(player, MAIN_X, BLAZE_PITCH);
-                            return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
+                            return spawn(
+                                    player,
+                                    EntityTypes.BLAZE,
+                                    MAIN_X - BLAZE_ASIDE,
+                                    BLAZE_DISTANCE);
                         },
                         take -> take.advance(BLAZE_TICKS),
                         take -> take.seen.size(),
