@@ -983,6 +983,11 @@ public final class AcceleratedDamageShowcase {
                             useSettings("", "");
                             final ServerPlayer player = player(minecraftServer);
                             reset(player);
+                            // On Easy, some arrows drop onto the player's head from behind, which no
+                            // shield blocks.
+                            command(
+                                    minecraftServer,
+                                    "difficulty " + (scene.id().equals(SHIELD) ? "hard" : "easy"));
                             final int id = scene.setup().prepare(player);
                             player.getInventory().setItem(9, new ItemStack(Items.ARROW, 64));
                             return id;
