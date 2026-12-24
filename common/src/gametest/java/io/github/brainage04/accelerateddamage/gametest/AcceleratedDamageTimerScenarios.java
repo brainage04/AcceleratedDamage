@@ -22,8 +22,11 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.allay.Allay;
 import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.animal.equine.Horse;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.Item;
@@ -50,6 +53,7 @@ public final class AcceleratedDamageTimerScenarios {
                 assertAirLoss(context, EntityTypes.SALMON, elapsed);
                 assertAirLoss(context, EntityTypes.AXOLOTL, elapsed);
                 assertAirLoss(context, EntityTypes.NAUTILUS, elapsed);
+                assertDrowning(context, enabled);
 
                 final Allay allay = create(context, EntityTypes.ALLAY);
                 allay.setHealth(5.0F);
@@ -153,6 +157,18 @@ public final class AcceleratedDamageTimerScenarios {
                         enabled ? player.getHealth() > 10.0F : player.getHealth() == 10.0F,
                         "Saturated hunger healing must run ten times faster only when enabled");
 
+                final EnderDragon dragon = create(context, EntityTypes.ENDER_DRAGON);
+                dragon.setPos(player.getEyePosition().subtract(0.0, dragon.getEyeHeight(), 0.0));
+                dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
+                for (int tick = 0; tick < 3; tick++) {
+                    dragon.getPhaseManager().getCurrentPhase().doServerTick(level);
+                }
+                context.assertTrue(
+                        (dragon.getPhaseManager().getCurrentPhase().getPhase()
+                                        == EnderDragonPhase.SITTING_ATTACKING)
+                                == enabled,
+                        "A perched dragon must attack within three ticks only when accelerated");
+
                 final Creeper creeper = create(context, EntityTypes.CREEPER);
                 creeper.ignite();
                 for (int tick = 0; tick < 3; tick++) {
@@ -227,6 +243,8 @@ public final class AcceleratedDamageTimerScenarios {
                 context.assertTrue(
                         ghast.getHealth() == (enabled ? 6.0F : 5.0F),
                         "A dry happy ghast must heal on its compressed sixty-tick interval only when enabled");
+
+                assertHorseHealing(context, enabled);
 
                 final Zombie attacker = create(context, EntityTypes.ZOMBIE);
                 final LivingEntity victim = create(context, EntityTypes.IRON_GOLEM);
@@ -359,6 +377,45 @@ public final class AcceleratedDamageTimerScenarios {
             }
             AcceleratedDamageConfigManager.config().setFasterEffectTicking(previous);
         }
+    }
+
+    private static void assertDrowning(final GameTestHelper context, final boolean enabled) {
+        final BlockPos feet = new BlockPos(3, 3, 3);
+        context.setBlock(feet, Blocks.WATER);
+        context.setBlock(feet.above(), Blocks.WATER);
+        try {
+            final LivingEntity swimmer = create(context, EntityTypes.COW);
+            swimmer.baseTick();
+            swimmer.setAirSupply(0);
+            for (int tick = 0; tick < 3; tick++) {
+                swimmer.baseTick();
+            }
+            context.assertTrue(
+                    (swimmer.getHealth() < swimmer.getMaxHealth()) == enabled,
+                    "Drowning must hurt within three ticks only when accelerated");
+        } finally {
+            context.setBlock(feet.above(), Blocks.AIR);
+            context.setBlock(feet, Blocks.AIR);
+        }
+    }
+
+    /** A horse heals with a chance of 1 in 900 per vanilla tick: about 2 or 20 times here. */
+    private static void assertHorseHealing(final GameTestHelper context, final boolean enabled) {
+        final Horse horse = create(context, EntityTypes.HORSE);
+        horse.getRandom().setSeed(0L);
+        int heals = 0;
+        for (int tick = 0; tick < 1800; tick++) {
+            horse.setHealth(1.0F);
+            horse.aiStep();
+            if (horse.getHealth() > 1.0F) {
+                heals++;
+            }
+        }
+        context.assertTrue(
+                (heals >= 8) == enabled,
+                "A horse must heal ten times as often only when accelerated, not "
+                        + heals
+                        + " times");
     }
 
     private static <T extends LivingEntity> void assertAirLoss(
