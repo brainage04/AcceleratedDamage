@@ -191,7 +191,7 @@ public final class AcceleratedDamageShowcase {
     private static final int SHOOTING_TICKS = 85;
     private static final int EFFECT_LIMIT_TICKS = 120;
 
-    private static final int COMMAND_VISIBLE_TICKS = 6;
+    private static final int COMMAND_VISIBLE_TICKS = 4;
     private static final int AFTER_COMMAND_TICKS = 10;
     private static final int SETTLE_TICKS = 40;
     private static final int RESULT_TICKS = 4;
@@ -666,7 +666,10 @@ public final class AcceleratedDamageShowcase {
                                     _ ->
                                             take.timed =
                                                     player -> player.hasEffect(MobEffects.POISON));
-                            type(take.context, "effect give @s minecraft:poison 5 1");
+                            ClientGameTestCommands.typeCommand(
+                                    take.context,
+                                    "effect give @s minecraft:poison 5 1",
+                                    COMMAND_VISIBLE_TICKS);
                             take.holding(options -> options.keyUp, take::watchUntilTimed);
                         },
                         take -> take.effectTicks,
@@ -1093,21 +1096,16 @@ public final class AcceleratedDamageShowcase {
 
     private static void typeSetting(
             final ClientGameTestContext context, final String setting, final boolean enabled) {
-        type(context, "accelerateddamage config " + setting + (enabled ? " enable" : " disable"));
+        ClientGameTestCommands.typeCommand(
+                context,
+                "accelerateddamage config " + setting + (enabled ? " enable" : " disable"),
+                COMMAND_VISIBLE_TICKS);
         ClientGameTestCommands.awaitChat(
                 context,
                 EnumAcceleratedDamageSetting.byKey(setting).displayName().getString()
                         + " is now "
                         + (enabled ? "enabled" : "disabled"));
         ClientGameTestStages.hold(context, AFTER_COMMAND_TICKS);
-    }
-
-    /** The typed command stands still for a moment, so that it can be read. */
-    private static void type(final ClientGameTestContext context, final String command) {
-        ClientGameTestStages.hold(
-                () ->
-                        ClientGameTestCommands.typeCommand(
-                                context, command, COMMAND_VISIBLE_TICKS));
     }
 
     private static String stageId(final Scene scene, final boolean accelerated) {
@@ -1383,7 +1381,6 @@ public final class AcceleratedDamageShowcase {
             }
         }
 
-        /** Walks towards the mob behind the raised shield. */
         private void advance(final int ticks) {
             this.holding(options -> options.keyUp, () -> this.watch(ticks));
         }
