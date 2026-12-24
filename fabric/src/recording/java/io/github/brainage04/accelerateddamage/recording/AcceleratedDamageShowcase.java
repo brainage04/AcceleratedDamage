@@ -135,6 +135,10 @@ public final class AcceleratedDamageShowcase {
     private static final float MELEE_PITCH = 12.0F;
     private static final float DROP_PITCH = 26.0F;
     private static final float OVER_HEAD_PITCH = 22.0F;
+
+    /** From behind, a blaze that has flown up stays clear of the stopwatch. */
+    private static final float BLAZE_PITCH = 10.0F;
+
     private static final float LEAP_PITCH = -15.0F;
 
     /** One below the 18 from which a player heals by itself, which would hide lost health. */
@@ -147,13 +151,14 @@ public final class AcceleratedDamageShowcase {
     private static final String DROWNING = "drowning";
     private static final String CONDUIT = "conduit";
     private static final String SHIELD = "shield";
+    private static final String BLAZE = "blaze";
 
     /** They would be over before their action, so each types its setting during the scene. */
     private static final Set<String> ACCELERATED_LATE = Set.of(DROWNING, CONDUIT);
 
     /** The scenes about the player itself, which the film shows from behind. */
     private static final Set<String> FROM_BEHIND =
-            Set.of("riptide", "poison", DROWNING, "freezing", SHIELD);
+            Set.of("riptide", "poison", DROWNING, "freezing", SHIELD, BLAZE);
 
     /** A fully charged arrow leaves its critical particles right in front of the camera. */
     private static final Set<String> WITHOUT_PARTICLES = Set.of(MULTISHOT, BOW, CROSSBOW);
@@ -175,7 +180,6 @@ public final class AcceleratedDamageShowcase {
     private static final float TOUGH_TARGET_HEALTH = 200.0F;
 
     private static final int BETWEEN_SHOTS_TICKS = 4;
-    private static final String BLAZE = "blaze";
     private static final String THORNS = "thorns";
     private static final int BLAZE_BURNING_TICKS = 30;
     private static final int BLAZE_TICKS = 60;
@@ -921,7 +925,7 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             wear(player, LEATHER, Enchantments.FIRE_PROTECTION);
                             player.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-                            teleport(player, MAIN_X, 0.0F);
+                            teleport(player, MAIN_X, BLAZE_PITCH);
                             return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
                         },
                         take -> take.advance(BLAZE_TICKS),
