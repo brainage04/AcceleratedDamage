@@ -171,7 +171,7 @@ public final class AcceleratedDamageShowcase {
     private static final int BOW_TAPS = 10;
     private static final int CROSSBOW_CLICKS = 16;
     private static final int CROSSBOW_SHOTS = 3;
-    private static final int SWORD_CLICKS = 10;
+    private static final int SWORD_CLICKS = 15;
     private static final float TOUGH_TARGET_HEALTH = 200.0F;
 
     private static final int BETWEEN_SHOTS_TICKS = 4;
@@ -666,10 +666,7 @@ public final class AcceleratedDamageShowcase {
                                     _ ->
                                             take.timed =
                                                     player -> player.hasEffect(MobEffects.POISON));
-                            ClientGameTestCommands.typeCommand(
-                                    take.context,
-                                    "effect give @s minecraft:poison 5 1",
-                                    COMMAND_VISIBLE_TICKS);
+                            type(take.context, "effect give @s minecraft:poison 5 1");
                             take.holding(options -> options.keyUp, take::watchUntilTimed);
                         },
                         take -> take.effectTicks,
@@ -884,7 +881,7 @@ public final class AcceleratedDamageShowcase {
                             mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
                             return skeleton;
                         },
-                        take -> take.watch(SHOOTING_TICKS),
+                        take -> take.advance(SHOOTING_TICKS),
                         take -> {
                             check(
                                     take.player().getHealth() == take.player().getMaxHealth(),
@@ -924,7 +921,7 @@ public final class AcceleratedDamageShowcase {
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.BLAZE, BLAZE_DISTANCE);
                         },
-                        take -> take.watch(BLAZE_TICKS),
+                        take -> take.advance(BLAZE_TICKS),
                         take -> take.seen.size(),
                         (off, on) -> off == 3.0D && on > 2.0D * off),
                 new Scene(
@@ -1096,16 +1093,21 @@ public final class AcceleratedDamageShowcase {
 
     private static void typeSetting(
             final ClientGameTestContext context, final String setting, final boolean enabled) {
-        ClientGameTestCommands.typeCommand(
-                context,
-                "accelerateddamage config " + setting + (enabled ? " enable" : " disable"),
-                COMMAND_VISIBLE_TICKS);
+        type(context, "accelerateddamage config " + setting + (enabled ? " enable" : " disable"));
         ClientGameTestCommands.awaitChat(
                 context,
                 EnumAcceleratedDamageSetting.byKey(setting).displayName().getString()
                         + " is now "
                         + (enabled ? "enabled" : "disabled"));
         ClientGameTestStages.hold(context, AFTER_COMMAND_TICKS);
+    }
+
+    /** The typed command stands still for a moment, so that it can be read. */
+    private static void type(final ClientGameTestContext context, final String command) {
+        ClientGameTestStages.hold(
+                () ->
+                        ClientGameTestCommands.typeCommand(
+                                context, command, COMMAND_VISIBLE_TICKS));
     }
 
     private static String stageId(final Scene scene, final boolean accelerated) {
@@ -1379,6 +1381,11 @@ public final class AcceleratedDamageShowcase {
             if (this.heldKey != null) {
                 this.context.getInput().releaseKey(this.heldKey);
             }
+        }
+
+        /** Walks towards the mob behind the raised shield. */
+        private void advance(final int ticks) {
+            this.holding(options -> options.keyUp, () -> this.watch(ticks));
         }
 
         private void sneaking(final Function<Options, KeyMapping> key, final Runnable action) {
