@@ -254,6 +254,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         }
         server.runOnServer(
                 current -> {
+                    removeTarget(current, target);
                     final ServerPlayer player = current.getPlayerList().getPlayers().getFirst();
                     player.teleportTo(
                             current.getLevel(Level.NETHER),
@@ -281,12 +282,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                                 && client.gui.screen() == null,
                 JOIN_TIMEOUT_TICKS);
         requireNoCooldown(context, "after a respawn");
-        server.runOnServer(
-                current -> {
-                    removeTarget(current, target);
-                    restoreConfig();
-                    prepareArena(current);
-                });
+        server.runOnServer(AcceleratedDamageClientGameTest::prepareArena);
         context.waitTicks(SYNC_TICKS);
     }
 
