@@ -52,6 +52,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -201,7 +202,6 @@ public final class AcceleratedDamageShowcase {
     private static final int MOVED_IDLE_TICKS = 2;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int ACTION_TIMEOUT_TICKS = 100;
-    private static final int FUSE_LIMIT_TICKS = 60;
 
     private static final int PROTECTION_LEVEL = 4;
     private static final List<Item> NETHERITE =
@@ -888,7 +888,8 @@ public final class AcceleratedDamageShowcase {
                         take -> {
                             check(
                                     take.player().getHealth() == take.player().getMaxHealth(),
-                                    "No arrow may hurt the player, but it lost " + take.healthLost());
+                                    "No arrow may hurt the player, but it lost "
+                                            + take.healthLost());
                             return take.seen.size();
                         },
                         (off, on) -> off > 0.0D && on > 2.0D * off),
@@ -899,7 +900,7 @@ public final class AcceleratedDamageShowcase {
                         "Faster Effect Ticking: it explodes at once",
                         AcceleratedDamageConfig.FASTER_EFFECT_TICKING,
                         "",
-                        take -> "Fuse: %.2f s".formatted(seconds(take.fuseTicks)),
+                        take -> "Fuse: %.2f s".formatted(seconds(take.effectTicks)),
                         player -> {
                             wear(player, NETHERITE, Enchantments.BLAST_PROTECTION);
                             hold(player, new ItemStack(Items.FLINT_AND_STEEL));
@@ -907,7 +908,7 @@ public final class AcceleratedDamageShowcase {
                             return spawn(player, EntityTypes.CREEPER, MELEE_DISTANCE);
                         },
                         Take::lightCreeper,
-                        take -> take.fuseTicks,
+                        take -> take.effectTicks,
                         (off, on) -> off == 30.0D && on == 3.0D),
                 new Scene(
                         BLAZE,
@@ -1105,7 +1106,6 @@ public final class AcceleratedDamageShowcase {
         private String counter = "";
         private int tick;
         private double lastDamage;
-        private int fuseTicks;
 
         /** The projectiles that have flown in this take. */
         private final Set<Integer> seen = new HashSet<>();
@@ -1395,15 +1395,14 @@ public final class AcceleratedDamageShowcase {
 
         private void lightCreeper() {
             ClientGameTestPlayerActions.requireLookingAtEntity(this.context, this.target);
+            this.onServer(
+                    _ ->
+                            this.timed =
+                                    _ ->
+                                            this.target() instanceof Creeper creeper
+                                                    && creeper.isIgnited());
             this.context.getInput().pressKey(options -> options.keyUse);
-            this.holding(
-                    options -> options.keyDown,
-                    () -> {
-                        while (this.fuseTicks < FUSE_LIMIT_TICKS && this.isTargetAlive()) {
-                            this.fuseTicks++;
-                            this.tick();
-                        }
-                    });
+            this.holding(options -> options.keyDown, this::watchUntilTimed);
         }
     }
 
