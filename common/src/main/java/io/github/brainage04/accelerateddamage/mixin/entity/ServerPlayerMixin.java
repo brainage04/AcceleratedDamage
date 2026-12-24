@@ -1,17 +1,54 @@
 package io.github.brainage04.accelerateddamage.mixin.entity;
 
+import io.github.brainage04.accelerateddamage.AcceleratedDamage;
+import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.food.FoodData;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerMixin {
+    /**
+     * The attribute's own maximum outweighs every weapon's slowness. One shared instance, since
+     * {@code AttributeInstance.java:82} sends an update for any other.
+     */
+    @Unique
+    private static final AttributeModifier accelerateddamage$NO_ATTACK_COOLDOWN =
+            new AttributeModifier(
+                    Identifier.fromNamespaceAndPath(
+                            AcceleratedDamage.MOD_ID, "disable_attack_cooldown"),
+                    ((RangedAttribute) Attributes.ATTACK_SPEED.value()).getMaxValue(),
+                    AttributeModifier.Operation.ADD_VALUE);
+
+    /**
+     * A client works out the cooldown it shows from this attribute ({@code Player.java:1799}), so
+     * one without the mod shows none either. The modifier is never saved with the player.
+     */
+    @Inject(method = "updatePlayerAttributes", at = @At("TAIL"))
+    private void updatePlayerAttributes$hideAttackCooldown(final CallbackInfo ci) {
+        final AttributeInstance attackSpeed =
+                ((ServerPlayer) (Object) this).getAttribute(Attributes.ATTACK_SPEED);
+        if (AcceleratedDamageConfigManager.config().disableAttackCooldown()) {
+            attackSpeed.addOrUpdateTransientModifier(accelerateddamage$NO_ATTACK_COOLDOWN);
+        } else {
+            attackSpeed.removeModifier(accelerateddamage$NO_ATTACK_COOLDOWN);
+        }
+    }
+
     @Redirect(
             method = "tick",
             at =
