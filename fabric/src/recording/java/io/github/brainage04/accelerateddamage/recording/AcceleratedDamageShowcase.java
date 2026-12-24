@@ -620,7 +620,7 @@ public final class AcceleratedDamageShowcase {
                             teleport(player, MAIN_X, 0.0F);
                             return spawn(player, EntityTypes.RAVAGER, CROSSBOW_DISTANCE);
                         },
-                        take -> take.click(InputConstants.MOUSE_BUTTON_RIGHT, TRIDENT_CLICKS),
+                        take -> take.tap(TRIDENT_CLICKS),
                         Take::damage,
                         (off, on) -> off == 0.0D && on > 0.0D),
                 new Scene(
@@ -1341,6 +1341,16 @@ public final class AcceleratedDamageShowcase {
                     button,
                     CLICKS_PER_SECOND,
                     count);
+        }
+
+        /** Clicks at the same rate where some clicks do nothing: the trident is still away. */
+        private void tap(final int count) {
+            for (int tap = 0; tap < count; tap++) {
+                this.context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+                this.tick();
+                this.context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+                this.watch(SharedConstants.TICKS_PER_SECOND / CLICKS_PER_SECOND - 1);
+            }
         }
 
         private void holding(final Function<Options, KeyMapping> key, final Runnable action) {
