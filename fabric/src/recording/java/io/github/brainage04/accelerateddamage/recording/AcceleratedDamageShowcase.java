@@ -673,7 +673,7 @@ public final class AcceleratedDamageShowcase {
                             take.holding(options -> options.keyUp, take::watchUntilTimed);
                         },
                         take -> take.effectTicks,
-                        (off, on) -> isTimed(off, 100) && isTimed(on, 10)),
+                        (off, on) -> off == 100.0D && on == 10.0D),
                 new Scene(
                         "fire",
                         "A hit with Fire Aspect",
