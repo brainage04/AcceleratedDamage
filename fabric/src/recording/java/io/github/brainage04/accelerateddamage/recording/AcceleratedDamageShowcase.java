@@ -1029,6 +1029,19 @@ public final class AcceleratedDamageShowcase {
         context.runOnClient(client -> client.particleEngine.clearParticles());
 
         final Take take = new Take(context, server, scene, target, accelerated);
+        try {
+            return play(take, typesCommand, withInBoth);
+        } finally {
+            take.releaseHeldKey();
+        }
+    }
+
+    private static double play(
+            final Take take, final boolean typesCommand, final boolean withInBoth) {
+        final ClientGameTestContext context = take.context;
+        final TestDedicatedServerContext server = take.server;
+        final Scene scene = take.scene;
+        final boolean accelerated = take.accelerated;
         final boolean shoots = scene.id().equals(BLAZE) || scene.id().equals(SHIELD);
         if (shoots) {
             // The shield is up before the first shot, and the mob shoots before the cut.
@@ -1041,7 +1054,6 @@ public final class AcceleratedDamageShowcase {
                     "the player blocks with the shield");
         }
         if (shoots || scene.id().equals(THORNS)) {
-            // It then attacks at an even pace.
             take.wake();
         }
         if (scene.id().equals(BLAZE) && !accelerated) {
@@ -1064,11 +1076,11 @@ public final class AcceleratedDamageShowcase {
         final double result = take.result();
         ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
         if (shoots) {
-            // Nothing may hit the player once the shield is down.
+            // The shield stays up until the last shots have landed, which may not hurt either.
             take.rest();
             take.watch(RESULT_TICKS);
+            take.result();
         }
-        take.releaseHeldKey();
         server.runOnServer(minecraftServer -> running = null);
         AcceleratedDamage.LOGGER.info("{}: {}, events {}", id, take.counter, take.events);
         server.runOnServer(
