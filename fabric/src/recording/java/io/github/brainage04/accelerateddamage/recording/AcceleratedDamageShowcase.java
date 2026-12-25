@@ -1135,8 +1135,7 @@ public final class AcceleratedDamageShowcase {
         if (walk != null) {
             ClientGameTestStages.allowWalk(context, walk);
         }
-        ClientGameTestRecorder.showStep(
-                context, id, scene.title(), take.caption());
+        ClientGameTestRecorder.showStep(context, id, scene.title(), take.caption());
         if (typesCommand) {
             typeSetting(context, scene.setting(), accelerated);
             if (accelerated && !withInBoth && !scene.with().isEmpty()) {
@@ -1442,9 +1441,7 @@ public final class AcceleratedDamageShowcase {
             FilmMeasurements.click(
                     this.context,
                     this.stageId(),
-                    this.scene.title()
-                            + ". "
-                            + this.caption(),
+                    this.scene.title() + ". " + this.caption(),
                     button,
                     CLICKS_PER_SECOND,
                     count);
