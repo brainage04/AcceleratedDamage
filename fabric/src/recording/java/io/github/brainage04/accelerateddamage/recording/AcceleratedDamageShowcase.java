@@ -189,7 +189,7 @@ public final class AcceleratedDamageShowcase {
 
     private static final String WALKS_ON = "The player goes on walking while it happens";
 
-    /** Why the player walks in a scene. No other scene moves the player. */
+    /** Why the player walks in a scene. */
     private static final Map<String, String> WALKS =
             Map.of(
                     MACE, "The player steps off the ledge",
