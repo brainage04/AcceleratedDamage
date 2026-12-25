@@ -5,6 +5,7 @@ import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfig;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
+import io.github.brainage04.minecraftmodconventions.BlastStand;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
@@ -17,8 +18,10 @@ import io.github.brainage04.minecraftmodconventions.StageOptions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -69,6 +72,7 @@ import net.minecraft.world.level.levelgen.flat.FlatLevelGeneratorSettings;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The film of Accelerated Damage's showcase. Every scene is filmed twice from the same spot with
@@ -132,6 +136,13 @@ public final class AcceleratedDamageShowcase {
     private static final double RANGED_DISTANCE = 8.0D;
     private static final double SKELETON_DISTANCE = 5.0D;
     private static final double BLAZE_DISTANCE = 6.0D;
+
+    /** Far enough for a block between the two, and still in reach. */
+    private static final double CREEPER_DISTANCE = 3.1D;
+
+    private static final float CREEPER_PITCH = 5.0F;
+    private static final BlockPos CREEPER_GROUND = new BlockPos(MAIN_X, FLOOR_Y, 0);
+    private static final BlockPos CREEPER_SHIELD = new BlockPos(MAIN_X, STAND_Y, -2);
     private static final float MELEE_PITCH = 12.0F;
     private static final float DROP_PITCH = 26.0F;
     private static final float OVER_HEAD_PITCH = 22.0F;
@@ -160,7 +171,7 @@ public final class AcceleratedDamageShowcase {
 
     /** The scenes about the player itself, which the film shows from behind. */
     private static final Set<String> FROM_BEHIND =
-            Set.of("riptide", "poison", DROWNING, "freezing", SHIELD, BLAZE);
+            Set.of("riptide", POISON, DROWNING, FREEZING, SHIELD, BLAZE);
 
     /** A fully charged arrow leaves its critical particles right in front of the camera. */
     private static final Set<String> WITHOUT_PARTICLES = Set.of(MULTISHOT, BOW, CROSSBOW);
@@ -170,6 +181,26 @@ public final class AcceleratedDamageShowcase {
      * player still draws a bow or loads a crossbow.
      */
     private static final int CLICKS_PER_SECOND = 5;
+
+    private static final String THORNS = "thorns";
+    private static final String MACE = "mace";
+    private static final String POISON = "poison";
+    private static final String HEALING = "healing";
+    private static final String FREEZING = "freezing";
+    private static final String WALKS_ON = "The player goes on walking while it happens";
+
+    /** Why the player walks in a scene. No other scene moves the player. */
+    private static final Map<String, String> WALKS =
+            Map.of(
+                    MACE, "The player steps off the ledge",
+                    FREEZING, "The player steps into the powder snow",
+                    THORNS, "The ledge behind the player keeps the two together",
+                    POISON, WALKS_ON,
+                    HEALING, WALKS_ON,
+                    DROWNING, WALKS_ON,
+                    SHIELD, WALKS_ON,
+                    BLAZE, WALKS_ON,
+                    CONDUIT, WALKS_ON);
 
     private static final int AXE_CLICKS = 10;
     private static final int SMASH_CLICKS = 10;
@@ -182,7 +213,6 @@ public final class AcceleratedDamageShowcase {
     private static final float TOUGH_TARGET_HEALTH = 200.0F;
 
     private static final int BETWEEN_SHOTS_TICKS = 4;
-    private static final String THORNS = "thorns";
     private static final int BLAZE_BURNING_TICKS = 30;
     private static final int BLAZE_TICKS = 60;
     private static final int HEALING_TICKS = 20;
@@ -273,6 +303,9 @@ public final class AcceleratedDamageShowcase {
 
     /** The take whose numbers the server counts now. Only the server thread uses it. */
     private static Take running;
+
+    /** Where the player stands through a blast. Only the server thread uses it. */
+    private static @Nullable BlastStand blastStand;
 
     private AcceleratedDamageShowcase() {}
 
@@ -519,7 +552,7 @@ public final class AcceleratedDamageShowcase {
                                         / take.player().getAttributeValue(Attributes.ATTACK_DAMAGE),
                         (off, on) -> isExact(on, SWORD_CLICKS) && off < on),
                 new Scene(
-                        "mace",
+                        MACE,
                         "Mace with Density, from a ledge",
                         "Vanilla behavior (a smash, then weak hits)",
                         "With Disable I-Frames: a smash, and full hits right after it",
@@ -652,7 +685,7 @@ public final class AcceleratedDamageShowcase {
                         Take::blocksFlown,
                         (off, on) -> off < 1.0D && on > 8.0D),
                 new Scene(
-                        "poison",
+                        POISON,
                         "Poison",
                         "Vanilla behavior (it hurts bit by bit)",
                         "Faster Effect Ticking: the same poison, much faster",
@@ -676,7 +709,9 @@ public final class AcceleratedDamageShowcase {
                                     take.context,
                                     "effect give @s minecraft:poison 5 1",
                                     COMMAND_VISIBLE_TICKS);
-                            take.holding(options -> options.keyUp, take::watchUntilTimed);
+                            take.holding(
+                                    options -> options.keyUp,
+                                    () -> take.watchUntilTimed("the poison wears off"));
                         },
                         take -> take.effectTicks,
                         (off, on) -> off == 100.0D && on == 10.0D),
@@ -707,9 +742,7 @@ public final class AcceleratedDamageShowcase {
                             take.context.getInput().pressKey(options -> options.keyAttack);
                             // The tick of the click burns too.
                             take.effectTicks = 1;
-                            take.sneaking(
-                                    options -> options.keyDown,
-                                    () -> take.time(player -> take.target().isOnFire()));
+                            take.time(player -> take.target().isOnFire(), "the husk stops burning");
                         },
                         take -> take.effectTicks,
                         (off, on) -> isTimed(off, 80) && isTimed(on, 8)),
@@ -731,7 +764,7 @@ public final class AcceleratedDamageShowcase {
                         take -> take.effectTicks,
                         (off, on) -> off == 32.0D && on == 3.0D),
                 new Scene(
-                        "healing",
+                        HEALING,
                         "Eating a Golden Apple",
                         "Vanilla behavior (you heal bit by bit)",
                         "Faster Effect Ticking with Faster Consuming: eaten and healed at once",
@@ -805,7 +838,7 @@ public final class AcceleratedDamageShowcase {
                         },
                         (off, on) -> off == 0.0D && on > 1.0D),
                 new Scene(
-                        "freezing",
+                        FREEZING,
                         "In powder snow",
                         "Vanilla behavior (you freeze slowly)",
                         "Faster Effect Ticking: you freeze fast, and it hurts",
@@ -910,8 +943,15 @@ public final class AcceleratedDamageShowcase {
                         player -> {
                             wear(player, NETHERITE, Enchantments.BLAST_PROTECTION);
                             hold(player, new ItemStack(Items.FLINT_AND_STEEL));
-                            teleport(player, MAIN_X, MELEE_PITCH);
-                            return spawn(player, EntityTypes.CREEPER, MELEE_DISTANCE);
+                            teleport(player, MAIN_X, CREEPER_PITCH);
+                            final int creeper =
+                                    spawn(player, EntityTypes.CREEPER, CREEPER_DISTANCE);
+                            blastStand =
+                                    BlastStand.behind(
+                                            player,
+                                            CREEPER_SHIELD,
+                                            player.level().getEntity(creeper).position());
+                            return creeper;
                         },
                         Take::lightCreeper,
                         take -> take.effectTicks,
@@ -1077,6 +1117,14 @@ public final class AcceleratedDamageShowcase {
         }
         final String id = stageId(scene, accelerated);
         ClientGameTestStages.markStage(id, StageOptions.DEFAULT.withLiveCaption());
+        if (!accelerated) {
+            ClientGameTestStages.allowNewStart(
+                    context, "Another weapon or effect, with its own target and distance");
+        }
+        final String walk = WALKS.get(scene.id());
+        if (walk != null) {
+            ClientGameTestStages.allowWalk(context, walk);
+        }
         ClientGameTestRecorder.showStep(
                 context, id, scene.title(), accelerated ? scene.accelerated() : scene.vanilla());
         if (typesCommand) {
@@ -1099,8 +1147,13 @@ public final class AcceleratedDamageShowcase {
         server.runOnServer(minecraftServer -> running = null);
         AcceleratedDamage.LOGGER.info("{}: {}, events {}", id, take.counter, take.events);
         server.runOnServer(
-                minecraftServer ->
-                        check(player(minecraftServer).isAlive(), "The player must survive " + id));
+                minecraftServer -> {
+                    final ServerPlayer player = player(minecraftServer);
+                    check(player.isAlive(), "The player must survive " + id);
+                    if (blastStand != null) {
+                        blastStand.requireUnharmed(player);
+                    }
+                });
         return result;
     }
 
@@ -1273,34 +1326,37 @@ public final class AcceleratedDamageShowcase {
         }
 
         /** Counts the ticks the effect lasts, from when it is first seen unless it already runs. */
-        private void time(final Predicate<ServerPlayer> effect) {
-            for (int tick = 0; tick < EFFECT_LIMIT_TICKS && !this.hasTimed; tick++) {
-                this.tick();
-                this.timeTick(effect);
-            }
+        private void time(final Predicate<ServerPlayer> effect, final String end) {
+            this.tick();
+            this.awaitEnd(
+                    () -> {
+                        final boolean lasts = effect.test(this.player());
+                        if (this.isTiming) {
+                            this.effectTicks++;
+                            this.hasTimed = !lasts;
+                        }
+                        this.isTiming |= lasts;
+                        return this.hasTimed;
+                    },
+                    end);
         }
 
-        private void timeTick(final Predicate<ServerPlayer> effect) {
-            if (this.hasTimed) {
-                return;
-            }
-            final boolean lasts =
-                    this.server.computeOnServer(current -> effect.test(this.player()));
-            if (this.isTiming) {
-                this.effectTicks++;
-                this.hasTimed = !lasts;
-            }
-            this.isTiming |= lasts;
+        private void awaitEnd(final BooleanSupplier hasEnded, final String end) {
+            ClientGameTestWaits.waitForServer(
+                    this.context,
+                    this.server,
+                    _ -> hasEnded.getAsBoolean(),
+                    EFFECT_LIMIT_TICKS,
+                    end);
         }
 
         private void watch(final int ticks) {
             this.context.waitTicks(ticks);
         }
 
-        private void watchUntilTimed() {
-            for (int tick = 0; tick < EFFECT_LIMIT_TICKS && !this.hasTimed; tick++) {
-                this.tick();
-            }
+        private void watchUntilTimed(final String end) {
+            this.tick();
+            this.awaitEnd(() -> this.hasTimed, end);
         }
 
         private void watchUntilDead(final int ticks) {
@@ -1415,7 +1471,7 @@ public final class AcceleratedDamageShowcase {
             // The first tick of eating has passed when it is first seen.
             this.effectTicks = 1;
             try {
-                this.time(LivingEntity::isUsingItem);
+                this.time(LivingEntity::isUsingItem, "the food is eaten");
             } finally {
                 this.context.getInput().releaseKey(options -> options.keyUse);
             }
@@ -1443,7 +1499,7 @@ public final class AcceleratedDamageShowcase {
                                             this.target() instanceof Creeper creeper
                                                     && creeper.isIgnited());
             this.context.getInput().pressKey(options -> options.keyUse);
-            this.holding(options -> options.keyDown, this::watchUntilTimed);
+            this.watchUntilTimed("the creeper explodes");
         }
     }
 
@@ -1602,6 +1658,9 @@ public final class AcceleratedDamageShowcase {
     private static void reset(final ServerPlayer player) {
         final Predicate<Entity> leftover = entity -> !(entity instanceof Player);
         player.level().getEntities(player, PLATFORM, leftover).forEach(Entity::discard);
+        blastStand = null;
+        fill(player.level(), CREEPER_SHIELD, CREEPER_SHIELD, Blocks.AIR);
+        fill(player.level(), CREEPER_GROUND, CREEPER_GROUND, Blocks.SMOOTH_QUARTZ);
         // The last scene's number would still be fading over the hotbar.
         player.sendOverlayMessage(Component.empty());
         player.stopUsingItem();
