@@ -61,11 +61,7 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     context.assertTrue(
                             run(dispatcher, reader, command) == SUCCESS
                                     && output.take()
-                                            .equals(
-                                                    List.of(
-                                                            PREFIX
-                                                                    + stateLine(
-                                                                            setting, "enabled"))),
+                                            .equals(List.of(PREFIX + stateLine(setting, "On"))),
                             command + " must report the setting's state");
                 }
                 context.assertTrue(
@@ -75,7 +71,7 @@ public final class AcceleratedDamageConfigCommandScenarios {
                                                 List.of(
                                                         PREFIX
                                                                 + setting.displayName().getString()
-                                                                + " is now disabled."))
+                                                                + " is now Off."))
                                 && !setting.get(AcceleratedDamageConfigManager.config())
                                 && read(file).contains(quoted(setting) + ": false"),
                         setting.key() + " disable must apply at once and be saved");
@@ -112,8 +108,8 @@ public final class AcceleratedDamageConfigCommandScenarios {
                                                     setting
                                                                     == EnumAcceleratedDamageSetting
                                                                             .INSTANT_SHOOT
-                                                            ? "disabled"
-                                                            : "enabled"))
+                                                            ? "Off"
+                                                            : "On"))
                             .toList();
             context.assertTrue(
                     reloadLines.equals(
@@ -177,7 +173,7 @@ public final class AcceleratedDamageConfigCommandScenarios {
 
     private static String stateLine(
             final EnumAcceleratedDamageSetting setting, final String state) {
-        return setting.displayName().getString() + " is " + state + ".";
+        return setting.displayName().getString() + ": " + state;
     }
 
     private static List<String> under(final String heading, final List<String> lines) {
