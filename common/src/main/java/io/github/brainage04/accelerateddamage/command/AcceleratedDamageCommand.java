@@ -79,7 +79,9 @@ public final class AcceleratedDamageCommand {
             return Commands.LEVEL_GAMEMASTERS.check(source.permissions())
                     || source.getServer().isSingleplayerOwner(player.nameAndId());
         }
-        return Commands.LEVEL_OWNERS.check(source.permissions());
+        // A function is compiled without a server, at function-permission-level of
+        // server.properties (Commands.createCompilationContext).
+        return source.getServer() != null && Commands.LEVEL_OWNERS.check(source.permissions());
     }
 
     private static int showAll(final CommandSourceStack source) {

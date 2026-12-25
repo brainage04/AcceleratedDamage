@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -158,7 +159,12 @@ public final class AcceleratedDamageConfigCommandScenarios {
                     refuses(dispatcher, player), "config must require operator permission");
             context.assertTrue(
                     refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.GAMEMASTER)),
-                    "command blocks and functions must not change settings every world shares");
+                    "command blocks must not change settings every world shares");
+            context.assertTrue(
+                    refuses(
+                            dispatcher,
+                            Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)),
+                    "functions compiled at level 4 must not change settings every world shares");
             context.assertTrue(
                     !refuses(dispatcher, player.withPermission(LevelBasedPermissionSet.OWNER)),
                     "the console must be able to change settings");
