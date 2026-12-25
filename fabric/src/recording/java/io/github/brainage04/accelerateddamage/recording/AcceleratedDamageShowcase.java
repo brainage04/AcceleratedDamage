@@ -162,6 +162,7 @@ public final class AcceleratedDamageShowcase {
     private static final String BOW = "bow";
     private static final String CROSSBOW = "crossbow";
     private static final String DROWNING = "drowning";
+    private static final String CREEPER = "creeper";
     private static final String CONDUIT = "conduit";
     private static final String SHIELD = "shield";
     private static final String BLAZE = "blaze";
@@ -226,6 +227,11 @@ public final class AcceleratedDamageShowcase {
 
     private static final int SHOOTING_TICKS = 85;
     private static final int EFFECT_LIMIT_TICKS = 120;
+
+    /** The fast fuse lasts three ticks, too short to see the creeper swell. */
+    private static final int SLOWED_TICK_RATE = SharedConstants.TICKS_PER_SECOND / 10;
+
+    private static final String SLOWED_CAPTION = "Faster Effect Ticking, 10 times slower";
 
     private static final int COMMAND_VISIBLE_TICKS = 4;
     private static final int AFTER_COMMAND_TICKS = 10;
@@ -465,8 +471,11 @@ public final class AcceleratedDamageShowcase {
         final List<String> failures = new ArrayList<>();
         for (final Scene scene : scenes()) {
             final boolean types = typed.add(scene.setting());
-            final double off = film(context, server, scene, false, types);
-            final double on = film(context, server, scene, true, types);
+            final double off = film(context, server, scene, false, types, false);
+            final double on = film(context, server, scene, true, types, false);
+            if (scene.id().equals(CREEPER)) {
+                film(context, server, scene, true, false, true);
+            }
             AcceleratedDamage.LOGGER.info("{}: off {}, on {}", scene.id(), off, on);
             if (!scene.difference().shows(off, on)) {
                 failures.add(scene.id() + ": off " + off + ", on " + on);
@@ -933,7 +942,7 @@ public final class AcceleratedDamageShowcase {
                         },
                         (off, on) -> off > 0.0D && on > 2.0D * off),
                 new Scene(
-                        "creeper",
+                        CREEPER,
                         "Lighting a creeper",
                         "Vanilla behavior (it hisses before it explodes)",
                         "Faster Effect Ticking: it explodes at once",
@@ -1024,7 +1033,8 @@ public final class AcceleratedDamageShowcase {
             final TestDedicatedServerContext server,
             final Scene scene,
             final boolean accelerated,
-            final boolean typesCommand) {
+            final boolean typesCommand,
+            final boolean slowed) {
         // Otherwise the target rejects most swings, whatever the cooldown.
         final boolean withInBoth = scene.id().equals(AXE);
         final int target =
@@ -1083,7 +1093,7 @@ public final class AcceleratedDamageShowcase {
         // The last scene's smoke can outlive the cut.
         context.runOnClient(client -> client.particleEngine.clearParticles());
 
-        final Take take = new Take(context, server, scene, target, accelerated);
+        final Take take = new Take(context, server, scene, target, accelerated, slowed);
         try {
             return play(take, typesCommand, withInBoth);
         } finally {
@@ -1115,7 +1125,7 @@ public final class AcceleratedDamageShowcase {
             // Vanilla's blaze burns for three seconds before it shoots.
             context.waitTicks(BLAZE_BURNING_TICKS);
         }
-        final String id = stageId(scene, accelerated);
+        final String id = take.stageId();
         ClientGameTestStages.markStage(id, StageOptions.DEFAULT.withLiveCaption());
         if (!accelerated) {
             ClientGameTestStages.allowNewStart(
@@ -1126,17 +1136,32 @@ public final class AcceleratedDamageShowcase {
             ClientGameTestStages.allowWalk(context, walk);
         }
         ClientGameTestRecorder.showStep(
-                context, id, scene.title(), accelerated ? scene.accelerated() : scene.vanilla());
+                context, id, scene.title(), take.caption());
         if (typesCommand) {
             typeSetting(context, scene.setting(), accelerated);
             if (accelerated && !withInBoth && !scene.with().isEmpty()) {
                 typeSetting(context, scene.with(), true);
             }
         }
+        if (take.slowed) {
+            ClientGameTestCommands.typeCommand(
+                    context, "tick rate " + SLOWED_TICK_RATE, COMMAND_VISIBLE_TICKS);
+            context.waitFor(
+                    client -> client.level.tickRateManager().tickrate() == SLOWED_TICK_RATE,
+                    ACTION_TIMEOUT_TICKS);
+        }
         server.runOnServer(minecraftServer -> running = take);
         scene.act().play(take);
         take.watch(RESULT_TICKS);
         final double result = take.result();
+        if (take.slowed) {
+            // Typed at this speed, the way back would take longer than the blast.
+            server.runOnServer(
+                    minecraftServer ->
+                            minecraftServer
+                                    .tickRateManager()
+                                    .setTickRate(SharedConstants.TICKS_PER_SECOND));
+        }
         ClientGameTestStages.endStage(context, id, HOLD_AFTER_END_TICKS);
         if (shoots) {
             // The shield stays up until the last shots have landed, which may not hurt either.
@@ -1171,10 +1196,6 @@ public final class AcceleratedDamageShowcase {
         ClientGameTestStages.hold(context, AFTER_COMMAND_TICKS);
     }
 
-    private static String stageId(final Scene scene, final boolean accelerated) {
-        return "accelerateddamage." + scene.id() + (accelerated ? ".on" : ".off");
-    }
-
     /** One filmed take: its inputs, its counter and what it measured. */
     private static final class Take {
         private final ClientGameTestContext context;
@@ -1182,6 +1203,7 @@ public final class AcceleratedDamageShowcase {
         private final Scene scene;
         private final int target;
         private final boolean accelerated;
+        private final boolean slowed;
         private MinecraftServer minecraftServer;
         private String counter = "";
         private int tick;
@@ -1214,12 +1236,26 @@ public final class AcceleratedDamageShowcase {
                 final TestDedicatedServerContext server,
                 final Scene scene,
                 final int target,
-                final boolean accelerated) {
+                final boolean accelerated,
+                final boolean slowed) {
             this.context = context;
             this.server = server;
             this.scene = scene;
             this.target = target;
             this.accelerated = accelerated;
+            this.slowed = slowed;
+        }
+
+        private String stageId() {
+            return "accelerateddamage."
+                    + this.scene.id()
+                    + (this.slowed ? ".slow" : this.accelerated ? ".on" : ".off");
+        }
+
+        private String caption() {
+            return this.slowed
+                    ? SLOWED_CAPTION
+                    : this.accelerated ? this.scene.accelerated() : this.scene.vanilla();
         }
 
         private ServerPlayer player() {
@@ -1405,10 +1441,10 @@ public final class AcceleratedDamageShowcase {
         private void click(final int button, final int count) {
             FilmMeasurements.click(
                     this.context,
-                    stageId(this.scene, this.accelerated),
+                    this.stageId(),
                     this.scene.title()
                             + ". "
-                            + (this.accelerated ? this.scene.accelerated() : this.scene.vanilla()),
+                            + this.caption(),
                     button,
                     CLICKS_PER_SECOND,
                     count);
