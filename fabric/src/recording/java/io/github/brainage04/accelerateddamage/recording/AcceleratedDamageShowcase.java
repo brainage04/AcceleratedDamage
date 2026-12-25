@@ -231,7 +231,8 @@ public final class AcceleratedDamageShowcase {
     /** The fast fuse lasts three ticks, too short to see the creeper swell. */
     private static final int SLOWED_TICK_RATE = SharedConstants.TICKS_PER_SECOND / 10;
 
-    private static final String SLOWED_CAPTION = "Faster Effect Ticking, 10 times slower";
+    private static final String SLOWED = "10 times slower";
+    private static final String SLOWED_CAPTION = "Faster Effect Ticking, " + SLOWED;
 
     private static final int COMMAND_VISIBLE_TICKS = 4;
     private static final int AFTER_COMMAND_TICKS = 10;
@@ -1135,7 +1136,18 @@ public final class AcceleratedDamageShowcase {
         if (walk != null) {
             ClientGameTestStages.allowWalk(context, walk);
         }
-        ClientGameTestRecorder.showStep(context, id, scene.title(), take.caption());
+        if (take.slowed) {
+            FilmMeasurements.showNamedStep(
+                    context,
+                    id,
+                    scene.title(),
+                    take.caption(),
+                    "",
+                    SLOWED,
+                    "the tick rate that the scene types is a tenth of the normal one");
+        } else {
+            ClientGameTestRecorder.showStep(context, id, scene.title(), take.caption());
+        }
         if (typesCommand) {
             typeSetting(context, scene.setting(), accelerated);
             if (accelerated && !withInBoth && !scene.with().isEmpty()) {
