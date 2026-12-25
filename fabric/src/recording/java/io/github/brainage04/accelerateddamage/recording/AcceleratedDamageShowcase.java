@@ -165,6 +165,11 @@ public final class AcceleratedDamageShowcase {
     private static final String CONDUIT = "conduit";
     private static final String SHIELD = "shield";
     private static final String BLAZE = "blaze";
+    private static final String THORNS = "thorns";
+    private static final String MACE = "mace";
+    private static final String POISON = "poison";
+    private static final String HEALING = "healing";
+    private static final String FREEZING = "freezing";
 
     /** They would be over before their action, so each types its setting during the scene. */
     private static final Set<String> ACCELERATED_LATE = Set.of(DROWNING, CONDUIT);
@@ -182,11 +187,6 @@ public final class AcceleratedDamageShowcase {
      */
     private static final int CLICKS_PER_SECOND = 5;
 
-    private static final String THORNS = "thorns";
-    private static final String MACE = "mace";
-    private static final String POISON = "poison";
-    private static final String HEALING = "healing";
-    private static final String FREEZING = "freezing";
     private static final String WALKS_ON = "The player goes on walking while it happens";
 
     /** Why the player walks in a scene. No other scene moves the player. */
