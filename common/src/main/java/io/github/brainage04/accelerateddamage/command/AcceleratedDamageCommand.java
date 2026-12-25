@@ -83,20 +83,20 @@ public final class AcceleratedDamageCommand {
     }
 
     private static int showAll(final CommandSourceStack source) {
-        send(source, prefixed(ChatFormatting.YELLOW, text("settings", "Settings:")));
+        send(source, prefixed(ChatFormatting.GRAY, text("settings", "Settings:")));
         showEverySetting(source);
         return Command.SINGLE_SUCCESS;
     }
 
     private static void showEverySetting(final CommandSourceStack source) {
         for (EnumAcceleratedDamageSetting setting : EnumAcceleratedDamageSetting.ALL) {
-            send(source, stateLine(setting).withStyle(ChatFormatting.YELLOW));
+            send(source, stateLine(setting).withStyle(ChatFormatting.GRAY));
         }
     }
 
     private static int showOne(
             final CommandSourceStack source, final EnumAcceleratedDamageSetting setting) {
-        send(source, prefixed(ChatFormatting.YELLOW, stateLine(setting)));
+        send(source, prefixed(ChatFormatting.GRAY, stateLine(setting)));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -151,13 +151,15 @@ public final class AcceleratedDamageCommand {
     private static MutableComponent stateLine(final EnumAcceleratedDamageSetting setting) {
         return text(
                 "state",
-                "%s is %s.",
+                "%s: %s",
                 setting.displayName(),
                 state(setting.get(AcceleratedDamageConfigManager.config())));
     }
 
     private static Component state(final boolean enabled) {
-        return enabled ? text("enabled", "enabled") : text("disabled", "disabled");
+        return enabled
+                ? text("enabled", "On").withStyle(ChatFormatting.GREEN)
+                : text("disabled", "Off").withStyle(ChatFormatting.RED);
     }
 
     /** Players may not have the mod, so every text carries its English. */
