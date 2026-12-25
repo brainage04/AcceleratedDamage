@@ -1114,7 +1114,7 @@ public final class AcceleratedDamageShowcase {
                 context,
                 EnumAcceleratedDamageSetting.byKey(setting).displayName().getString()
                         + " is now "
-                        + (enabled ? "enabled" : "disabled"));
+                        + (enabled ? "On" : "Off"));
         ClientGameTestStages.hold(context, AFTER_COMMAND_TICKS);
     }
 
