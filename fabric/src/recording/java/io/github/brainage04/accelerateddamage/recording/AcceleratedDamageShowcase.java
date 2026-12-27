@@ -227,7 +227,6 @@ public final class AcceleratedDamageShowcase {
     private static final int SHOOTING_TICKS = 85;
     private static final int EFFECT_LIMIT_TICKS = 120;
 
-    private static final int COMMAND_VISIBLE_TICKS = 4;
     private static final int AFTER_COMMAND_TICKS = 10;
     private static final int SETTLE_TICKS = 40;
     private static final int RESULT_TICKS = 4;
@@ -706,9 +705,7 @@ public final class AcceleratedDamageShowcase {
                                             take.timed =
                                                     player -> player.hasEffect(MobEffects.POISON));
                             ClientGameTestCommands.typeCommand(
-                                    take.context,
-                                    "effect give @s minecraft:poison 5 1",
-                                    COMMAND_VISIBLE_TICKS);
+                                    take.context, "effect give @s minecraft:poison 5 1");
                             take.holding(
                                     options -> options.keyUp,
                                     () -> take.watchUntilTimed("the poison wears off"));
@@ -1161,8 +1158,7 @@ public final class AcceleratedDamageShowcase {
             final ClientGameTestContext context, final String setting, final boolean enabled) {
         ClientGameTestCommands.typeCommand(
                 context,
-                "accelerateddamage config " + setting + (enabled ? " enable" : " disable"),
-                COMMAND_VISIBLE_TICKS);
+                "accelerateddamage config " + setting + (enabled ? " enable" : " disable"));
         ClientGameTestCommands.awaitChat(
                 context,
                 EnumAcceleratedDamageSetting.byKey(setting).displayName().getString()

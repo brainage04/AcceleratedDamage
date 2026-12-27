@@ -16,12 +16,12 @@ public final class AcceleratedDamage {
     private AcceleratedDamage() {}
 
     public static void initialize(final IAcceleratedDamagePlatform platform) {
-        LOGGER.info("{} initialising...", MOD_NAME);
+        LOGGER.info("{} initializing...", MOD_NAME);
         AcceleratedDamageConfigManager.initialize(platform.configDirectory());
         platform.registerServerStarted(ServerContext::set);
         platform.registerServerStopped(ServerContext::clear);
         platform.registerCommands(AcceleratedDamageCommand::initialize);
         EffectSyncTicker.initialize(platform);
-        LOGGER.info("{} initialised.", MOD_NAME);
+        LOGGER.info("{} initialized.", MOD_NAME);
     }
 }
