@@ -10,7 +10,7 @@ import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigMana
 import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,10 +76,10 @@ public final class AcceleratedDamageCommand {
         }
         final ServerPlayer player = source.getPlayer();
         if (player != null && source.withSource(player.commandSource()) == source) {
-            return Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+            return CommandPermissionLevels.LEVEL_GAMEMASTERS.check(source.permissions())
                     || source.getServer().isSingleplayerOwner(player.nameAndId());
         }
-        return Commands.LEVEL_OWNERS.check(source.permissions());
+        return CommandPermissionLevels.LEVEL_OWNERS.check(source.permissions());
     }
 
     private static int showAll(final CommandSourceStack source) {
