@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:attack_cooldown",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 20,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:attack_cooldown_is_hidden_from_clients_without_a_trace"
+}
