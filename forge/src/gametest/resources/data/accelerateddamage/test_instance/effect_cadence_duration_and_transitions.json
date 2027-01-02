@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:effect_cadence",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 20,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:effect_cadence_duration_and_transitions"
+}

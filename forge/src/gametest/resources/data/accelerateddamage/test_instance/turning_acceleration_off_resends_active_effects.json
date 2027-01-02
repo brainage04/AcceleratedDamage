@@ -1,0 +1,7 @@
+{
+  "environment": "accelerateddamage:effect_sync",
+  "structure": "minecraftmodconventions:empty",
+  "max_ticks": 100,
+  "type": "minecraft:function",
+  "function": "accelerateddamage:turning_acceleration_off_resends_active_effects"
+}
