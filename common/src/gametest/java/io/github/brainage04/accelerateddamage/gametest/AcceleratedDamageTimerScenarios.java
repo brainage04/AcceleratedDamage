@@ -50,6 +50,7 @@ public final class AcceleratedDamageTimerScenarios {
                 assertAirLoss(context, EntityTypes.SALMON, elapsed);
                 assertAirLoss(context, EntityTypes.AXOLOTL, elapsed);
                 assertAirLoss(context, EntityTypes.NAUTILUS, elapsed);
+                assertLivingAirSupply(context, enabled);
 
                 final Allay allay = create(context, EntityTypes.ALLAY);
                 allay.setHealth(5.0F);
@@ -81,6 +82,51 @@ public final class AcceleratedDamageTimerScenarios {
         }
         assertConsumingTimes(context);
         context.succeed();
+    }
+
+    private static void assertLivingAirSupply(final GameTestHelper context, final boolean enabled) {
+        final ServerLevel level = context.getLevel();
+        final Goat dry = create(context, EntityTypes.GOAT);
+        try {
+            dry.setAirSupply(260);
+            dry.baseTick();
+            context.assertTrue(
+                    dry.getAirSupply() == (enabled ? 300 : 264),
+                    "Air supply must refill on the selected timeline out of water");
+            dry.setAirSupply(299);
+            dry.baseTick();
+            context.assertTrue(dry.getAirSupply() == 300, "Refilling must reach maximum air");
+        } finally {
+            dry.discard();
+        }
+
+        final BlockPos center = context.absolutePos(new BlockPos(3, 3, 3));
+        final Map<BlockPos, BlockState> originalBlocks = new LinkedHashMap<>();
+        final Goat wet = create(context, EntityTypes.GOAT);
+        try {
+            for (BlockPos pos :
+                    BlockPos.betweenClosed(center.offset(0, -2, 0), center.offset(0, 2, 0))) {
+                originalBlocks.put(pos.immutable(), level.getBlockState(pos));
+                level.setBlockAndUpdate(pos, Blocks.WATER.defaultBlockState());
+            }
+            wet.setAirSupply(100);
+            wet.baseTick();
+            context.assertTrue(
+                    wet.getAirSupply() == (enabled ? 90 : 99),
+                    "Drowning air loss must advance on the selected timeline under water");
+            final float health = wet.getHealth();
+            wet.setAirSupply(-15);
+            wet.baseTick();
+            context.assertTrue(
+                    wet.getAirSupply() == (enabled ? -5 : -16)
+                            && wet.getHealth() == (enabled ? health - 2.0F : health),
+                    "A mid-tick drowning hit must keep the remaining air-loss steps");
+        } finally {
+            wet.discard();
+            for (Map.Entry<BlockPos, BlockState> entry : originalBlocks.entrySet()) {
+                level.setBlockAndUpdate(entry.getKey(), entry.getValue());
+            }
+        }
     }
 
     private static void assertConsumingTimes(final GameTestHelper context) {

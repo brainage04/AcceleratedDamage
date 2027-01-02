@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "io.github.brainage04.accelerateddamage.neoforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["LivingEntityAirMixin"],
+  "injectors": {"defaultRequire": 1},
+  "overwrites": {"requireAnnotations": true}
+}
