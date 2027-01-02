@@ -16,6 +16,9 @@ displayURL="https://github.com/brainage04/AcceleratedDamage"
 [[mixins]]
 config="accelerateddamage.mixins.json"
 
+[[mixins]]
+config="accelerateddamage.neoforge.mixins.json"
+
 [[dependencies.accelerateddamage]]
 modId="neoforge"
 type="required"
