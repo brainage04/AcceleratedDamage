@@ -5,10 +5,13 @@ import static net.minecraft.commands.Commands.literal;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.accelerateddamage.AcceleratedDamage;
 import io.github.brainage04.accelerateddamage.config.AcceleratedDamageConfigManager;
 import io.github.brainage04.accelerateddamage.config.EnumAcceleratedDamageSetting;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,10 +23,12 @@ public final class AcceleratedDamageCommand {
 
     private AcceleratedDamageCommand() {}
 
-    public static void initialize(final CommandDispatcher<CommandSourceStack> dispatcher) {
+    public static void initialize(
+            final CommandDispatcher<CommandSourceStack> dispatcher,
+            final Predicate<CommandSourceStack> permission) {
         final LiteralArgumentBuilder<CommandSourceStack> config =
                 literal("config")
-                        .requires(AcceleratedDamageCommand::mayConfigure)
+                        .requires(permission)
                         .executes(context -> showAll(context.getSource()))
                         .then(literal("status").executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));
@@ -70,19 +75,28 @@ public final class AcceleratedDamageCommand {
      * Operators and the owner of a single-player world. Not command blocks, signs and functions,
      * since one file applies to every world.
      */
-    private static boolean mayConfigure(final CommandSourceStack source) {
+    public static boolean mayConfigure(final CommandSourceStack source) {
         if (source.isSilent()) {
             return false; // Functions run silent (FunctionCommand.java:107).
         }
         final ServerPlayer player = source.getPlayer();
         if (player != null && source.withSource(player.commandSource()) == source) {
-            return Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+            return Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(source)
                     || source.getServer().isSingleplayerOwner(player.nameAndId());
         }
-        return Commands.LEVEL_OWNERS.check(source.permissions());
+        return source.getServer() != null
+                && Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS).test(source);
     }
 
-    private static int showAll(final CommandSourceStack source) {
+    private static void requireAllowed(final CommandSourceStack source)
+            throws CommandSyntaxException {
+        if (!mayConfigure(source)) {
+            throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+        }
+    }
+
+    private static int showAll(final CommandSourceStack source) throws CommandSyntaxException {
+        requireAllowed(source);
         send(source, prefixed(ChatFormatting.GRAY, text("settings", "Settings:")));
         showEverySetting(source);
         return Command.SINGLE_SUCCESS;
@@ -95,7 +109,9 @@ public final class AcceleratedDamageCommand {
     }
 
     private static int showOne(
-            final CommandSourceStack source, final EnumAcceleratedDamageSetting setting) {
+            final CommandSourceStack source, final EnumAcceleratedDamageSetting setting)
+            throws CommandSyntaxException {
+        requireAllowed(source);
         send(source, prefixed(ChatFormatting.GRAY, stateLine(setting)));
         return Command.SINGLE_SUCCESS;
     }
@@ -103,7 +119,9 @@ public final class AcceleratedDamageCommand {
     private static int change(
             final CommandSourceStack source,
             final EnumAcceleratedDamageSetting setting,
-            final boolean enabled) {
+            final boolean enabled)
+            throws CommandSyntaxException {
+        requireAllowed(source);
         if (!AcceleratedDamageConfigManager.set(setting, enabled)) {
             return fail(
                     source,
@@ -127,7 +145,8 @@ public final class AcceleratedDamageCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static int reload(final CommandSourceStack source) {
+    private static int reload(final CommandSourceStack source) throws CommandSyntaxException {
+        requireAllowed(source);
         if (!AcceleratedDamageConfigManager.reload()) {
             return fail(
                     source,

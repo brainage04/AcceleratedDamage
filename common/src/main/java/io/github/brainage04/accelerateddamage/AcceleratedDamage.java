@@ -20,7 +20,10 @@ public final class AcceleratedDamage {
         AcceleratedDamageConfigManager.initialize(platform.configDirectory());
         platform.registerServerStarted(ServerContext::set);
         platform.registerServerStopped(ServerContext::clear);
-        platform.registerCommands(AcceleratedDamageCommand::initialize);
+        platform.registerCommands(
+                dispatcher ->
+                        AcceleratedDamageCommand.initialize(
+                                dispatcher, platform.settingsPermission()));
         EffectSyncTicker.initialize(platform);
         LOGGER.info("{} initialized.", MOD_NAME);
     }
