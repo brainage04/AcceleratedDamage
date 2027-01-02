@@ -3,7 +3,6 @@ package io.github.brainage04.accelerateddamage.mixin.entity;
 import io.github.brainage04.accelerateddamage.util.VanillaConstants;
 import io.github.brainage04.accelerateddamage.util.VirtualTime;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.bee.Bee;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -56,7 +55,7 @@ public abstract class BeeMixin {
             if (ticks % VanillaConstants.BEE_STING_CHECK_INTERVAL == 0
                     && self.getRandom()
                                     .nextInt(
-                                            Mth.clamp(
+                                            Math.clamp(
                                                     VanillaConstants.BEE_STING_ODDS_CEILING - ticks,
                                                     1,
                                                     VanillaConstants.BEE_STING_ODDS_CEILING))

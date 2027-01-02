@@ -20,7 +20,6 @@ import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity.RemovalReason;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.InsideBlockEffectType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -28,6 +27,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.EvokerFangs;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
@@ -196,7 +196,9 @@ public final class AcceleratedDamageGameTestScenarios {
                 assertEquals(
                         19.0F, vanillaFire.getHealth(), "Expected one vanilla fire damage tick");
 
-                final Zombie vanillaFreeze = createZombie(context);
+                // In 26.4.1 #minecraft:undead (including zombies) is in immune_to_freezing, so
+                // freeze checks use a non-undead 20-HP mob instead.
+                final Villager vanillaFreeze = createFreezable(context);
                 vanillaFreeze.setHealth(20.0F);
                 vanillaFreeze.setTicksFrozen(vanillaFreeze.getTicksRequiredToFreeze() + 200);
                 tickFreeze(vanillaFreeze, 10);
@@ -207,7 +209,7 @@ public final class AcceleratedDamageGameTestScenarios {
             }
 
             TestConfig.setAll(true, true, false, false);
-            final Zombie acceleratedFreeze = createZombie(context);
+            final Villager acceleratedFreeze = createFreezable(context);
             acceleratedFreeze.setHealth(20.0F);
             acceleratedFreeze.setTicksFrozen(acceleratedFreeze.getTicksRequiredToFreeze() + 200);
             tickFreeze(acceleratedFreeze, 10);
@@ -216,9 +218,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     acceleratedFreeze.getHealth(),
                     "Expected ten compressed freeze damage ticks across forty virtual ticks");
 
-            final Zombie acceleratedThaw = createZombie(context);
-            // aiStep also runs the zombie's randomized sunlight ignition. Fire clears freezing.
-            acceleratedThaw.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+            final Villager acceleratedThaw = createFreezable(context);
             acceleratedThaw.setNoAi(true);
             acceleratedThaw.setPos(context.absoluteVec(new Vec3(3.5, 6.0, 3.5)));
             acceleratedThaw.setTicksFrozen(acceleratedThaw.getTicksRequiredToFreeze() + 20);
@@ -229,7 +229,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     acceleratedThaw.getTicksFrozen(),
                     "Expected thawing to advance ten times faster without underflow");
 
-            final Zombie acceleratedBuildUp = createZombie(context);
+            final Villager acceleratedBuildUp = createFreezable(context);
             acceleratedBuildUp.setTicksFrozen(acceleratedBuildUp.getTicksRequiredToFreeze() - 15);
             InsideBlockEffectType.FREEZE.effect().accept(acceleratedBuildUp);
             assertEquals(
@@ -243,7 +243,7 @@ public final class AcceleratedDamageGameTestScenarios {
                     "Expected accelerated freeze build-up to stop at the fully frozen threshold");
 
             AcceleratedDamageConfigManager.config().setFasterEffectTicking(false);
-            final Zombie vanillaBuildUp = createZombie(context);
+            final Villager vanillaBuildUp = createFreezable(context);
             InsideBlockEffectType.FREEZE.effect().accept(vanillaBuildUp);
             assertEquals(
                     1, vanillaBuildUp.getTicksFrozen(), "Expected vanilla powder snow build-up");
@@ -735,14 +735,22 @@ public final class AcceleratedDamageGameTestScenarios {
         }
     }
 
-    private static void tickFreeze(final Zombie zombie, final int applications) {
-        // aiStep also runs the zombie's randomized sunlight ignition. Freezing ignores armour.
-        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+    private static Villager createFreezable(final GameTestHelper context) {
+        final Villager villager =
+                EntityTypes.VILLAGER.create(context.getLevel(), EntitySpawnReason.COMMAND);
+        if (villager == null) {
+            throw new AssertionError("Expected to create a villager");
+        }
+        villager.setPos(context.absoluteVec(new Vec3(3.5, 3.0, 3.5)));
+        return villager;
+    }
+
+    private static void tickFreeze(final Villager entity, final int applications) {
         for (int application = 1; application <= applications; application++) {
-            zombie.setTicksFrozen(zombie.getTicksRequiredToFreeze() + 20);
-            zombie.tickCount = application * 4;
-            zombie.baseTick();
-            zombie.aiStep();
+            entity.setTicksFrozen(entity.getTicksRequiredToFreeze() + 20);
+            entity.tickCount = application * 4;
+            entity.baseTick();
+            entity.aiStep();
         }
     }
 

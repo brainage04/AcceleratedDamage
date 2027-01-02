@@ -9,18 +9,15 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(InsideBlockEffectType.class)
 public abstract class InsideBlockEffectTypeMixin {
-    /**
-     * Powder snow build-up: {@code min(ticksRequiredToFreeze, ticksFrozen + 1)} inside the FREEZE
-     * effect.
-     */
+    /** Powder snow build-up: {@code entity.freezeForTicks(1)} inside the FREEZE effect. */
     @Redirect(
             method = "lambda$static$0",
-            at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I"))
-    private static int staticLambda$freezeFaster(
-            final int ticksRequiredToFreeze, final int vanillaTicksFrozen, final Entity entity) {
-        if (VirtualTime.isEnabled(entity.level())) {
-            return Math.min(ticksRequiredToFreeze, vanillaTicksFrozen + VirtualTime.LAST_OFFSET);
-        }
-        return Math.min(ticksRequiredToFreeze, vanillaTicksFrozen);
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/Entity;freezeForTicks(I)V"))
+    private static void staticLambda$freezeFaster(final Entity entity, final int ticks) {
+        entity.freezeForTicks(
+                VirtualTime.isEnabled(entity.level()) ? ticks + VirtualTime.LAST_OFFSET : ticks);
     }
 }

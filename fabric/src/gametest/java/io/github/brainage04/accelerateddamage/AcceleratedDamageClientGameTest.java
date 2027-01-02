@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -73,9 +74,9 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
 
     private static final int SWING_READINGS = 4;
     private static final String DROWNING_STEP = "showcase.drowning";
-    private static final String DROWNING_TITLE = "Drowning in two seconds";
+    private static final String DROWNING_TITLE = "Rapid drowning";
     private static final String DROWNING_OFF_STEP = "showcase.drowning-off";
-    private static final String DROWNING_OFF_TITLE = "The same two seconds, rule off";
+    private static final String DROWNING_OFF_TITLE = "Drowning check, rule off";
 
     private static void checkConfigAccess(final MinecraftServer server) {
         server.getWorldData().setAllowCommands(false);
@@ -118,8 +119,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         try {
             source.getServer()
                     .getCommands()
-                    .getDispatcher()
-                    .execute("accelerateddamage config status", source);
+                    .parseBox()
+                    .parse("accelerateddamage config status", ParseContext.of(source))
+                    .unpack()
+                    .executeAll(source, (context, success, result) -> {});
             if (!allowed) {
                 throw new AssertionError(role + " could use config");
             }
@@ -353,7 +356,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                 context,
                 "showcase.melee",
                 "Rapid melee: every hit lands",
-                "Five hits, health printed after each");
+                "Repeated hits, health printed after each");
         final int targetId =
                 server.computeOnServer(
                         current -> {
@@ -478,10 +481,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int playerId) {
         ClientGameTestRecorder.showStep(
-                context,
-                "showcase.drowning",
-                "Drowning in two seconds",
-                "Air empties ten times faster");
+                context, "showcase.drowning", "Rapid drowning", "Air empties much faster");
         server.runOnServer(
                 current -> {
                     AcceleratedDamageConfigManager.config().setFasterEffectTicking(true);
@@ -511,7 +511,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.drowning-off",
-                "The same two seconds, rule off",
+                "Drowning check, rule off",
                 "Vanilla air barely moves");
         server.runOnServer(
                 current -> {
@@ -572,7 +572,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.bow",
-                "Bow: five arrows in one second",
+                "Bow: rapid arrows",
                 "One tick of draw, a full-power arrow");
         final int targetId =
                 shootStage(
@@ -584,7 +584,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         Items.ARROW,
                         5,
                         "showcase.bow",
-                        "Bow: five arrows in one second");
+                        "Bow: rapid arrows");
         server.runOnServer(current -> removeTarget(current, targetId));
 
         ClientGameTestRecorder.showStep(
@@ -614,8 +614,8 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
         ClientGameTestRecorder.showStep(
                 context,
                 "showcase.crossbow",
-                "Crossbow: five shots",
-                "One-tick load, every bolt lands");
+                "Crossbow: rapid shots",
+                "Instant load, every bolt lands");
         final int targetId =
                 shootStage(
                         context,
@@ -626,7 +626,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         Items.ARROW,
                         5,
                         "showcase.crossbow",
-                        "Crossbow: five shots");
+                        "Crossbow: rapid shots");
         server.runOnServer(current -> removeTarget(current, targetId));
 
         ClientGameTestRecorder.showStep(
@@ -654,7 +654,10 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int playerId) {
         ClientGameTestRecorder.showStep(
-                context, "showcase.trident", "Trident: five throws", "Each throw releases at once");
+                context,
+                "showcase.trident",
+                "Trident: rapid throws",
+                "Each throw releases at once");
         final int targetId =
                 shootStage(
                         context,
@@ -665,7 +668,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
                         Items.TRIDENT,
                         5,
                         "showcase.trident",
-                        "Trident: five throws");
+                        "Trident: rapid throws");
         server.runOnServer(current -> removeTarget(current, targetId));
 
         ClientGameTestRecorder.showStep(
@@ -847,10 +850,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final TestDedicatedServerContext server,
             final int playerId) {
         ClientGameTestRecorder.showStep(
-                context,
-                "showcase.effects",
-                "Fire and poison, ten times faster",
-                "Health falls every couple of ticks");
+                context, "showcase.effects", "Accelerated fire and poison", "Health falls rapidly");
         final List<Integer> targets =
                 server.computeOnServer(
                         current -> {
@@ -874,7 +874,7 @@ public final class AcceleratedDamageClientGameTest implements FabricClientGameTe
             final String reading =
                     server.computeOnServer(current -> effectsLabel(current, targets));
             ClientGameTestRecorder.showStep(
-                    context, "showcase.effects", "Fire and poison, ten times faster", reading);
+                    context, "showcase.effects", "Accelerated fire and poison", reading);
             ClientGameTestRecorder.log(context, reading);
         }
         server.runOnServer(
